@@ -1,4 +1,2 @@
-Xin chào !
-Tên: Uyen
-Vai trò : Developer
-Mục tiêu : Thực hành Git
+xin chào !! 
+file này của uyên 
