@@ -1,0 +1,3 @@
+Họ tên: Bùi Hữu Tâm
+Vai trò: BA/QA
+Mục tiêu: Thực hành Git và review Pull Request.
