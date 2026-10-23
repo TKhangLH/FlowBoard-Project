@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "dev": "tsx watch src/index.ts"
+    "dev": "tsx watch index.ts"
   },
   "dependencies": {
     "fastify": "^5.0.0"
