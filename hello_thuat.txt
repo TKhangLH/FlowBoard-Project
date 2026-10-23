@@ -1,4 +1,0 @@
-ciao !
-Tên: Đặng Phi Thuật
-Vai trò : DevOps
-Mục tiêu :Thực hành Git
