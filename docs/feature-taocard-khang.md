@@ -19,7 +19,7 @@ Feature: Tạo Card mới
     Then Card mới không được tạo
     And thông báo yêu cầu nhập tiêu đề được hiển thị
 
-  Scenario: Card mới vẫn tồn tại sau khi tải lại bảng
+  scenario: Card mới vẫn tồn tại sau khi tải lại bảng
     Given người dùng đang mở một bảng và chọn cột "To Do"
     When người dùng tạo Card với tiêu đề "Kiểm thử luồng tạo Card"
     And tải lại bảng
