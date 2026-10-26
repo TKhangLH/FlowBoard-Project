@@ -1,3 +1,6 @@
 export * from './types/auth.types'
 export * from './schemas/loginSchema'
 export * from './stores/useAuthStore'
+export * from './components/SocialLoginButton'
+export * from './components/LoginForm'
+export * from './components/LoginPage'
