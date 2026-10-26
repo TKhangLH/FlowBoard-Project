@@ -1,2 +1,31 @@
-.env
+# 1. Dependencies (Thư viện)
 node_modules/
+.pnpm-store/
+
+# 2. Environment Variables (Biến môi trường)
+.env
+.env.*.local
+
+# 3. Build & Caching (Thư mục xuất code cho React/Fastify sau này)
+dist/
+build/
+.next/
+.cache/
+out/
+
+# 4. Logs & File tạm thời của hệ thống
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+*.diff
+pr_review.diff
+
+# 5. Hệ điều hành & Editor (Tránh đẩy cấu hình máy cá nhân lên Git)
+.DS_Store
+Thumbs.db
+.vscode/
+
+# 6. File rác của AI Agents (Nếu dùng)
+.cline/
+.aider/
