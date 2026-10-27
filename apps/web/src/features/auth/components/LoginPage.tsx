@@ -3,9 +3,7 @@ import { CircleCheck } from 'lucide-react'
 import { useAuthStore } from '../stores/useAuthStore'
 import { LoginForm } from './LoginForm'
 import { SocialLoginButton } from './SocialLoginButton'
-
-const GOOGLE_SUCCESS_MESSAGE =
-  'Đăng nhập Google mô phỏng thành công — chưa kết nối OAuth và trang bảng điều khiển'
+import { AUTH_MESSAGES } from '../constants/auth.constants'
 
 type SuccessSource = 'password' | 'google' | null
 
@@ -72,7 +70,7 @@ export function LoginPage() {
               className="flex items-start gap-2 rounded-lg border border-emerald-500/40 bg-emerald-950/40 px-3 py-2.5 text-sm text-emerald-200"
             >
               <CircleCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{GOOGLE_SUCCESS_MESSAGE}</span>
+              <span>{AUTH_MESSAGES.MOCK_SUCCESS_GOOGLE}</span>
             </div>
           )}
         </div>

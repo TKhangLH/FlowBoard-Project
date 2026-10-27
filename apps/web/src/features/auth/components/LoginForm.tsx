@@ -3,15 +3,10 @@ import type { ChangeEvent, FormEvent } from 'react'
 import { CircleAlert, CircleCheck, Eye, EyeOff, LoaderCircle } from 'lucide-react'
 import { loginSchema } from '../schemas/loginSchema'
 import { useAuthStore } from '../stores/useAuthStore'
+import { AUTH_ERROR_CODES, AUTH_MESSAGES } from '../constants/auth.constants'
 
 type FieldName = 'email' | 'password'
 type FieldErrors = Partial<Record<FieldName, string>>
-
-const MOCK_SUCCESS_MESSAGE =
-  'Đăng nhập mô phỏng thành công — chưa kết nối API và trang bảng điều khiển'
-
-// Store hiện chưa có mã lỗi riêng, nên nhận diện lỗi "chưa xác minh" qua nội dung thông báo.
-const UNVERIFIED_MARKER = 'chưa được xác minh'
 
 const inputBaseClass =
   'block w-full rounded-lg border bg-gray-900/70 px-3 py-2.5 text-sm text-gray-100 placeholder:text-gray-500 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 read-only:opacity-70'
@@ -29,6 +24,7 @@ export function LoginForm({ showSuccess, onLoginSuccess, onFeedbackReset }: Logi
   const login = useAuthStore((state) => state.login)
   const isLoading = useAuthStore((state) => state.isLoading)
   const errorMessage = useAuthStore((state) => state.errorMessage)
+  const errorCode = useAuthStore((state) => state.errorCode)
   const clearError = useAuthStore((state) => state.clearError)
 
   const [email, setEmail] = useState('')
@@ -49,7 +45,7 @@ export function LoginForm({ showSuccess, onLoginSuccess, onFeedbackReset }: Logi
   const forgotNoteId = `${baseId}-forgot-note`
   const resendNoteId = `${baseId}-resend-note`
 
-  const isUnverifiedError = Boolean(errorMessage?.includes(UNVERIFIED_MARKER))
+  const isUnverifiedError = errorCode === AUTH_ERROR_CODES.UNVERIFIED_ACCOUNT
 
   const resetFeedback = (field: FieldName) => {
     onFeedbackReset()
@@ -221,7 +217,7 @@ export function LoginForm({ showSuccess, onLoginSuccess, onFeedbackReset }: Logi
           className="flex items-start gap-2 rounded-lg border border-emerald-500/40 bg-emerald-950/40 px-3 py-2.5 text-sm text-emerald-200"
         >
           <CircleCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{MOCK_SUCCESS_MESSAGE}</span>
+          <span>{AUTH_MESSAGES.MOCK_SUCCESS_LOGIN}</span>
         </div>
       )}
 
