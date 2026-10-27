@@ -1,0 +1,12 @@
+export type BoardRole = 'ADMIN' | 'MEMBER' | 'OBSERVER'
+export type BoardAction =
+  | 'board:view'
+  | 'board:delete'
+  | 'member:add'
+  | 'member:remove'
+  | 'list:create'
+  | 'list:update'
+  | 'list:delete'
+  | 'card:create'
+  | 'card:update'
+  | 'card:delete'
