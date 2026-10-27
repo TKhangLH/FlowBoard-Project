@@ -1,21 +1,29 @@
-import Fastify from 'fastify';
+import pg from 'pg';
+import { buildApp } from './src/app.js';
+import { readConfig } from './src/config.js';
+import { createRepository } from './src/db/repository.js';
+import { startAttemptCleanup } from './src/attempt-cleanup.js';
 
-const server = Fastify({
-  logger: true
-});
-
-server.get('/health', async () => {
-  return { status: 'FlowBoard API is running' };
-});
-
-const start = async () => {
+async function start() {
+  const config = readConfig(process.env);
+  const pool = new pg.Pool({ connectionString: config.databaseUrl, connectionTimeoutMillis: 5000 });
+  pool.on('error', () => console.error('Database connection failed (details withheld)'));
   try {
-    await server.listen({ port: 3000, host: '0.0.0.0' });
-    console.log('Server is running at http://localhost:3000');
-  } catch (err) {
-    server.log.error(err);
-    process.exit(1);
+    const repo = createRepository(pool);
+    const app = await buildApp({ config, repo, logger: true });
+    let cleanup: ReturnType<typeof startAttemptCleanup> | undefined;
+    app.addHook('onListen', async () => {
+      cleanup = startAttemptCleanup({ repo, config,
+        onDeleted: count => app.log.info({ event: 'login_attempts_cleanup', deleted: count }, 'Attempt cleanup completed'),
+        onError: () => app.log.error({ event: 'login_attempts_cleanup_failed' }, 'Attempt cleanup failed (details withheld)'),
+      });
+    });
+    app.addHook('onClose', async () => { await cleanup?.stop(); await pool.end(); });
+    for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => { void app.close(); });
+    await app.listen({ port: config.port, host: '0.0.0.0' });
+  } catch {
+    await pool.end();
+    throw new Error('Startup failed (details withheld)');
   }
-};
-
-start();
+}
+start().catch(() => { console.error('Startup failed: check configuration and services (values withheld)'); process.exitCode = 1; });

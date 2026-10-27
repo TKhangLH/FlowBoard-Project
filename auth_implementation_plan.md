@@ -1,5 +1,10 @@
 # Kế hoạch triển khai API Xác thực (Auth Implementation Plan)
 
+> **TÀI LIỆU CŨ — không dùng để triển khai.** Người phụ trách auth hiện tại: Bùi Hữu Tâm.
+> Thiết kế nền: `docs/database-design-auth.md`; hợp đồng API: `docs/ke-hoach-api-dang-nhap.md`.
+> Nội dung lịch sử bên dưới có schema/identifier/cookie/token reset không còn áp dụng.
+> Phạm vi hiện tại chỉ login, refresh, logout và middleware; chưa triển khai các luồng mở rộng.
+
 1. Thiết kế cơ sở dữ liệu (PostgreSQL + Drizzle ORM)
 Bảng users cần thiết kế các trường sau:
 a. id: UUID (Khóa chính).

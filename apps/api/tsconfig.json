@@ -8,5 +8,5 @@
     "skipLibCheck": true,
     "outDir": "dist"
   },
-  "include": ["index.ts"]
+  "include": ["index.ts", "src/**/*.ts", "scripts/**/*.ts", "tests/**/*.ts", "*.config.ts"]
 }
