@@ -11,6 +11,7 @@
     "test:db": "vitest run tests/postgres.test.ts",
     "lint": "oxlint index.ts src scripts tests *.config.ts",
     "typecheck": "tsc --noEmit",
+    "db:check": "tsx scripts/check-db.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",
     "user:local": "tsx scripts/create-local-user.ts"

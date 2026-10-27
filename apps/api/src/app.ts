@@ -1,3 +1,4 @@
+import { safeFailure } from './diagnostics.js';
 import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
@@ -62,7 +63,7 @@ export async function buildApp(options: { config: Config; repo: Repository; now?
     // Parsing errors are safe 4xx; database/crypto failures expose no internal detail.
     const status = (error as { statusCode?: number }).statusCode;
     if (status && status >= 400 && status < 500) return reply.code(status).send({ message: 'Yêu cầu không hợp lệ.' });
-    request.log.error({ event: 'request_failed', requestId: request.id }, 'Request failed');
+    request.log.error({ event: 'request_failed', requestId: request.id, ...safeFailure(error) }, 'Request failed');
     return reply.code(503).send({ message: 'Dịch vụ tạm thời không khả dụng. Vui lòng thử lại.' });
   });
   app.setNotFoundHandler((_request, reply) => reply.code(404).send({ message: 'Không tìm thấy API.' }));

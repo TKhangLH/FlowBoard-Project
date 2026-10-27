@@ -93,13 +93,16 @@ describe('bounded cleanup scheduling', () => {
   });
   it('reports failure without forwarding raw DB errors and retries on a later run', async () => {
     const repo = new MemoryRepository();
-    const cleanup = vi.spyOn(repo, 'cleanupAttempts').mockRejectedValueOnce(new Error('synthetic sensitive DB details')).mockResolvedValue(0);
+    const cleanup = vi.spyOn(repo, 'cleanupAttempts').mockRejectedValueOnce(
+      new Error('synthetic sensitive DB details', { cause: { code: '42501', query: 'private SQL' } }),
+    ).mockResolvedValue(0);
     const onError = vi.fn();
     const onDeleted = vi.fn();
     const job = startAttemptCleanup({ repo, config: config(), onDeleted, onError });
     try {
       await job.run();
-      expect(onError).toHaveBeenCalledExactlyOnceWith();
+      // Callback now receives only the new safe diagnostic contract.
+      expect(onError).toHaveBeenCalledExactlyOnceWith({ step: 'cleanup.delete_attempts', code: '42501' });
       expect(onDeleted).not.toHaveBeenCalled();
       await job.run();
       expect(cleanup).toHaveBeenCalledTimes(2);

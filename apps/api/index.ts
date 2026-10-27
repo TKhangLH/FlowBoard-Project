@@ -15,7 +15,7 @@ async function start() {
     app.addHook('onListen', async () => {
       cleanup = startAttemptCleanup({ repo, config,
         onDeleted: count => app.log.info({ event: 'login_attempts_cleanup', deleted: count }, 'Attempt cleanup completed'),
-        onError: () => app.log.error({ event: 'login_attempts_cleanup_failed' }, 'Attempt cleanup failed (details withheld)'),
+        onError: failure => app.log.error({ event: 'login_attempts_cleanup_failed', ...failure }, 'Attempt cleanup failed (details withheld)'),
       });
     });
     app.addHook('onClose', async () => { await cleanup?.stop(); await pool.end(); });
