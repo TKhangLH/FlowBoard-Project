@@ -2,6 +2,11 @@ import { buildApp } from './src/app.js';
 import { readConfig } from './src/config.js';
 import { workspaceRoutes } from './src/routes/workspace.routes.js';
 import { pool } from './src/db/db.js';
+import { config as dotenvConfig } from 'dotenv';
+import { resolve } from 'path';
+
+dotenvConfig({ path: resolve(process.cwd(), '.env') });
+dotenvConfig({ path: resolve(process.cwd(), '../../.env') });
 
 async function start() {
   const config = readConfig(process.env);

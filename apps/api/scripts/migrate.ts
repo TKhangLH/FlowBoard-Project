@@ -8,15 +8,20 @@ config({ path: resolve(process.cwd(), '.env') });
 config({ path: resolve(process.cwd(), '../../.env') });
 
 async function run() {
-  const connectionString = process.env.DATABASE_URL;
+  let connectionString = process.env.DATABASE_URL;
   if (!connectionString) {
     throw new Error('Không tìm thấy biến môi trường DATABASE_URL trong tệp .env');
+  }
+
+  // Buộc tắt SSL cho kết nối local development (ghi đè bất kỳ giá trị sslmode nào trong .env)
+  connectionString = connectionString.replace(/sslmode=[^&]*/g, 'sslmode=disable');
+  if (!connectionString.includes('sslmode=')) {
+    connectionString += connectionString.includes('?') ? '&sslmode=disable' : '?sslmode=disable';
   }
 
   const pool = new pg.Pool({
     connectionString,
     connectionTimeoutMillis: 10000,
-    ssl: { rejectUnauthorized: false },
   });
 
   try {
