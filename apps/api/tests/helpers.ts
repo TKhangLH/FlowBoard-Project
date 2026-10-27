@@ -1,0 +1,64 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import type { Repository, User, Refresh, Attempt } from '../src/repository.js';
+import { readConfig } from '../src/config.js';
+
+// Synthetic fixtures only; no environment credentials or real user data.
+export const config = () => readConfig({ NODE_ENV: 'test', DATABASE_URL: 'postgresql://localhost/flowboard_test',
+  JWT_SECRET: randomBytes(48).toString('hex'), AUTH_ALLOWED_ORIGINS: 'http://localhost:5173' });
+export const origin = { origin: 'http://localhost:5173' };
+export function fixtureUser(passwordHash: string | null): User {
+  return { id: randomUUID(), email: 'fixture@example.invalid', fullName: 'Synthetic User', passwordHash,
+    emailVerifiedAt: null, failedLoginCount: 0, lockedUntil: null, createdAt: new Date(), updatedAt: new Date() };
+}
+export class MemoryRepository implements Repository {
+  users = new Map<string, User>();
+  refresh = new Map<string, Refresh>();
+  attempts = new Map<string, Attempt>();
+  failInsert = false;
+  failUse = false;
+  failRevoke = false;
+  failSave = false;
+  private tail = Promise.resolve();
+  async userExists(id: string) { return this.users.has(id); }
+  async cleanupAttempts(cutoff: Date, now: Date, limit: number) {
+    if (!Number.isInteger(limit) || limit < 1 || limit > 1000 || cutoff > now) throw new Error('Invalid cleanup bounds');
+    // Behavioral fake only: does not model PostgreSQL row locking or SKIP LOCKED.
+    const rows = [...this.attempts.values()].filter(row => row.updatedAt < cutoff &&
+      (!row.lockedUntil || row.lockedUntil <= now))
+      .sort((a, b) => a.updatedAt.getTime() - b.updatedAt.getTime() || a.identifierHash.localeCompare(b.identifierHash))
+      .slice(0, limit);
+    for (const row of rows) this.attempts.delete(row.identifierHash);
+    return rows.length;
+  }
+  async transaction<T>(work: Parameters<Repository['transaction']>[0]): Promise<T> {
+    const before = this.tail;
+    let release!: () => void;
+    this.tail = new Promise<void>(resolve => { release = resolve; });
+    await before;
+    const snapshot = structuredClone({ users: this.users, refresh: this.refresh, attempts: this.attempts });
+    try {
+      return await work({
+        lockAttempt: async (identifierHash, now) => {
+          if (!this.attempts.has(identifierHash)) this.attempts.set(identifierHash,
+            { identifierHash, failedLoginCount: 0, lockedUntil: null, updatedAt: now });
+          this.attempts.get(identifierHash)!.updatedAt = now;
+          return structuredClone(this.attempts.get(identifierHash)!);
+        },
+        findUser: async email => structuredClone([...this.users.values()].find(u => u.email.trim().toLowerCase() === email)),
+        lockUser: async id => structuredClone(this.users.get(id)),
+        saveAttempt: async row => { if (this.failSave) throw new Error('Synthetic write failure'); this.attempts.set(row.identifierHash, row); },
+        saveLoginState: async row => { this.users.set(row.id, row); },
+        findRefresh: async id => structuredClone(this.refresh.get(id)),
+        insertRefresh: async row => { if (this.failInsert) throw new Error('Synthetic write failure'); this.refresh.set(row.id, row); },
+        useRefresh: async (id, now) => { if (this.failUse) throw new Error('Synthetic write failure'); this.refresh.get(id)!.usedAt = now; },
+        revokeFamily: async (userId, familyId, now) => {
+          if (this.failRevoke) throw new Error('Synthetic write failure');
+          for (const row of this.refresh.values()) if (row.userId === userId && row.familyId === familyId) row.revokedAt = now;
+        },
+      }) as T;
+    } catch (error) {
+      Object.assign(this, snapshot);
+      throw error;
+    } finally { release(); }
+  }
+}
