@@ -1,19 +1,19 @@
 # Kế hoạch API Đăng nhập (PBI-006 / Issue #44)
 
-Người phụ trách: Thuật · Ngày: 26/10/2026 · Trạng thái: Đề xuất để triển khai.
+Người phụ trách: Bùi Hữu Tâm · Cập nhật: 27/10/2026 · Trạng thái: Mã triển khai chờ review; thông số tạm chờ lead review, chưa được PO phê duyệt.
 
-Căn cứ: `docs/database-design.md`, `docs/features/dang_nhap.feature`, `AGENTS.md`.
-Không thay thế thiết kế database; tài liệu này chốt hợp đồng API và phiên đăng nhập mà mục 6.3 của thiết kế DB còn để trống.
+Căn cứ: `docs/database-design-auth.md`, `docs/features/dang_nhap.feature`, `AGENTS.md`.
+Thiết kế nền là `docs/database-design-auth.md`; tài liệu này giữ hợp đồng endpoint/request/response. Hướng dẫn chạy và giới hạn kiểm chứng: `docs/auth-development.md`.
 
 ## 1. Phạm vi
 
-**Trong phạm vi PBI-006 (backend):** đăng ký email/mật khẩu, đăng nhập email/mật khẩu, cấp phiên, đăng xuất, làm mới token. Google, xác minh email và quên/đặt lại mật khẩu nằm trong file Gherkin nên được ghi hợp đồng API đầy đủ, nhưng chỉ viết mã sau khi Sprint chốt từng nhóm (mục 7 của thiết kế DB).
+**Phạm vi triển khai hiện tại:** đăng nhập email/mật khẩu, cấp phiên, đăng xuất, làm mới token, middleware xác thực và công cụ tạo tài khoản local/test riêng. Chưa triển khai đăng ký công khai, Google, xác minh email hoặc quên/đặt lại mật khẩu. Giữ hợp đồng tương lai bên dưới, không đăng ký các route đó vào server hiện tại.
 
 **Ngoài phạm vi:** Workspace, Board, Card. API Workspace lấy `user.id` từ phiên đã xác thực; không thiết kế endpoint Workspace trong file này.
 
 Quyết định kiến trúc: tự quản lý auth trên Fastify + PostgreSQL + Drizzle + Zod + Vitest. Không dùng dịch vụ auth bên ngoài trong Sprint này.
 
-## 2. Ánh xạ dữ liệu (theo `database-design.md`)
+## 2. Ánh xạ dữ liệu (theo `database-design-auth.md`)
 
 Đăng nhập bằng email, không dùng `account_name`. Email là định danh chính; chuẩn hóa `trim` + chữ thường trước lưu và trước tìm. UNIQUE index trên `lower(btrim(email))` do DB bảo đảm, API chỉ dùng để trả thông báo thân thiện.
 
@@ -28,7 +28,7 @@ Quyết định kiến trúc: tự quản lý auth trên Fastify + PostgreSQL + 
 | Liên kết Google | `user_identities` | `provider` + `provider_subject`; không tự liên kết vì trùng email |
 | Token xác minh / reset | `user_action_tokens` | Chỉ lưu `token_hash`; `purpose` = `verify_email` \| `reset_password` |
 
-Không thêm `google_id`, `is_verified`, `reset_token` thô vào `users`. Không thêm bảng session vào schema lõi ở Sprint 1 (xem mục 4).
+Không thêm `google_id`, `is_verified`, `reset_token` thô vào `users`. Schema hiện tại gồm `users`, `refresh_tokens` và `login_attempts`; chưa tạo bảng Google/action token.
 
 Quy tắc mật khẩu (tầng ứng dụng, Zod): tối thiểu 8 ký tự, có chữ hoa, chữ thường, số, ký tự đặc biệt. Không CHECK trên hash.
 
@@ -39,22 +39,22 @@ Quy tắc mật khẩu (tầng ứng dụng, Zod): tối thiểu 8 ký tự, có
 - So khớp mật khẩu bằng Argon2id verify. Nếu user không tồn tại hoặc `password_hash` NULL: vẫn chạy verify với hash giả để hạn chế khác biệt thời gian, rồi trả cùng thông báo.
 - Email không phân biệt hoa thường theo đề xuất thiết kế DB (cần nhóm xác nhận; API làm theo đề xuất đó).
 
-## 4. Đề xuất phiên đăng nhập (phần DB chưa chốt)
+## 4. Phiên đăng nhập hiện tại
 
-Không bảng `sessions` / refresh token ở schema lõi Sprint 1.
+JWT HS256 với `sub`, `jti`, `iat`, `exp`, `iss`, `aud`, `token_use`. Kiểm tra thuật toán cố định, chữ ký, claims và thời hạn. Các giá trị TTL/khóa dưới đây cấu hình được, **chờ lead review, chưa được PO phê duyệt**.
 
 | Thành phần | Đề xuất | Lý do |
 | --- | --- | --- |
-| Access token | JWT HS256, `sub` = `users.id`, `typ` = `access`, hết hạn 15 phút | Đủ gọi API sau đăng nhập; thời hạn ngắn giảm rủi ro lộ token |
-| Refresh token | JWT HS256, `typ` = `refresh`, hết hạn 7 ngày | Gia hạn phiên không bắt đăng nhập lại; chưa thu hồi phía server |
-| Lưu trữ | Cookie `httpOnly`, `Secure` (production), `SameSite=Lax`, `Path=/` | Giảm XSS so với localStorage; FE vẫn có thể nhận `accessToken` trong body nếu store hiện tại cần |
-| Cookie | `access_token`, `refresh_token` | Tên cố định cho FE và reverse proxy |
-| Đăng xuất | Xóa cookie | Stateless JWT: token cũ còn hạn vẫn dùng được đến khi hết hạn |
-| Thu hồi | Hoãn | Khi có yêu cầu “đăng xuất mọi thiết bị” mới thêm bảng refresh token hash |
+| Access token | JWT HS256, `sub` = `users.id`, `token_use=access`, 15 phút | Trả `accessToken` trong JSON; FE giữ trong bộ nhớ và gửi Bearer |
+| Refresh token | JWT HS256, `token_use=refresh`, 7 ngày | Chỉ qua cookie `refresh_token`, không trả JSON |
+| Cookie | HttpOnly, Secure bắt buộc production, SameSite theo topology (mặc định Lax), Path=/, Domain tùy cấu hình | FE dùng `credentials: 'include'`; không có cookie access_token |
+| Rotation | Lưu SHA-256 JWT refresh, đánh dấu token cũ đã dùng, tạo token mới cùng family trong transaction | Tái dùng token cũ thu hồi cả family; FE phải gọi refresh single-flight, không retry cookie cũ sau thành công |
+| Đăng xuất | Thu hồi family hiện tại rồi xóa cookie cùng Path/Domain | Access Token vẫn hợp lệ tới exp; chưa có denylist |
+| Chặn đăng nhập | Sai thứ 6 khóa 15 phút; 429 + Retry-After, cùng message chung | Áp dụng cùng bộ đếm cho email tồn tại và không tồn tại bằng login_attempts |
 
 `JWT_SECRET` chỉ lấy từ biến môi trường; không đưa giá trị thật vào repo. Production từ chối khởi động nếu secret thiếu hoặc quá ngắn.
 
-Sau đăng nhập/đăng ký thành công (khi không bắt buộc xác minh): set cookie + body:
+Sau đăng nhập thành công: set cookie refresh + body:
 
 ```json
 {
@@ -62,19 +62,21 @@ Sau đăng nhập/đăng ký thành công (khi không bắt buộc xác minh): s
     "id": "<uuid>",
     "email": "valid@example.com",
     "name": "Nguyễn Văn A",
-    "isEmailVerified": true
+    "isEmailVerified": false
   },
   "accessToken": "<jwt>"
 }
 ```
 
-`name` map từ `full_name` để khớp kiểu User phía FE.
+`name` map từ `full_name`; `isEmailVerified` phản ánh `email_verified_at !== NULL`, không tự gán true khi xác minh đang tắt. Chưa có FE auth trong nhánh hiện tại; giữ cấu trúc User đã đề xuất để FE tích hợp.
 
 ## 5. Hợp đồng endpoint
 
-Base path: `/api/auth`. Content-Type: `application/json`.
+Base path: `/api/auth`. Login dùng Content-Type `application/json`. Cả ba endpoint hiện tại yêu cầu `Origin` khớp chính xác allowlist (kể cả client dòng lệnh), response `Cache-Control: no-store`. Cookie có credentials và CORS origin tường minh. Origin thiếu/sai trả 403; lỗi DB trả 503 chung, không phát token/cookie thành công. Body lỗi là `{ "message": "..." }`.
 
-### 5.1 `POST /api/auth/register`
+CORS cho tích hợp CRUD cho phép GET/HEAD/POST/PUT/PATCH/DELETE/OPTIONS và expose `Retry-After` để FE đọc thời gian chờ trên response 429. Giữ origin allowlist, credentials và allowed headers Content-Type/Authorization; không thêm endpoint CRUD hoặc thay đổi Workspace.
+
+### 5.1 `POST /api/auth/register` — hợp đồng tương lai, chưa triển khai
 
 Body:
 
@@ -93,7 +95,7 @@ Luồng:
 2. Chuẩn hóa email.
 3. Nếu email đã có → **409**, message `Email này đã được sử dụng. Bạn có muốn đăng nhập không?`, không insert.
 4. Băm mật khẩu Argon2id; insert `users` (`password_hash` NOT NULL cho luồng này).
-5. Nếu xác minh email **tắt**: ghi `email_verified_at = now()`, cấp phiên, **201**, tự đăng nhập (scenario đăng ký thành công).
+5. Nếu xác minh email **tắt**: giữ `email_verified_at = NULL`, cấp phiên, **201**, tự đăng nhập; `isEmailVerified=false`.
 6. Nếu xác minh email **bật**: `email_verified_at` để NULL; tạo `user_action_tokens` purpose `verify_email`; gửi email (hoặc mailer giả trong test); **201** không cấp phiên, message `Vui lòng kiểm tra email của bạn để xác minh tài khoản.`
 
 Lỗi khác:
@@ -108,7 +110,7 @@ Hai request trùng email cùng lúc: DB unique thắng; API map thành 409 cùng
 
 ### 5.2 `POST /api/auth/login`
 
-Body (khớp FE hiện tại):
+Body (giữ hợp đồng đề xuất cho FE):
 
 ```json
 {
@@ -119,21 +121,23 @@ Body (khớp FE hiện tại):
 
 Luồng:
 
-1. Zod: email hợp lệ, password không rỗng (không bắt chính sách mạnh lúc đăng nhập).
+1. Zod: email trim + chữ thường, hợp lệ, tối đa 254 ký tự; password không rỗng, tối đa 1024 ký tự, không trim hoặc bắt chính sách mạnh lúc đăng nhập. Body chỉ nhận hai field trên. Email sai trả 400 `Vui lòng nhập email hợp lệ.`; lỗi body/password khác trả 400 `Email hoặc mật khẩu không hợp lệ.`
 2. Tìm `users` theo email đã chuẩn hóa.
 3. Verify hash. User không có / sai mật khẩu / `password_hash` NULL → **401**, message `Email hoặc mật khẩu không đúng. Vui lòng thử lại.`
-4. Nếu xác minh **bật** và `email_verified_at` NULL → **403**, message `Tài khoản của bạn chưa được xác minh. Vui lòng kiểm tra email của bạn.`, `resendVerificationAvailable: true`.
+4. Hiện chưa bật/triển khai xác minh email: không chặn user có `email_verified_at=NULL`. Hợp đồng tương lai khi được duyệt bật xác minh: **403**, message `Tài khoản của bạn chưa được xác minh. Vui lòng kiểm tra email của bạn.`, `resendVerificationAvailable: true`.
 5. Thành công → **200**, cấp phiên như mục 4.
 
-Không tiết lộ email có tồn tại hay không.
+Sai lần 1–5 trả 401; lần sai thứ 6 và mọi yêu cầu trong thời gian khóa (kể cả mật khẩu đúng) trả 429 kèm `Retry-After` số giây còn lại. Cả hai dùng `Email hoặc mật khẩu không đúng. Vui lòng thử lại.` Email không tồn tại dùng cùng quy tắc. Hết khóa reset trước lượt mới; thành công reset; gọi tiếp không kéo dài khóa.
+
+Request đang khóa được từ chối trước Argon2id verify (thật hoặc dummy). Cleanup attempt cũ có retention cấu hình được; không xóa bộ đếm trên users. Email không tồn tại bắt đầu lại lịch sử sau khi hàng idle hết retention bị dọn; xem thiết kế nền và hướng dẫn vận hành.
 
 ### 5.3 `POST /api/auth/logout`
 
-Không body. **204**. Xóa cookie phiên. Idempotent.
+Không body. **204**. Thu hồi family theo cookie refresh hợp lệ rồi xóa cookie. Thiếu/sai/hết hạn cookie vẫn 204, idempotent. Lỗi ghi DB trả 503 và không giả báo logout thành công.
 
 ### 5.4 `POST /api/auth/refresh`
 
-Đọc cookie `refresh_token`. Token sai/hết hạn → **401**. Hợp lệ → cấp cặp token mới, **200** `{ "accessToken": "..." }`.
+Đọc cookie `refresh_token`. Token thiếu/sai/hết hạn/thu hồi/đã dùng → **401** `{ "message": "Phiên đăng nhập không hợp lệ hoặc đã hết hạn." }`, xóa cookie. Hợp lệ → rotation, **200** `{ "accessToken": "..." }` và Set-Cookie refresh mới. Không nhận Refresh Token trong JSON. Replay thu hồi family phải được commit kể cả khi trả 401.
 
 ### 5.5 Google — chỉ sau khi Sprint bật
 
@@ -183,37 +187,36 @@ Liên kết Google vào tài khoản email có sẵn: chưa có scenario; không
 
 - Token hash không khớp / hết hạn / đã `used_at` → **400**, `Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn. Vui lòng thử lại.`
 - Mật khẩu yếu → **400**, cùng message chính sách mật khẩu.
-- Thành công: cập nhật `password_hash`, gắn `used_at` trong cùng transaction, **200**, `Mật khẩu của bạn đã được đặt lại thành công. Vui lòng đăng nhập.` Không tự đăng nhập. Sprint 1 không thu hồi JWT cũ (stateless).
+- Thành công (khi được triển khai): cập nhật `password_hash`, gắn `used_at` trong cùng transaction, **200**, `Mật khẩu của bạn đã được đặt lại thành công. Vui lòng đăng nhập.` Không tự đăng nhập. Đề xuất thu hồi toàn bộ refresh family; chính sách Access Token cũ cần lead chốt.
 
 ### 5.7 Xác minh email — tùy chọn
 
-Bật/tắt bằng cấu hình `AUTH_REQUIRE_EMAIL_VERIFICATION` (true/false). Mặc định **tắt** để scenario đăng ký thành công được tự đăng nhập.
+Cấu hình dự kiến `AUTH_REQUIRE_EMAIL_VERIFICATION` dành cho giai đoạn mở rộng; hiện chưa triển khai cờ hoặc route xác minh. Email chưa xác minh vẫn giữ NULL và không bị chặn chỉ vì chức năng xác minh chưa có.
 
 Khi bật: `POST /api/auth/verify-email` `{ "token" }` và `POST /api/auth/resend-verification` `{ "email" }` (cùng nguyên tắc không lộ email có tồn tại). Không đánh dấu mọi user là đã xác minh để né requirement.
 
 ## 6. Thứ tự triển khai đề xuất
 
-1. Migration Drizzle: bảng `users` đúng mục 3 thiết kế DB.
-2. Zod schema + Argon2id + `POST /register`, `POST /login`, `POST /logout`, `POST /refresh`.
-3. Vitest qua `app.inject()` với repository giả, không cần đọc secret hay DB thật trong unit test.
-4. Sau khi PO chốt Sprint: migration `user_identities` / `user_action_tokens`, rồi Google hoặc reset.
+1. Migration Drizzle cho `users`, `refresh_tokens`, `login_attempts`, chỉ chạy DB local/test riêng.
+2. Zod + Argon2id + login/refresh/logout; không tạo đăng ký công khai.
+3. Middleware `app.authenticate`, `request.userId` từ `sub`; giữ GET /health.
+4. Vitest API với fixture giả; suite PostgreSQL riêng kiểm chứng transaction/race và rollback lỗi ghi DB.
+5. Sau khi phạm vi mở rộng được duyệt mới thêm register/Google/verify/reset.
 
 Workspace API (PBI-007) phụ thuộc bước 2: mọi request Workspace đọc `sub` từ access token.
 
-## 7. Ca kiểm thử API (map mục 8 thiết kế DB, phần auth)
+## 7. Ca kiểm thử
 
-1. Đăng ký hợp lệ: DB chỉ có hash; response không chứa hash.
-2. Hai đăng ký cùng email: một thành công, một 409.
-3. Email khác hoa/khoảng trắng được chuẩn hóa cùng một tài khoản.
-4. Sai mật khẩu và email không tồn tại: cùng 401, cùng message.
-5. `password_hash` NULL: đăng nhập mật khẩu 401 giống trên.
-6. Xác minh tắt: đăng ký xong có phiên; `email_verified_at` khác NULL.
-7. Xác minh bật: đăng ký không có phiên; login 403; có cờ gửi lại email.
-8. (Khi bật Google) login chưa liên kết không tạo user; register tạo identity theo `provider_subject`.
-9. (Khi bật reset) email có/không có cùng message 200; token hết hạn/dùng lại thất bại; mật khẩu yếu không đổi hash.
+1. Login hợp lệ, email chuẩn hóa, User đúng shape; không lộ hash/refresh trong JSON; email chưa xác minh vẫn false.
+2. Sai mật khẩu/email không tồn tại/hash NULL dùng cùng lỗi; biên 5/6, Retry-After, hết khóa và reset.
+3. JWT sai chữ ký/thuật toán/issuer/audience/sub/token_use/thời hạn bị từ chối; middleware cung cấp userId và từ chối user bị xóa.
+4. Refresh rotation/replay/thu hồi/expiry, logout idempotent, cookie HttpOnly/Secure/SameSite/Path/Domain, Origin/CORS.
+5. Lỗi ghi DB không cấp token/cookie; rollback trạng thái login và tiêu thụ refresh.
+6. Suite PostgreSQL thật: unique email đồng thời, lượt sai đồng thời, login đúng đua với lần sai thứ 6, rotation đồng thời, logout đua rotation, lỗi trigger DB và migration idempotent.
+7. Register/Google/verify/reset là hợp đồng giữ cho giai đoạn sau, chưa tuyên bố nghiệm thu.
 
-## 8. Việc không làm trong PR kế hoạch này
+## 8. Giới hạn thay đổi hiện tại
 
-Không viết migration, không sửa schema, không commit mã API. File `auth_implementation_plan.md` ở root (account_name, google_id trên `users`) **không** dùng làm nguồn sự thật sau khi đã có `docs/database-design.md`.
+Không sửa Workspace/PBI-009; không chạy migration DB dùng chung/production; không tự add/commit/push/mở PR hoặc đồng bộ main. File `auth_implementation_plan.md` là tài liệu cũ; dùng `docs/database-design-auth.md` làm thiết kế nền. Kết quả PostgreSQL phải được báo riêng với test repository giả.
 
 Refs #44

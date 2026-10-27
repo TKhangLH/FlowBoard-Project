@@ -1,0 +1,105 @@
+import Fastify from 'fastify';
+import cookie from '@fastify/cookie';
+import cors from '@fastify/cors';
+import { z } from 'zod';
+import { AuthError, createAuth } from './auth.js';
+import type { Config } from './config.js';
+import { createPasswords } from './password.js';
+import type { Passwords } from './password.js';
+import type { Repository } from './repository.js';
+import { createTokens } from './tokens.js';
+import type { FastifyReply, FastifyRequest } from 'fastify';
+
+declare module 'fastify' {
+  interface FastifyRequest { userId: string | null }
+  interface FastifyInstance { authenticate: (request: FastifyRequest, reply: FastifyReply) => Promise<void> }
+}
+const loginSchema = z.object({
+  email: z.string().trim().toLowerCase().max(254).pipe(z.email()),
+  password: z.string().min(1).max(1024),
+}).strict();
+
+export async function buildApp(options: { config: Config; repo: Repository; now?: () => Date;
+  passwords?: Passwords; logger?: boolean; logStream?: { write(line: string): void } }) {
+  const { config, repo } = options;
+  const now = options.now ?? (() => new Date());
+  const app = Fastify({ bodyLimit: 16384, logger: options.logger ? {
+    ...(options.logStream ? { stream: options.logStream } : {}),
+    // Explicit minimal serializers: never log headers, bodies, cookies, URLs or raw errors.
+    serializers: { req: req => ({ id: req.id, method: req.method }),
+      res: res => ({ statusCode: res.statusCode }), err: () => ({ type: 'Error', message: 'Request failed', stack: '[withheld]' }) },
+  } : false });
+  await app.register(cookie);
+  await app.register(cors, { origin: config.origins, credentials: true,
+    methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'], exposedHeaders: ['Retry-After'] });
+  app.decorateRequest('userId', null);
+  const tokens = createTokens(config, now);
+  const auth = createAuth(repo, options.passwords ?? await createPasswords(config.argon2), tokens, config, now);
+  const cookieOptions = { httpOnly: true, secure: config.cookie.secure, sameSite: config.cookie.sameSite,
+    path: '/', ...(config.cookie.domain ? { domain: config.cookie.domain } : {}) };
+  const setRefresh = (reply: FastifyReply, raw: string) => reply.setCookie('refresh_token', raw,
+    { ...cookieOptions, maxAge: config.refreshTtl });
+
+  app.decorate('authenticate', async (request: FastifyRequest, reply: FastifyReply) => {
+    const header = request.headers.authorization;
+    const raw = header?.match(/^Bearer ([^\s]+)$/i)?.[1];
+    const claims = raw ? await tokens.verify(raw, 'access').catch(() => null) : null;
+    if (!claims || !await repo.userExists(claims.sub)) {
+      reply.code(401).send({ message: 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.' });
+      return;
+    }
+    request.userId = claims.sub;
+  });
+  app.setErrorHandler((error, request, reply) => {
+    if (error instanceof AuthError) {
+      if (error.retryAfter) reply.header('Retry-After', String(error.retryAfter));
+      if (error.status === 401 && request.routeOptions.url === '/api/auth/refresh') {
+        reply.clearCookie('refresh_token', cookieOptions);
+      }
+      return reply.code(error.status).send({ message: error.message });
+    }
+    // Parsing errors are safe 4xx; database/crypto failures expose no internal detail.
+    const status = (error as { statusCode?: number }).statusCode;
+    if (status && status >= 400 && status < 500) return reply.code(status).send({ message: 'Yêu cầu không hợp lệ.' });
+    request.log.error({ event: 'request_failed', requestId: request.id }, 'Request failed');
+    return reply.code(503).send({ message: 'Dịch vụ tạm thời không khả dụng. Vui lòng thử lại.' });
+  });
+  app.setNotFoundHandler((_request, reply) => reply.code(404).send({ message: 'Không tìm thấy API.' }));
+  app.get('/health', async () => ({ status: 'FlowBoard API is running' }));
+  app.register(async routes => {
+    routes.addHook('onRequest', async (request, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      // Browser cookie endpoints require an exact trusted Origin, including login CSRF.
+      // Non-browser callers must explicitly send an allowed Origin too.
+      if (!request.headers.origin || !config.origins.includes(request.headers.origin)) {
+        throw new AuthError(403, 'Nguồn yêu cầu không được phép.');
+      }
+      if (request.routeOptions.url === '/api/auth/login' &&
+        !request.headers['content-type']?.toLowerCase().startsWith('application/json')) {
+        throw new AuthError(415, 'Yêu cầu phải dùng application/json.');
+      }
+    });
+    routes.post('/login', async (request, reply) => {
+      const parsed = loginSchema.safeParse(request.body);
+      if (!parsed.success) throw new AuthError(400,
+        parsed.error.issues.some(issue => issue.path[0] === 'email')
+          ? 'Vui lòng nhập email hợp lệ.' : 'Email hoặc mật khẩu không hợp lệ.');
+      const session = await auth.login(parsed.data.email, parsed.data.password);
+      setRefresh(reply, session.refreshToken);
+      return { user: session.user, accessToken: session.accessToken };
+    });
+    routes.post('/refresh', async (request, reply) => {
+      if (!request.cookies.refresh_token) throw new AuthError(401, 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.');
+      const session = await auth.refresh(request.cookies.refresh_token);
+      setRefresh(reply, session.refreshToken);
+      return { accessToken: session.accessToken };
+    });
+    routes.post('/logout', async (request, reply) => {
+      await auth.logout(request.cookies.refresh_token);
+      reply.clearCookie('refresh_token', cookieOptions);
+      return reply.code(204).send();
+    });
+  }, { prefix: '/api/auth' });
+  return app;
+}

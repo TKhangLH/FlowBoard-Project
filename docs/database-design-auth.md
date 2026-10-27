@@ -2,13 +2,13 @@
 
 Người phụ trách: Bùi Hữu Tâm · Ngày: 27/10/2026 · Trạng thái: Đề xuất chờ review.
 
-Bản cập nhật dựa trên tiêu chí nghiệm thu Issue #44 trong ảnh và `dang_nhap.feature`; chưa đối chiếu schema, AGENTS.md hoặc ORM trong repo. Kiểu dữ liệu đề xuất theo PostgreSQL, cần nhóm xác nhận trước triển khai. Chưa chạy migration, SQL hay kiểm thử API.
+Bản thiết kế nền cho PBI-006, đã đối chiếu AGENTS.md và mã repo. Triển khai dùng PostgreSQL + Drizzle; migration nằm trong `apps/api/drizzle`. Kết quả kiểm thử và cách chạy xem `docs/auth-development.md`. Chưa áp dụng migration lên database dùng chung hoặc production.
 
 Liên quan: Issue #44. Tài liệu chỉ thuộc phần tài khoản/xác thực; Workspace được tách sang `database-design-workspace.md`.
 
 ## Phạm vi
 
-Nguồn: `dang_nhap.feature`, gồm 16 scenario về đăng ký, đăng nhập và quên mật khẩu. Các phần Google, xác minh email và đặt lại mật khẩu có trong tài liệu nguồn nhưng cần PO xác nhận phạm vi Sprint 1. Không tự coi chúng đã được duyệt hoặc tự loại bỏ.
+Nguồn: `dang_nhap.feature`, gồm 16 scenario. Phạm vi triển khai hiện được duyệt: login, refresh, logout, middleware xác thực và công cụ tạo tài khoản local/test băm Argon2id. Chưa triển khai đăng ký công khai, Google, xác minh email hay quên/đặt lại mật khẩu; thiết kế tương lai được giữ bên dưới.
 
 ## Bảng `users`
 
@@ -26,7 +26,7 @@ Nguồn: `dang_nhap.feature`, gồm 16 scenario về đăng ký, đăng nhập v
 
 Đề xuất email: trim và chuyển chữ thường trước lưu/tìm; thêm UNIQUE index trên `lower(btrim(email))` để ngăn đường ghi khác tạo trùng. Việc coi email không phân biệt hoa thường cần nhóm xác nhận. Kiểm tra trước khi insert chỉ hỗ trợ thông báo; DB vẫn phải ngăn hai yêu cầu đồng thời tạo email trùng.
 
-Không lưu mật khẩu gốc hoặc xác nhận mật khẩu. Theo tiêu chí nghiệm thu Issue #44, bắt buộc băm bằng Argon2id trước khi lưu database. Thuật chọn tham số băm theo môi trường triển khai và kiểm tra chi phí thực tế; không thay bằng thuật toán khác để bỏ qua tiêu chí. Chuỗi hash chứa dữ liệu cần thiết để kiểm tra mật khẩu; không thêm cột mật khẩu thô.
+Không lưu mật khẩu gốc hoặc xác nhận mật khẩu. Theo tiêu chí nghiệm thu Issue #44, bắt buộc băm bằng Argon2id trước khi lưu database. Tâm cấu hình tham số băm theo môi trường; giá trị khởi đầu memoryCost=19456 KiB, timeCost=2, parallelism=1 chờ lead review và đo chi phí thực tế. Chuỗi hash chứa dữ liệu cần thiết để kiểm tra mật khẩu; không thêm cột mật khẩu thô.
 
 Nếu `password_hash` là NULL, đăng nhập bằng mật khẩu phải thất bại an toàn. Khi hỗ trợ nhiều phương thức đăng nhập, service phải bảo đảm tài khoản có phương thức xác thực hợp lệ; không tạo tài khoản không có mật khẩu lẫn liên kết Google.
 
@@ -47,13 +47,13 @@ Không tự liên kết tài khoản chỉ vì email giống nhau. Cần chốt 
 
 Nếu tự triển khai: đề xuất bảng `user_action_tokens` gồm `id UUID PK`, `user_id UUID NOT NULL FK users ON DELETE CASCADE`, `purpose TEXT NOT NULL` (CHECK `verify_email` hoặc `reset_password`), `token_hash TEXT NOT NULL UNIQUE`, `expires_at TIMESTAMPTZ NOT NULL`, `used_at TIMESTAMPTZ NULL`, `created_at TIMESTAMPTZ NOT NULL`. Index (`user_id`, `purpose`); CHECK `expires_at > created_at`.
 
-Chỉ lưu hash token, gửi token gốc qua liên kết cho người dùng. Khi dùng, kiểm tra đúng mục đích, chưa dùng, chưa hết hạn và tiêu thụ token trong transaction cùng thao tác cập nhật tài khoản; ngăn hai yêu cầu dùng đồng thời thành công. Chốt thời hạn, quy tắc gửi lại và vô hiệu hóa token cũ với Thuật/PO. Đổi mật khẩu thành công cần quyết định cách vô hiệu hóa các token đặt lại còn lại và phiên đăng nhập cũ.
+Chỉ lưu hash token, gửi token gốc qua liên kết cho người dùng. Khi dùng, kiểm tra đúng mục đích, chưa dùng, chưa hết hạn và tiêu thụ token trong transaction cùng thao tác cập nhật tài khoản; ngăn hai yêu cầu dùng đồng thời thành công. Chốt thời hạn, quy tắc gửi lại và vô hiệu hóa token cũ với Tâm/PO. Đổi mật khẩu thành công cần quyết định cách vô hiệu hóa các token đặt lại còn lại và phiên đăng nhập cũ.
 
 Scenario quên mật khẩu yêu cầu cùng thông báo cho email tồn tại/không tồn tại. Xác minh email được mô tả tùy chọn: cần cấu hình rõ trạng thái bật/tắt và hành vi đăng nhập sau đăng ký. Không gán mặc định “đã xác minh” cho tất cả tài khoản để né yêu cầu.
 
 ## JWT và dữ liệu Refresh Token — bắt buộc theo #44
 
-Đăng nhập thành công phải phát JWT Access Token và Refresh Token; Refresh Token được truyền bằng HttpOnly Cookie. Đây là yêu cầu đã xác định, không còn là tùy chọn chờ quyết định JWT hay session. Đề xuất cả hai token là JWT, phân biệt `token_use=access` và `token_use=refresh`; Thuật đối chiếu hợp đồng API trước triển khai. API nghiệp vụ chỉ nhận Access Token; endpoint refresh chỉ nhận Refresh Token.
+Đăng nhập thành công phát JWT Access Token và JWT Refresh Token, phân biệt `token_use=access` và `token_use=refresh`. Refresh Token chỉ truyền bằng HttpOnly Cookie `refresh_token`; Access Token trả JSON, API nghiệp vụ nhận `Authorization: Bearer`. Tâm giữ hợp đồng API; Thuật dùng middleware `app.authenticate` và `request.userId` từ `sub` cho PBI-007.
 
 Đề xuất bảng `refresh_tokens`:
 
@@ -84,11 +84,19 @@ Bắt buộc HttpOnly theo Issue. Đề xuất thêm Secure trên môi trường
 
 ## Chặn đăng nhập sai liên tiếp — bắt buộc theo #44
 
-Issue ghi “sai mật khẩu quá 5 lần liên tiếp”. Đề xuất diễn giải nguyên văn: sau lần sai thứ 6 đặt locked_until; cần PO xác nhận ranh giới 5/6 trước khi code/test để cả nhóm dùng cùng một cách hiểu. Chặn tạm 15 phút là đề xuất, chưa được Issue quy định.
+Thông số tạm được phép triển khai, **chờ lead review, chưa được coi là PO phê duyệt**: khóa sau lần sai thứ 6, khóa 15 phút; Access Token 15 phút, Refresh Token 7 ngày. Tất cả cấu hình được qua biến môi trường. Lần sai thứ 6 và yêu cầu trong thời gian khóa trả 429, `Retry-After` (giây), cùng message lỗi đăng nhập chung.
 
 Dùng failed_login_count và locked_until trên users làm trạng thái dùng chung cho các instance backend. Mỗi lần sai cập nhật bộ đếm nguyên tử, tránh yêu cầu đồng thời làm mất lượt. Khi locked_until còn hiệu lực, từ chối đăng nhập kể cả mật khẩu đúng và không phát token; không kéo dài thời hạn chặn chỉ vì bị gọi tiếp. Hết hạn thì reset trạng thái trước khi xử lý lượt mới; đăng nhập thành công khi không bị chặn cũng reset bộ đếm. Serialize/khóa hàng quá trình quyết định cập nhật trạng thái và cấp phiên để đăng nhập đồng thời không bỏ qua chặn; tránh giữ transaction qua các tác vụ mạng.
 
-Email không tồn tại vẫn dùng thông báo chung; không tạo hàng users giả để lưu lượt sai. Đề xuất bổ sung limiter dùng chung theo IP/định danh chuẩn hóa có TTL để hạn chế dò email và spam băm; lựa chọn kho lưu và ngưỡng cần nhóm chốt. Không dùng duy nhất Map trong bộ nhớ nếu chạy nhiều instance. Cân nhắc nguy cơ cố ý khóa tài khoản người khác khi review cơ chế chặn.
+Để không phân biệt email tồn tại qua biên 401/429, bổ sung bảng `login_attempts`: `identifier_hash TEXT PK` (SHA-256 của email chuẩn hóa), `failed_login_count INTEGER NOT NULL DEFAULT 0 CHECK >= 0`, `locked_until TIMESTAMPTZ NULL`, `updated_at TIMESTAMPTZ NOT NULL`. Không lưu email gốc trong bảng này, không tạo user giả. Đây là hash định danh để tra cứu, không được coi là mã hóa email chống dò từ điển.
+
+Mỗi lần login upsert attempt và nhận hàng đang khóa trong một câu lệnh, cập nhật `updated_at` theo lần gọi gần nhất, sau đó khóa user nếu có. Kiểm tra khóa đang hiệu lực trước Argon2id; khi bị khóa không verify kể cả dummy hash, không tăng bộ đếm hoặc kéo dài `locked_until`. Khi không khóa, verify thật/dummy rồi tăng/reset trạng thái trong cùng transaction, đồng bộ lên `users`. Refresh và logout khóa user trước token để serialize cả family. Lỗi xác thực trả về khỏi callback transaction rồi mới chuyển thành HTTP error để commit bộ đếm/thu hồi replay; lỗi ghi DB rollback, không cấp phiên thành công.
+
+Cleanup tạm, **chờ lead review**: hàng `login_attempts` không hoạt động hơn 7 ngày và không còn khóa hiệu lực được xóa theo lô 500 hàng mỗi 10 phút; TTL/lô/chu kỳ cấu hình được. Index (`updated_at`, `identifier_hash`) phục vụ chọn hàng cũ. Một câu lệnh CTE chọn `FOR UPDATE SKIP LOCKED` rồi DELETE, bỏ qua hàng login/cleanup khác đang giữ khóa. Login dùng upsert-returning để không mất hàng giữa insert và select khi cleanup chạy đồng thời. Chưa kiểm chứng cơ chế này trên PostgreSQL thật.
+
+Cleanup không sửa `users`: bộ đếm sai liên tiếp của user thật được khôi phục từ `users` khi tạo lại attempt. Email không tồn tại không có trạng thái user, nên lịch sử đếm bắt đầu lại sau khi hàng hết retention bị dọn; đây là chính sách lưu trữ hữu hạn cần lead review. Hàng ở đúng biên TTL, còn mới hoặc đang khóa không bị dọn. Không xóa refresh trong job này, giữ lịch sử replay đến hết hạn phát hiện.
+
+Scheduler chạy sau khi server listen, mỗi tick một lô, không chồng lấn trong cùng process; đóng app dừng timer và chờ lô đang chạy trước khi đóng Pool. Log chỉ tổng số hàng/lỗi chung. TTL không phải giới hạn cứng số hàng: traffic định danh mới cao có thể vượt tốc độ dọn; chưa có limiter IP, cần lead chốt ngưỡng và theo dõi backlog/dung lượng.
 
 ## Đối chiếu tiêu chí nghiệm thu #44
 
@@ -101,9 +109,8 @@ Email không tồn tại vẫn dùng thông báo chung; không tạo hàng users
 
 ## Các điểm cần chốt
 
-- Tự quản lý xác thực hay dùng dịch vụ auth của dự án?
-- Sprint 1 có đăng ký, Google, xác minh email và quên mật khẩu không?
-- Thống nhất chuẩn hóa email, giới hạn tên/email, TTL token, thời gian chặn, ranh giới lần sai 5/6, topology cookie/CSRF và thu hồi Access Token. JWT đôi, Argon2id và HttpOnly đã được Issue yêu cầu, không chờ chọn lại.
+- Đã chọn tự quản lý trên Fastify/PostgreSQL/Drizzle; phạm vi hiện tại không có các luồng mở rộng.
+- Lead review các thông số tạm nêu trên, Argon2id, giới hạn tên/email/mật khẩu, topology cookie/CORS và chính sách thu hồi Access Token tức thời nếu cần.
 - Khi xác minh email bật, chốt hành vi tự đăng nhập sau đăng ký để thống nhất các scenario.
 
 ## Kiểm tra sau triển khai
@@ -121,7 +128,7 @@ Email không tồn tại vẫn dùng thông báo chung; không tạo hàng users
 
 File nguồn hiện có nhiều Feature trong một file và dấu hai chấm sau Given/When/Then/And. Cần chuẩn hóa trước khi chạy parser Gherkin; lần này chưa sửa file nguồn.
 
-Tài liệu Workspace sẽ tham chiếu `users.id` tại đây; phần tài khoản không tạo bảng Workspace. Thuật đối chiếu với kế hoạch API và quy ước repo trước triển khai. PR Backend cho PBI này dùng `Updates #44`; hoàn thành tài liệu chưa hoàn thành toàn bộ tính năng.
+Tài liệu Workspace tham chiếu `users.id` tại đây; phần tài khoản không tạo bảng Workspace. Auth do Tâm phụ trách, Workspace PBI-007 do Thuật phụ trách. Migration SQL dùng FK `REFERENCES "users"` theo search_path để cùng migration chạy được trong schema PostgreSQL test riêng; snapshot Drizzle vẫn mô tả schema mặc định. Khi mở PR sau review dùng `Updates #44`; không coi bộ test giả là bằng chứng PostgreSQL thật.
 
 ## Nguồn tham khảo kỹ thuật
 
