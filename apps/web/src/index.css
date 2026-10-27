@@ -12,3 +12,9 @@ body {
   color: #f3f4f6;
   -webkit-font-smoothing: antialiased;
 }
+
+/* Ẩn con mắt mặc định của trình duyệt (Edge/IE trên Windows) để tránh bị 2 con mắt */
+input::-ms-reveal,
+input::-ms-clear {
+  display: none;
+}
