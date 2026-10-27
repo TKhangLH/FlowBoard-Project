@@ -1,7 +1,10 @@
-import { LoginPage } from './features/auth'
+import { useAuthStore, LoginPage } from './features/auth'
+import { WorkspacePage } from './features/workspaces'
 
 function App() {
-  return <LoginPage />
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated)
+
+  return isAuthenticated ? <WorkspacePage /> : <LoginPage />
 }
 
 export default App
