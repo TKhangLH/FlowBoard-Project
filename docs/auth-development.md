@@ -13,7 +13,7 @@ Không tự nạp hoặc đọc file `.env`. Cấp biến môi trường qua ter
 | `DATABASE_URL` | Bắt buộc cho server; kết nối PostgreSQL qua pg/Drizzle |
 | `JWT_SECRET` | Bắt buộc; khóa HS256, không log |
 | `JWT_ISSUER` / `JWT_AUDIENCE` | `flowboard-api` / `flowboard-web` |
-| `NODE_ENV` / `PORT` | development / 3000 |
+| `NODE_ENV` / `PORT` | development / 3001; cấp `PORT` qua môi trường process để ghi đè cổng |
 | `AUTH_MAX_FAILURES` / `AUTH_LOCK_SECONDS` | **Tạm** 6 / 900 |
 | `AUTH_ATTEMPT_RETENTION_SECONDS` | **Tạm** 604800 (7 ngày không hoạt động) |
 | `AUTH_ATTEMPT_CLEANUP_INTERVAL_SECONDS` | **Tạm** 600; số nguyên 1–86400 |
@@ -46,6 +46,8 @@ pnpm --filter @flowboard/api start
 ```
 
 `db:generate` chỉ sinh SQL/snapshot từ schema, không kết nối DB. Server không tự chạy migration hoặc seed.
+
+API mặc định chạy tại `http://localhost:3001`, có `GET /health` và `POST /api/auth/login`. Script `dev` của API chạy `tsx watch index.ts`, gọi `buildApp` để đăng ký cả health và auth. Có thể ghi đè cổng trong PowerShell bằng `$env:PORT = '3002'` trước khi chạy `pnpm.cmd --filter @flowboard/api dev`; dùng `Remove-Item Env:PORT` khi muốn trở về mặc định. Server nhận cấu hình từ môi trường process, không tự nạp file `.env`.
 
 `db:migrate` được bảo vệ: chỉ `NODE_ENV=development` với `DATABASE_URL` trỏ loopback (`localhost`, `127.0.0.1`, `::1`), database tên `flowboard_local` hoặc `flowboard_local_<suffix>`, và `AUTH_ALLOW_LOCAL_DATABASE=true`. Chế độ test dùng `NODE_ENV=test`, `AUTH_TEST_DATABASE_URL`, tên `flowboard_test` hoặc `flowboard_test_<suffix>`, cùng cờ opt-in. URL không được có query/fragment để tránh override host/database bằng tham số kết nối. Không chạy lệnh này với DB dùng chung hoặc production; không có lệnh migration production trong phạm vi này.
 
