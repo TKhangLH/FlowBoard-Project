@@ -8,5 +8,5 @@
     "skipLibCheck": true,
     "outDir": "dist"
   },
-  "include": ["index.ts"]
+  "include": ["index.ts", "src/**/*.ts", "tests/**/*.ts", "tests/**/*.mts", "vitest.config.mts"]
 }

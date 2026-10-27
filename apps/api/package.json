@@ -3,14 +3,23 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "dev": "tsx watch index.ts"
+    "dev": "tsx watch index.ts",
+    "test": "vitest run",
+    "test:gherkin": "vitest run tests/authorization/gherkin.test.mts",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint index.ts src tests vitest.config.mts",
+    "build": "tsc -p tsconfig.build.json"
   },
   "dependencies": {
     "fastify": "^5.0.0"
   },
   "devDependencies": {
+    "@cucumber/gherkin": "^42.0.1",
+    "@cucumber/messages": "^34.2.1",
     "@types/node": "^22.0.0",
+    "oxlint": "~1.88.0",
     "tsx": "^4.19.0",
-    "typescript": "^5.6.0"
+    "typescript": "^5.6.0",
+    "vitest": "~3.2.7"
   }
 }
