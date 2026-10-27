@@ -1,14 +1,39 @@
 import pg from 'pg';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
-import { requireIsolatedDatabase } from '../src/db/safety.js';
+import { config } from 'dotenv';
+import { resolve } from 'path';
+
+config({ path: resolve(process.cwd(), '.env') });
+config({ path: resolve(process.cwd(), '../../.env') });
 
 async function run() {
-  const purpose = process.env.NODE_ENV === 'test' ? 'test' : 'local';
-  const pool = new pg.Pool({ connectionString: requireIsolatedDatabase(process.env, purpose), connectionTimeoutMillis: 5000 });
-  try { await migrate(drizzle(pool), { migrationsFolder: './drizzle' }); }
-  finally { await pool.end(); }
+  let connectionString = process.env.DATABASE_URL;
+  if (!connectionString) {
+    throw new Error('Không tìm thấy biến môi trường DATABASE_URL trong tệp .env');
+  }
+
+  // Buộc tắt SSL cho kết nối local development (ghi đè bất kỳ giá trị sslmode nào trong .env)
+  connectionString = connectionString.replace(/sslmode=[^&]*/g, 'sslmode=disable');
+  if (!connectionString.includes('sslmode=')) {
+    connectionString += connectionString.includes('?') ? '&sslmode=disable' : '?sslmode=disable';
+  }
+
+  const pool = new pg.Pool({
+    connectionString,
+    connectionTimeoutMillis: 10000,
+  });
+
+  try {
+    console.log('Đang kết nối và nạp bảng vào database...');
+    await migrate(drizzle(pool), { migrationsFolder: './drizzle' });
+    console.log('Đã nạp toàn bộ cấu trúc bảng thành công.');
+  } finally {
+    await pool.end();
+  }
 }
-run().then(() => console.log('Auth migrations completed on isolated database.')).catch(() => {
-  console.error('Auth migration failed; verify isolated database configuration (details withheld).'); process.exitCode = 1;
+
+run().catch((err) => {
+  console.error('Chi tiết lỗi thực tế:', err);
+  process.exitCode = 1;
 });

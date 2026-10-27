@@ -1,29 +1,28 @@
-import pg from 'pg';
 import { buildApp } from './src/app.js';
 import { readConfig } from './src/config.js';
-import { createRepository } from './src/db/repository.js';
-import { startAttemptCleanup } from './src/attempt-cleanup.js';
+import { workspaceRoutes } from './src/routes/workspace.routes.js';
+import { pool } from './src/db/db.js';
+import { config as dotenvConfig } from 'dotenv';
+import { resolve } from 'path';
+
+dotenvConfig({ path: resolve(process.cwd(), '.env') });
+dotenvConfig({ path: resolve(process.cwd(), '../../.env') });
 
 async function start() {
   const config = readConfig(process.env);
-  const pool = new pg.Pool({ connectionString: config.databaseUrl, connectionTimeoutMillis: 5000 });
   pool.on('error', () => console.error('Database connection failed (details withheld)'));
   try {
-    const repo = createRepository(pool);
-    const app = await buildApp({ config, repo, logger: true });
-    let cleanup: ReturnType<typeof startAttemptCleanup> | undefined;
-    app.addHook('onListen', async () => {
-      cleanup = startAttemptCleanup({ repo, config,
-        onDeleted: count => app.log.info({ event: 'login_attempts_cleanup', deleted: count }, 'Attempt cleanup completed'),
-        onError: () => app.log.error({ event: 'login_attempts_cleanup_failed' }, 'Attempt cleanup failed (details withheld)'),
-      });
-    });
-    app.addHook('onClose', async () => { await cleanup?.stop(); await pool.end(); });
-    for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => { void app.close(); });
+    const app = await buildApp({ config, logger: true });
+    app.register(workspaceRoutes);
+    app.get('/health', async () => ({ status: 'FlowBoard API is running' }));
     await app.listen({ port: config.port, host: '0.0.0.0' });
+    console.log(`Server is running at http://localhost:${config.port}`);
   } catch {
     await pool.end();
     throw new Error('Startup failed (details withheld)');
   }
 }
-start().catch(() => { console.error('Startup failed: check configuration and services (values withheld)'); process.exitCode = 1; });
+start().catch(() => {
+  console.error('Startup failed: check configuration and services (values withheld)');
+  process.exitCode = 1;
+});
