@@ -9,16 +9,15 @@ export function BoardLayoutPreview() {
   const [selectedBoardId, setSelectedBoardId] = useState<string | null>(null)
   const selectedBoard = MOCK_BOARDS.find((board) => board.id === selectedBoardId) ?? null
 
-
   return (
-    <div className="min-h-screen bg-[#0b0f19] text-gray-100 flex flex-col">
+    <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--clr-bg)', color: 'var(--clr-text)' }}>
       <AppHeader />
       <PageContainer className="flex-1">
         {selectedBoard ? (
           <KanbanBoard board={selectedBoard} onBack={() => setSelectedBoardId(null)} />
         ) : (
           <>
-            <div className="pb-8 border-b border-gray-800/80">
+            <div className="pb-8 border-b" style={{ borderColor: 'var(--clr-border)' }}>
               <PageHeading
                 title="Bảng công việc"
                 description="Chọn một bảng để xem các danh sách và thẻ công việc."

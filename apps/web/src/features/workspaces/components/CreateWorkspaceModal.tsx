@@ -69,28 +69,46 @@ export function CreateWorkspaceModal({ isOpen, onClose, onCreated }: CreateWorks
     }
   }
 
+  const inputStyle = {
+    backgroundColor: 'var(--clr-surface-input)',
+    color: 'var(--clr-text)',
+    borderColor: 'var(--clr-border-input)',
+  } as const
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby={`${baseId}-title`}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fadeIn"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-sm animate-fadeIn"
+      style={{ backgroundColor: 'rgba(0,0,0,0.6)' }}
     >
       <div
-        className="w-full max-w-lg rounded-2xl border border-gray-800 bg-gray-900 p-6 shadow-2xl transition-all"
+        className="w-full max-w-lg rounded-2xl border p-6 shadow-2xl transition-all"
+        style={{
+          backgroundColor: 'var(--clr-surface-modal)',
+          borderColor: 'var(--clr-border)',
+        }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header modal */}
-        <div className="flex items-center justify-between pb-4 border-b border-gray-800">
+        <div
+          className="flex items-center justify-between pb-4 border-b"
+          style={{ borderColor: 'var(--clr-border)' }}
+        >
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-400">
               <Briefcase className="h-5 w-5" aria-hidden="true" />
             </div>
             <div>
-              <h2 id={`${baseId}-title`} className="text-lg font-semibold text-gray-100">
+              <h2
+                id={`${baseId}-title`}
+                className="text-lg font-semibold"
+                style={{ color: 'var(--clr-text)' }}
+              >
                 Tạo Không gian làm việc mới
               </h2>
-              <p className="text-xs text-gray-400">
+              <p className="text-xs" style={{ color: 'var(--clr-text-muted)' }}>
                 Gom nhóm các bảng công việc của đội ngũ vào chung một không gian
               </p>
             </div>
@@ -100,7 +118,8 @@ export function CreateWorkspaceModal({ isOpen, onClose, onCreated }: CreateWorks
             type="button"
             onClick={handleClose}
             disabled={isLoading}
-            className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-800 hover:text-gray-200 transition-colors"
+            className="rounded-lg p-1.5 transition-colors"
+            style={{ color: 'var(--clr-text-muted)' }}
             aria-label="Đóng cửa sổ"
           >
             <X className="h-5 w-5" aria-hidden="true" />
@@ -110,7 +129,7 @@ export function CreateWorkspaceModal({ isOpen, onClose, onCreated }: CreateWorks
         {generalError && (
           <div
             role="alert"
-            className="mt-4 flex items-center gap-2 rounded-lg border border-red-500/40 bg-red-950/40 px-3 py-2.5 text-sm text-red-200"
+            className="mt-4 flex items-center gap-2 rounded-lg border border-red-500/40 bg-red-950/40 px-3 py-2.5 text-sm text-red-300"
           >
             <CircleAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{generalError}</span>
@@ -121,7 +140,11 @@ export function CreateWorkspaceModal({ isOpen, onClose, onCreated }: CreateWorks
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
           {/* Tên Workspace */}
           <div>
-            <label htmlFor={nameId} className="block text-sm font-medium text-gray-200 mb-1.5">
+            <label
+              htmlFor={nameId}
+              className="block text-sm font-medium mb-1.5"
+              style={{ color: 'var(--clr-text-secondary)' }}
+            >
               Tên Không gian làm việc <span className="text-red-400">*</span>
             </label>
             <input
@@ -139,11 +162,11 @@ export function CreateWorkspaceModal({ isOpen, onClose, onCreated }: CreateWorks
               disabled={isLoading}
               aria-invalid={Boolean(fieldErrors.name)}
               aria-describedby={fieldErrors.name ? nameErrorId : undefined}
-              className={`block w-full rounded-lg border bg-gray-950 px-3.5 py-2.5 text-sm text-gray-100 placeholder:text-gray-500 focus-visible:outline-2 focus-visible:outline-indigo-500 transition-colors ${
-                fieldErrors.name
-                  ? 'border-red-500 focus-visible:outline-red-500'
-                  : 'border-gray-800 hover:border-gray-700'
-              }`}
+              className="block w-full rounded-lg border px-3.5 py-2.5 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-indigo-500 placeholder:opacity-60"
+              style={{
+                ...inputStyle,
+                ...(fieldErrors.name ? { borderColor: '#ef4444' } : {}),
+              }}
             />
             {fieldErrors.name && (
               <p id={nameErrorId} className="mt-1.5 text-xs text-red-400 flex items-center gap-1">
@@ -155,8 +178,15 @@ export function CreateWorkspaceModal({ isOpen, onClose, onCreated }: CreateWorks
 
           {/* Mô tả */}
           <div>
-            <label htmlFor={descriptionId} className="block text-sm font-medium text-gray-200 mb-1.5">
-              Mô tả <span className="text-xs text-gray-500 font-normal">(Tùy chọn)</span>
+            <label
+              htmlFor={descriptionId}
+              className="block text-sm font-medium mb-1.5"
+              style={{ color: 'var(--clr-text-secondary)' }}
+            >
+              Mô tả{' '}
+              <span className="text-xs font-normal" style={{ color: 'var(--clr-text-muted)' }}>
+                (Tùy chọn)
+              </span>
             </label>
             <textarea
               id={descriptionId}
@@ -165,17 +195,25 @@ export function CreateWorkspaceModal({ isOpen, onClose, onCreated }: CreateWorks
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               disabled={isLoading}
-              className="block w-full rounded-lg border border-gray-800 bg-gray-950 px-3.5 py-2.5 text-sm text-gray-100 placeholder:text-gray-500 focus-visible:outline-2 focus-visible:outline-indigo-500 hover:border-gray-700 transition-colors resize-none"
+              className="block w-full rounded-lg border px-3.5 py-2.5 text-sm focus-visible:outline-2 focus-visible:outline-indigo-500 hover:border-opacity-80 transition-colors resize-none placeholder:opacity-60"
+              style={inputStyle}
             />
           </div>
 
           {/* Buttons Footer */}
-          <div className="mt-6 flex items-center justify-end gap-3 pt-3 border-t border-gray-800">
+          <div
+            className="mt-6 flex items-center justify-end gap-3 pt-3 border-t"
+            style={{ borderColor: 'var(--clr-border)' }}
+          >
             <button
               type="button"
               onClick={handleClose}
               disabled={isLoading}
-              className="rounded-lg border border-gray-700 px-4 py-2 text-sm font-medium text-gray-300 hover:bg-gray-800 hover:text-white transition-colors"
+              className="rounded-lg border px-4 py-2 text-sm font-medium transition-colors"
+              style={{
+                borderColor: 'var(--clr-border-input)',
+                color: 'var(--clr-text-muted)',
+              }}
             >
               Hủy
             </button>
