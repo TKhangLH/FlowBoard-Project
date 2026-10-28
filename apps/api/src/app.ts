@@ -1,14 +1,13 @@
-import { safeFailure } from './diagnostics.js';
 import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
 import { z } from 'zod';
 import { AuthError, createAuth } from './auth.js';
 import type { Config } from './config.js';
-import { AuthError, createAuth } from './auth.js';
 import { createPasswords } from './password.js';
 import type { Passwords } from './password.js';
-import type { Repository } from './repository.js';
+import type { Repository, WorkspaceRepository } from './repository.js';
+import { workspaceRoutes } from './routes/workspace.routes.js';
 import { createTokens } from './tokens.js';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
@@ -24,6 +23,7 @@ const loginSchema = z.object({
 export async function buildApp(options: {
   config: Config;
   repo: Repository;
+  workspaceRepo?: WorkspaceRepository;
   now?: () => Date;
   passwords?: Passwords;
   logger?: boolean;
@@ -82,6 +82,10 @@ export async function buildApp(options: {
     }
     request.userId = claims.sub;
   });
+
+  if (options.workspaceRepo) {
+    app.register(workspaceRoutes, { repo: options.workspaceRepo });
+  }
 
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof AuthError) {

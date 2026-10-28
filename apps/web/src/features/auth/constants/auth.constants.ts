@@ -8,16 +8,13 @@ export const AUTH_ERROR_CODES: Record<string, AuthErrorCode> = {
 } as const
 
 export const AUTH_MESSAGES = {
-  MOCK_SUCCESS_LOGIN:
-    'Đăng nhập mô phỏng thành công — chưa kết nối API và trang bảng điều khiển',
-  MOCK_SUCCESS_GOOGLE:
-    'Đăng nhập Google mô phỏng thành công — chưa kết nối OAuth và trang bảng điều khiển',
+  LOGIN_SUCCESS: 'Đăng nhập thành công.',
   INVALID_CREDENTIALS:
     'Email hoặc mật khẩu không đúng. Vui lòng thử lại.',
   UNVERIFIED_ACCOUNT:
     'Tài khoản của bạn chưa được xác minh. Vui lòng kiểm tra email của bạn.',
   GOOGLE_NOT_LINKED:
-    'Tài khoản Google của bạn chưa được liên kết với FlowBoard. Vui lòng đăng nhập bằng email & mật khẩu hoặc tạo tài khoản mới.',
+    'Đăng nhập Google chưa được hỗ trợ. Vui lòng đăng nhập bằng email và mật khẩu.',
   SYSTEM_ERROR:
     'Đã xảy ra lỗi trong quá trình đăng nhập. Vui lòng thử lại sau.',
 } as const

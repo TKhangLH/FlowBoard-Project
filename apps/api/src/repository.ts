@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import type { Database } from './db/db.js';
 import {
   loginAttempts,
@@ -8,7 +8,7 @@ import {
   workspaceMembers,
   type WorkspaceMember,
   type Workspace,
-  type User as WorkspaceUser,
+  type User,
 } from './db/schema.js';
 
 export type { User };
@@ -17,7 +17,7 @@ export type Role = 'OWNER' | 'ADMIN' | 'MEMBER';
 
 export interface WorkspaceRepository {
   createWorkspace(input: { name: string; slug: string; description?: string }, ownerId: string): Promise<Workspace>;
-  listWorkspacesByUser(userId: string): Promise<Workspace[]>;
+  listWorkspacesByUser(userId: string): Promise<(Workspace & { role: Role; memberCount: number })[]>;
   getWorkspaceById(workspaceId: string, userId: string): Promise<(Workspace & { role: Role }) | null>;
   updateWorkspace(
     workspaceId: string,
@@ -30,7 +30,7 @@ export interface WorkspaceRepository {
   addMember(workspaceId: string, userId: string, role: Role, invokerId: string): Promise<void>;
   updateMemberRole(workspaceId: string, userId: string, role: Role, invokerId: string): Promise<boolean>;
   removeMember(workspaceId: string, userId: string, invokerId: string): Promise<boolean>;
-  listMembers(workspaceId: string, invokerId: string): Promise<(WorkspaceMember & { user: Pick<WorkspaceUser, 'id' | 'fullName' | 'email'> })[]>;
+  listMembers(workspaceId: string, invokerId: string): Promise<(WorkspaceMember & { user: Pick<User, 'id' | 'fullName' | 'email'> })[]>;
 }
 
 export function createWorkspaceRepository(db: Database): WorkspaceRepository {
@@ -58,10 +58,16 @@ export function createWorkspaceRepository(db: Database): WorkspaceRepository {
           ownerId: workspaces.ownerId,
           createdAt: workspaces.createdAt,
           updatedAt: workspaces.updatedAt,
+          role: workspaceMembers.role,
+          memberCount: sql<number>`(
+            select count(*)::int from ${workspaceMembers} as members
+            where members.workspace_id = ${workspaces.id}
+          )`,
         })
         .from(workspaces)
         .innerJoin(workspaceMembers, eq(workspaceMembers.workspaceId, workspaces.id))
-        .where(eq(workspaceMembers.userId, userId));
+        .where(eq(workspaceMembers.userId, userId))
+        .then(rows => rows.map(row => ({ ...row, role: row.role as Role })));
     },
 
     async getWorkspaceById(workspaceId, userId) {
@@ -180,3 +186,5 @@ export interface Repository {
   userExists(id: string): Promise<boolean>;
   cleanupAttempts(cutoff: Date, now: Date, limit: number): Promise<number>;
 }
+
+export type Transaction = AuthTransaction;

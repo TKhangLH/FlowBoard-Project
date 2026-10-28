@@ -6,7 +6,7 @@ Phạm vi: login, refresh, logout, middleware. Không có public register/Google
 
 ## Biến cấu hình lúc chạy
 
-API nạp cấu hình từ biến môi trường; khi chạy local, `db.ts` thử `.env` tại thư mục làm việc rồi `.env` ở root repo nếu biến chưa được đặt. Không in hoặc ghi giá trị bí mật vào repo, command line, log hay chat. `JWT_SECRET` bắt buộc tối thiểu 32 ký tự ở mọi môi trường; dùng giá trị ngẫu nhiên đủ mạnh, không có fallback secret.
+API nạp cấu hình từ biến môi trường; entrypoint `apps/api/index.ts` thử `.env` tại thư mục làm việc rồi `.env` ở root repo nếu biến chưa được đặt. Không in hoặc ghi giá trị bí mật vào repo, command line, log hay chat. `JWT_SECRET` bắt buộc tối thiểu 32 ký tự ở mọi môi trường; dùng giá trị ngẫu nhiên đủ mạnh, không có fallback secret.
 
 | Biến | Mặc định / ý nghĩa |
 | --- | --- |

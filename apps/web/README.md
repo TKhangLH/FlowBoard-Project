@@ -2,6 +2,12 @@
 
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 
+## FlowBoard API
+
+Run the API and web app from the repository root with `pnpm dev`. The Vite development server proxies `/api` requests to `http://localhost:3001`, so the frontend uses same-origin paths such as `/api/auth/login` and `/api/workspaces`.
+
+The API must have its PostgreSQL schema initialized and accept the web origin `http://localhost:5173`. Sign-in uses the API email/password endpoint; Google sign-in is not available yet.
+
 Currently, two official plugins are available:
 
 - [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)

@@ -1,10 +1,15 @@
 import pg from 'pg';
-import { createDatabase } from './src/db/db.js';
-import { createWorkspaceRepository } from './src/repository.js';
+import { config as loadEnv } from 'dotenv';
+import { resolve } from 'node:path';
 import { buildApp } from './src/app.js';
 import { readConfig } from './src/config.js';
+import { createDatabase } from './src/db/db.js';
 import { createRepository } from './src/db/repository.js';
+import { createWorkspaceRepository } from './src/repository.js';
 import { startAttemptCleanup } from './src/attempt-cleanup.js';
+
+loadEnv({ path: resolve(process.cwd(), '.env') });
+loadEnv({ path: resolve(process.cwd(), '../../.env') });
 
 async function start() {
   const config = readConfig(process.env);
@@ -12,7 +17,8 @@ async function start() {
   pool.on('error', () => console.error('Database connection failed (details withheld)'));
   try {
     const repo = createRepository(pool);
-    const app = await buildApp({ config, repo, workspaceRepo: createWorkspaceRepository(createDatabase(pool)), logger: true });
+    const workspaceRepo = createWorkspaceRepository(createDatabase(pool));
+    const app = await buildApp({ config, repo, workspaceRepo, logger: true });
     let cleanup: ReturnType<typeof startAttemptCleanup> | undefined;
     app.addHook('onListen', async () => {
       cleanup = startAttemptCleanup({ repo, config,
@@ -23,7 +29,7 @@ async function start() {
     app.addHook('onClose', async () => { await cleanup?.stop(); await pool.end(); });
     for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => { void app.close(); });
     await app.listen({ port: config.port, host: '0.0.0.0' });
-  } catch {
+  } catch (err) {
     await pool.end();
     throw err;
   }

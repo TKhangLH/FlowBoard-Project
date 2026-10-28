@@ -13,6 +13,7 @@ export function WorkspacePage() {
   const workspaces = useWorkspaceStore((state) => state.workspaces)
   const fetchWorkspaces = useWorkspaceStore((state) => state.fetchWorkspaces)
   const isLoading = useWorkspaceStore((state) => state.isLoading)
+  const errorMessage = useWorkspaceStore((state) => state.errorMessage)
 
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [successBanner, setSuccessBanner] = useState<string | null>(null)
@@ -111,6 +112,12 @@ export function WorkspacePage() {
               Danh sách của bạn ({workspaces.length})
             </h2>
           </div>
+
+          {errorMessage && (
+            <p role="alert" className="mb-4 rounded-lg border border-red-500/40 bg-red-950/40 px-4 py-3 text-sm text-red-200">
+              {errorMessage}
+            </p>
+          )}
 
           {isLoading && workspaces.length === 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
