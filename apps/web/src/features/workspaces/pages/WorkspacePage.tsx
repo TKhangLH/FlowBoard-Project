@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Plus, Briefcase, LogOut, CheckCircle2 } from 'lucide-react'
 import { useAuthStore } from '../../auth'
-import { BrandLogo } from '../../../shared'
+import { AppHeader, PageContainer, PageHeading } from '../../../shared'
 import { useWorkspaceStore } from '../stores/useWorkspaceStore'
 import { WorkspaceCard } from '../components/WorkspaceCard'
 import { CreateWorkspaceModal } from '../components/CreateWorkspaceModal'
@@ -34,38 +34,30 @@ export function WorkspacePage() {
   return (
     <div className="min-h-screen bg-[#0b0f19] text-gray-100 flex flex-col">
       {/* Top Navigation Bar */}
-      <header className="sticky top-0 z-40 border-b border-gray-800/80 bg-gray-950/80 backdrop-blur-md">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <BrandLogo size="md">
-            <span className="hidden sm:inline-block ml-2.5 text-xs px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 font-medium">
-              Workspace
-            </span>
-          </BrandLogo>
-
-          <div className="flex items-center gap-4">
-            <div className="flex items-center gap-2.5">
-              <div className="h-8 w-8 rounded-full bg-indigo-500/20 border border-indigo-500/30 flex items-center justify-center text-xs font-semibold text-indigo-300">
-                {user?.name ? user.name.charAt(0).toUpperCase() : 'U'}
-              </div>
-              <span className="hidden sm:inline-block text-sm font-medium text-gray-300">
-                {user?.name || user?.email || 'Người dùng'}
-              </span>
+      <AppHeader badge="Workspace">
+        <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2.5">
+            <div className="h-8 w-8 rounded-full bg-indigo-500/20 border border-indigo-500/30 flex items-center justify-center text-xs font-semibold text-indigo-300">
+              {user?.name ? user.name.charAt(0).toUpperCase() : 'U'}
             </div>
-
-            <button
-              onClick={logout}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-gray-800 bg-gray-900 px-3 py-1.5 text-xs font-medium text-gray-400 hover:bg-gray-800 hover:text-gray-200 transition-colors"
-              title="Đăng xuất khỏi hệ thống"
-            >
-              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">Đăng xuất</span>
-            </button>
+            <span className="hidden sm:inline-block text-sm font-medium text-gray-300">
+              {user?.name || user?.email || 'Người dùng'}
+            </span>
           </div>
+
+          <button
+            onClick={logout}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-gray-800 bg-gray-900 px-3 py-1.5 text-xs font-medium text-gray-400 hover:bg-gray-800 hover:text-gray-200 transition-colors"
+            title="Đăng xuất khỏi hệ thống"
+          >
+            <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="hidden sm:inline">Đăng xuất</span>
+          </button>
         </div>
-      </header>
+      </AppHeader>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
+      <PageContainer className="flex-1">
         {/* Success Banner */}
         {successBanner && (
           <div
@@ -79,14 +71,10 @@ export function WorkspacePage() {
 
         {/* Page Header */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-8 border-b border-gray-800/80">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-              Không gian làm việc
-            </h1>
-            <p className="mt-1 text-sm text-gray-400">
-              Quản lý và tổ chức các bảng công việc của bạn và đội ngũ
-            </p>
-          </div>
+          <PageHeading
+            title="Không gian làm việc"
+            description="Quản lý và tổ chức các bảng công việc của bạn và đội ngũ"
+          />
 
           <button
             onClick={() => setIsModalOpen(true)}
@@ -141,7 +129,7 @@ export function WorkspacePage() {
             </div>
           )}
         </div>
-      </main>
+      </PageContainer>
 
       {/* Modal tạo Workspace */}
       <CreateWorkspaceModal

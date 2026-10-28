@@ -1,1 +1,5 @@
 export { BrandLogo } from './components/BrandLogo'
+export { AppHeader } from './components/AppHeader'
+export { PageContainer } from './components/PageContainer'
+export type { PageWidth } from './components/pageLayout'
+export { PageHeading } from './components/PageHeading'

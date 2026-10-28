@@ -2,6 +2,7 @@ import { ArrowLeft } from 'lucide-react'
 import type { Board } from '../types/board.types'
 import { countCards } from '../utils/boardStats'
 import { KanbanColumn } from './KanbanColumn'
+import { PageHeading } from '../../../shared'
 
 interface KanbanBoardProps {
   board: Board
@@ -20,14 +21,10 @@ export function KanbanBoard({ board, onBack }: KanbanBoardProps) {
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           Bảng công việc
         </button>
-        <div className="min-w-0 max-w-full">
-          <h1 className="text-2xl font-semibold leading-snug tracking-tight text-gray-50 [overflow-wrap:anywhere]">
-            {board.name}
-          </h1>
-          <p className="mt-1 text-sm text-gray-400">
-            {board.lists.length} danh sách · {countCards(board)} thẻ
-          </p>
-        </div>
+        <PageHeading
+          title={board.name}
+          description={`${board.lists.length} danh sách · ${countCards(board)} thẻ`}
+        />
       </header>
 
       {board.lists.length === 0 ? (

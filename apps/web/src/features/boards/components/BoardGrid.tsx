@@ -9,7 +9,7 @@ interface BoardGridProps {
 export function BoardGrid({ boards, onSelect }: BoardGridProps) {
   if (boards.length === 0) {
     return (
-      <p className="rounded-xl border border-dashed border-[#2a3342] px-4 py-12 text-center text-sm text-gray-400">
+      <p className="rounded-xl border border-dashed border-gray-800 px-4 py-12 text-center text-sm text-gray-400">
         Chưa có bảng nào.
       </p>
     )
