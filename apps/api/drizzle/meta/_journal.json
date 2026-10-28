@@ -5,8 +5,23 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1793120000000,
-      "tag": "0000_initial"
+      "when": 1793086805087,
+      "tag": "0000_lush_nick_fury",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1793089913902,
+      "tag": "0001_old_the_spike",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1793178000000,
+      "tag": "0002_workspace_auth_alignment",
+      "breakpoints": true
     }
   ]
 }

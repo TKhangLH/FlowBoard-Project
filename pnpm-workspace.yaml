@@ -2,10 +2,5 @@ packages:
   - 'apps/*'
 
 allowBuilds:
-<<<<<<< HEAD
   argon2@0.45.1: true
   esbuild: true
-=======
-  esbuild: true
-  argon2: true
->>>>>>> origin/main
