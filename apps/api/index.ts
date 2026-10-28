@@ -1,38 +1,29 @@
+import pg from 'pg';
+import { createDatabase } from './src/db/db.js';
+import { createWorkspaceRepository } from './src/repository.js';
 import { buildApp } from './src/app.js';
 import { readConfig } from './src/config.js';
-import { workspaceRoutes } from './src/routes/workspace.routes.js';
-import { pool } from './src/db/db.js';
 import { createRepository } from './src/db/repository.js';
 import { startAttemptCleanup } from './src/attempt-cleanup.js';
 
 async function start() {
-  let config;
-  try {
-    config = readConfig(process.env);
-  } catch (err) {
-    console.error(' LỖI CẤU HÌNH CONFIG (ZOD):', err);
-    throw err;
-  }
-
-  pool.on('error', (err) => console.error(' LỖI KẾT NỐI DATABASE POOL:', err));
-
+  const config = readConfig(process.env);
+  const pool = new pg.Pool({ connectionString: config.databaseUrl, connectionTimeoutMillis: 5000 });
+  pool.on('error', () => console.error('Database connection failed (details withheld)'));
   try {
     const repo = createRepository(pool);
-    const app = await buildApp({ config, repo, logger: true });
-    let stopCleanup: (() => Promise<void>) | undefined;
-    app.addHook('onClose', async () => stopCleanup?.());
-    app.register(workspaceRoutes);
-    await app.listen({ port: config.port, host: '0.0.0.0' });
-    const cleanup = startAttemptCleanup({
-      repo,
-      config,
-      onDeleted: count => app.log.info({ event: 'attempt_cleanup', deleted: count }),
-      onError: () => app.log.error({ event: 'attempt_cleanup_failed' }),
+    const app = await buildApp({ config, repo, workspaceRepo: createWorkspaceRepository(createDatabase(pool)), logger: true });
+    let cleanup: ReturnType<typeof startAttemptCleanup> | undefined;
+    app.addHook('onListen', async () => {
+      cleanup = startAttemptCleanup({ repo, config,
+        onDeleted: count => app.log.info({ event: 'login_attempts_cleanup', deleted: count }, 'Attempt cleanup completed'),
+        onError: failure => app.log.error({ event: 'login_attempts_cleanup_failed', ...failure }, 'Attempt cleanup failed (details withheld)'),
+      });
     });
-    stopCleanup = () => cleanup.stop();
-    console.log(`Server is running at http://localhost:${config.port}`);
-  } catch (err) {
-    console.error(' LỖI KHỞI ĐỘNG SERVER / DATABASE:', err);
+    app.addHook('onClose', async () => { await cleanup?.stop(); await pool.end(); });
+    for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => { void app.close(); });
+    await app.listen({ port: config.port, host: '0.0.0.0' });
+  } catch {
     await pool.end();
     throw err;
   }

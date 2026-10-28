@@ -1,7 +1,9 @@
+import { safeFailure } from './diagnostics.js';
 import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
 import { z } from 'zod';
+import { AuthError, createAuth } from './auth.js';
 import type { Config } from './config.js';
 import { AuthError, createAuth } from './auth.js';
 import { createPasswords } from './password.js';
@@ -14,7 +16,6 @@ declare module 'fastify' {
   interface FastifyRequest { userId: string | null }
   interface FastifyInstance { authenticate: (request: FastifyRequest, reply: FastifyReply) => Promise<void> }
 }
-
 const loginSchema = z.object({
   email: z.string().trim().toLowerCase().max(254).pipe(z.email()),
   password: z.string().min(1).max(1024),

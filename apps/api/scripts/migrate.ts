@@ -1,39 +1,17 @@
 import pg from 'pg';
-import { drizzle } from 'drizzle-orm/node-postgres';
-import { migrate } from 'drizzle-orm/node-postgres/migrator';
-import { config } from 'dotenv';
-import { resolve } from 'path';
-
-config({ path: resolve(process.cwd(), '.env') });
-config({ path: resolve(process.cwd(), '../../.env') });
+import { BaselineError, reconcileDatabase } from '../src/db/reconcile.js';
+import { requireIsolatedDatabase } from '../src/db/safety.js';
 
 async function run() {
-  let connectionString = process.env.DATABASE_URL;
-  if (!connectionString) {
-    throw new Error('Không tìm thấy biến môi trường DATABASE_URL trong tệp .env');
-  }
-
-  // Buộc tắt SSL cho kết nối local development (ghi đè bất kỳ giá trị sslmode nào trong .env)
-  connectionString = connectionString.replace(/sslmode=[^&]*/g, 'sslmode=disable');
-  if (!connectionString.includes('sslmode=')) {
-    connectionString += connectionString.includes('?') ? '&sslmode=disable' : '?sslmode=disable';
-  }
-
-  const pool = new pg.Pool({
-    connectionString,
-    connectionTimeoutMillis: 10000,
-  });
-
+  const purpose = process.env.NODE_ENV === 'test' ? 'test' : 'local';
+  const pool = new pg.Pool({ connectionString: requireIsolatedDatabase(process.env, purpose), connectionTimeoutMillis: 5000 });
   try {
-    console.log('Đang kết nối và nạp bảng vào database...');
-    await migrate(drizzle(pool), { migrationsFolder: './drizzle' });
-    console.log('Đã nạp toàn bộ cấu trúc bảng thành công.');
-  } finally {
-    await pool.end();
+    const result = await reconcileDatabase(pool);
+    console.log(`Database baseline: ${result.baseline}; ${result.changed ? 'reconciled' : 'already reconciled'}.`);
   }
+  finally { await pool.end(); }
 }
-
-run().catch((err) => {
-  console.error('Chi tiết lỗi thực tế:', err);
-  process.exitCode = 1;
+run().catch(error => {
+  console.error(error instanceof BaselineError ? error.message
+    : 'Database reconciliation failed; see docs/migration-reconciliation.md (details withheld).'); process.exitCode = 1;
 });

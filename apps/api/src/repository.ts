@@ -1,5 +1,5 @@
 import { and, eq } from 'drizzle-orm';
-import { db } from './db/db.js';
+import type { Database } from './db/db.js';
 import {
   loginAttempts,
   refreshTokens,
@@ -8,7 +8,7 @@ import {
   workspaceMembers,
   type WorkspaceMember,
   type Workspace,
-  type User,
+  type User as WorkspaceUser,
 } from './db/schema.js';
 
 export type { User };
@@ -30,10 +30,10 @@ export interface WorkspaceRepository {
   addMember(workspaceId: string, userId: string, role: Role, invokerId: string): Promise<void>;
   updateMemberRole(workspaceId: string, userId: string, role: Role, invokerId: string): Promise<boolean>;
   removeMember(workspaceId: string, userId: string, invokerId: string): Promise<boolean>;
-  listMembers(workspaceId: string, invokerId: string): Promise<(WorkspaceMember & { user: Pick<User, 'id' | 'fullName' | 'email'> })[]>;
+  listMembers(workspaceId: string, invokerId: string): Promise<(WorkspaceMember & { user: Pick<WorkspaceUser, 'id' | 'fullName' | 'email'> })[]>;
 }
 
-export function createWorkspaceRepository(): WorkspaceRepository {
+export function createWorkspaceRepository(db: Database): WorkspaceRepository {
   return {
     async createWorkspace(input, ownerId) {
       const workspace = await db.transaction(async tx => {
