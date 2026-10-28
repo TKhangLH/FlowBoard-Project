@@ -1,0 +1,94 @@
+export class ApiError extends Error {
+  readonly status: number
+
+  constructor(message: string, status: number) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+  }
+}
+
+interface ApiRequestOptions {
+  accessToken?: string | null
+  onAccessToken?: (token: string) => void
+  onUnauthorized?: () => void
+  refreshOnUnauthorized?: boolean
+}
+
+interface ErrorPayload {
+  message?: unknown
+}
+
+let refreshRequest: Promise<string | null> | null = null
+
+async function refreshAccessToken(): Promise<string | null> {
+  if (!refreshRequest) {
+    refreshRequest = fetch('/api/auth/refresh', {
+      method: 'POST',
+      credentials: 'include',
+    })
+      .then(async (response) => {
+        if (!response.ok) return null
+        const payload: unknown = await response.json()
+        if (
+          typeof payload === 'object' &&
+          payload !== null &&
+          'accessToken' in payload &&
+          typeof payload.accessToken === 'string'
+        ) {
+          return payload.accessToken
+        }
+        throw new Error('API refresh response did not contain an access token.')
+      })
+      .finally(() => {
+        refreshRequest = null
+      })
+  }
+
+  return refreshRequest
+}
+
+async function toApiError(response: Response): Promise<ApiError> {
+  const contentType = response.headers.get('content-type') ?? ''
+  if (contentType.includes('application/json')) {
+    const payload: ErrorPayload = await response.json()
+    if (typeof payload.message === 'string') {
+      return new ApiError(payload.message, response.status)
+    }
+  }
+  return new ApiError(`Yêu cầu API thất bại (${response.status}).`, response.status)
+}
+
+export async function apiRequest<T>(
+  path: string,
+  init: RequestInit = {},
+  options: ApiRequestOptions = {},
+): Promise<T> {
+  const send = (accessToken?: string | null) => {
+    const headers = new Headers(init.headers)
+    if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`)
+
+    return fetch(path, {
+      ...init,
+      headers,
+      credentials: 'include',
+    })
+  }
+
+  let response = await send(options.accessToken)
+  if (response.status === 401 && options.refreshOnUnauthorized !== false) {
+    const refreshedToken = await refreshAccessToken()
+    if (refreshedToken) {
+      options.onAccessToken?.(refreshedToken)
+      response = await send(refreshedToken)
+    }
+  }
+
+  if (!response.ok) {
+    const error = await toApiError(response)
+    if (error.status === 401) options.onUnauthorized?.()
+    throw error
+  }
+  if (response.status === 204) return undefined as T
+  return response.json() as Promise<T>
+}

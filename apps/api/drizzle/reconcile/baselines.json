@@ -1,0 +1,2593 @@
+{
+  "provenance": "PostgreSQL 18; exact unmodified auth/workspace SQL histories; catalog only",
+  "sources": [
+    "a0333c396c8789f77c97557124a1de8deb46fb53082020f4dc1d4e98c9ce1c90",
+    "17212868ab0dbfc05f58d30cbb05c2ba0828105f8f857067608c8801d9694dc0",
+    "37cf0ccd278a3771739740487a822d7feee10af5073a2245ed51fc0dac8896c3",
+    "df15ceea5447f7fb311308695bda52c6005a1fd697e8ec8762d5d3484d64a64a",
+    "741c9ae253cc07ae4a738224f60663942bdaf95108646bc25e1d1a42cb7f3f2b"
+  ],
+  "shapes": {
+    "empty": {
+      "relations": [],
+      "columns": [],
+      "constraints": [],
+      "indexes": [],
+      "extras": []
+    },
+    "auth": {
+      "relations": [
+        {
+          "name": "login_attempts",
+          "kind": "r",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "login_attempts_cleanup_idx",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "login_attempts_pkey",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "refresh_expiry_idx",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "refresh_tokens",
+          "kind": "r",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "refresh_tokens_pkey",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "refresh_tokens_token_hash_unique",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "refresh_user_family_idx",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "users",
+          "kind": "r",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "users_normalized_email_unique",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "users_pkey",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        }
+      ],
+      "columns": [
+        {
+          "relation": "login_attempts",
+          "name": "failed_login_count",
+          "type": "integer",
+          "not_null": true,
+          "default_expression": "0",
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "login_attempts",
+          "name": "identifier_hash",
+          "type": "text",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": "default"
+        },
+        {
+          "relation": "login_attempts",
+          "name": "locked_until",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "login_attempts",
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "family_id",
+          "type": "uuid",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "id",
+          "type": "uuid",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "revoked_at",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "token_hash",
+          "type": "text",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": "default"
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "used_at",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "user_id",
+          "type": "uuid",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "users",
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "default_expression": "now()",
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "users",
+          "name": "email",
+          "type": "text",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": "default"
+        },
+        {
+          "relation": "users",
+          "name": "email_verified_at",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "users",
+          "name": "failed_login_count",
+          "type": "integer",
+          "not_null": true,
+          "default_expression": "0",
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "users",
+          "name": "full_name",
+          "type": "text",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": "default"
+        },
+        {
+          "relation": "users",
+          "name": "id",
+          "type": "uuid",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "users",
+          "name": "locked_until",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "users",
+          "name": "password_hash",
+          "type": "text",
+          "not_null": false,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": "default"
+        },
+        {
+          "relation": "users",
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "default_expression": "now()",
+          "identity": "",
+          "generated": "",
+          "collation": null
+        }
+      ],
+      "constraints": [
+        {
+          "relation": "login_attempts",
+          "name": "attempts_failed_count_positive",
+          "definition": "CHECK ((failed_login_count >= 0))",
+          "validated": true
+        },
+        {
+          "relation": "login_attempts",
+          "name": "login_attempts_failed_login_count_not_null",
+          "definition": "NOT NULL failed_login_count",
+          "validated": true
+        },
+        {
+          "relation": "login_attempts",
+          "name": "login_attempts_identifier_hash_not_null",
+          "definition": "NOT NULL identifier_hash",
+          "validated": true
+        },
+        {
+          "relation": "login_attempts",
+          "name": "login_attempts_pkey",
+          "definition": "PRIMARY KEY (identifier_hash)",
+          "validated": true
+        },
+        {
+          "relation": "login_attempts",
+          "name": "login_attempts_updated_at_not_null",
+          "definition": "NOT NULL updated_at",
+          "validated": true
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "refresh_expiry_after_creation",
+          "definition": "CHECK ((expires_at > created_at))",
+          "validated": true
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "refresh_tokens_created_at_not_null",
+          "definition": "NOT NULL created_at",
+          "validated": true
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "refresh_tokens_expires_at_not_null",
+          "definition": "NOT NULL expires_at",
+          "validated": true
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "refresh_tokens_family_id_not_null",
+          "definition": "NOT NULL family_id",
+          "validated": true
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "refresh_tokens_id_not_null",
+          "definition": "NOT NULL id",
+          "validated": true
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "refresh_tokens_pkey",
+          "definition": "PRIMARY KEY (id)",
+          "validated": true
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "refresh_tokens_token_hash_not_null",
+          "definition": "NOT NULL token_hash",
+          "validated": true
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "refresh_tokens_token_hash_unique",
+          "definition": "UNIQUE (token_hash)",
+          "validated": true
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "refresh_tokens_user_id_not_null",
+          "definition": "NOT NULL user_id",
+          "validated": true
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "refresh_tokens_user_id_users_id_fk",
+          "definition": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE",
+          "validated": true
+        },
+        {
+          "relation": "users",
+          "name": "users_created_at_not_null",
+          "definition": "NOT NULL created_at",
+          "validated": true
+        },
+        {
+          "relation": "users",
+          "name": "users_email_not_empty",
+          "definition": "CHECK ((length(btrim(email)) > 0))",
+          "validated": true
+        },
+        {
+          "relation": "users",
+          "name": "users_email_not_null",
+          "definition": "NOT NULL email",
+          "validated": true
+        },
+        {
+          "relation": "users",
+          "name": "users_failed_count_positive",
+          "definition": "CHECK ((failed_login_count >= 0))",
+          "validated": true
+        },
+        {
+          "relation": "users",
+          "name": "users_failed_login_count_not_null",
+          "definition": "NOT NULL failed_login_count",
+          "validated": true
+        },
+        {
+          "relation": "users",
+          "name": "users_full_name_not_null",
+          "definition": "NOT NULL full_name",
+          "validated": true
+        },
+        {
+          "relation": "users",
+          "name": "users_id_not_null",
+          "definition": "NOT NULL id",
+          "validated": true
+        },
+        {
+          "relation": "users",
+          "name": "users_name_not_empty",
+          "definition": "CHECK ((length(btrim(full_name)) > 0))",
+          "validated": true
+        },
+        {
+          "relation": "users",
+          "name": "users_pkey",
+          "definition": "PRIMARY KEY (id)",
+          "validated": true
+        },
+        {
+          "relation": "users",
+          "name": "users_updated_at_not_null",
+          "definition": "NOT NULL updated_at",
+          "validated": true
+        }
+      ],
+      "indexes": [
+        {
+          "name": "login_attempts_cleanup_idx",
+          "definition": "CREATE INDEX login_attempts_cleanup_idx ON public.login_attempts USING btree (updated_at, identifier_hash)",
+          "valid": true,
+          "ready": true
+        },
+        {
+          "name": "login_attempts_pkey",
+          "definition": "CREATE UNIQUE INDEX login_attempts_pkey ON public.login_attempts USING btree (identifier_hash)",
+          "valid": true,
+          "ready": true
+        },
+        {
+          "name": "refresh_expiry_idx",
+          "definition": "CREATE INDEX refresh_expiry_idx ON public.refresh_tokens USING btree (expires_at)",
+          "valid": true,
+          "ready": true
+        },
+        {
+          "name": "refresh_tokens_pkey",
+          "definition": "CREATE UNIQUE INDEX refresh_tokens_pkey ON public.refresh_tokens USING btree (id)",
+          "valid": true,
+          "ready": true
+        },
+        {
+          "name": "refresh_tokens_token_hash_unique",
+          "definition": "CREATE UNIQUE INDEX refresh_tokens_token_hash_unique ON public.refresh_tokens USING btree (token_hash)",
+          "valid": true,
+          "ready": true
+        },
+        {
+          "name": "refresh_user_family_idx",
+          "definition": "CREATE INDEX refresh_user_family_idx ON public.refresh_tokens USING btree (user_id, family_id)",
+          "valid": true,
+          "ready": true
+        },
+        {
+          "name": "users_normalized_email_unique",
+          "definition": "CREATE UNIQUE INDEX users_normalized_email_unique ON public.users USING btree (lower(btrim(email)))",
+          "valid": true,
+          "ready": true
+        },
+        {
+          "name": "users_pkey",
+          "definition": "CREATE UNIQUE INDEX users_pkey ON public.users USING btree (id)",
+          "valid": true,
+          "ready": true
+        }
+      ],
+      "extras": []
+    },
+    "authFinal": {
+      "relations": [
+        {
+          "name": "idx_workspace_members_user",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "idx_workspace_members_workspace",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "idx_workspaces_owner",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "login_attempts",
+          "kind": "r",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "login_attempts_cleanup_idx",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "login_attempts_pkey",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "refresh_expiry_idx",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "refresh_tokens",
+          "kind": "r",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "refresh_tokens_pkey",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "refresh_tokens_token_hash_unique",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "refresh_user_family_idx",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "users",
+          "kind": "r",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "users_normalized_email_unique",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "users_pkey",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "workspace_members",
+          "kind": "r",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "workspace_members_pkey",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "workspace_members_workspace_id_user_id_pk",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "workspaces",
+          "kind": "r",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "workspaces_pkey",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "workspaces_slug_unique",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        }
+      ],
+      "columns": [
+        {
+          "relation": "login_attempts",
+          "name": "failed_login_count",
+          "type": "integer",
+          "not_null": true,
+          "default_expression": "0",
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "login_attempts",
+          "name": "identifier_hash",
+          "type": "text",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": "default"
+        },
+        {
+          "relation": "login_attempts",
+          "name": "locked_until",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "login_attempts",
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "family_id",
+          "type": "uuid",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "id",
+          "type": "uuid",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "revoked_at",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "token_hash",
+          "type": "text",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": "default"
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "used_at",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "user_id",
+          "type": "uuid",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "users",
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "default_expression": "now()",
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "users",
+          "name": "email",
+          "type": "text",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": "default"
+        },
+        {
+          "relation": "users",
+          "name": "email_verified_at",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "users",
+          "name": "failed_login_count",
+          "type": "integer",
+          "not_null": true,
+          "default_expression": "0",
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "users",
+          "name": "full_name",
+          "type": "text",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": "default"
+        },
+        {
+          "relation": "users",
+          "name": "id",
+          "type": "uuid",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "users",
+          "name": "locked_until",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "users",
+          "name": "password_hash",
+          "type": "text",
+          "not_null": false,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": "default"
+        },
+        {
+          "relation": "users",
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "default_expression": "now()",
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "workspace_members",
+          "name": "id",
+          "type": "uuid",
+          "not_null": true,
+          "default_expression": "gen_random_uuid()",
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "workspace_members",
+          "name": "joined_at",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "default_expression": "now()",
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "workspace_members",
+          "name": "role",
+          "type": "text",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": "default"
+        },
+        {
+          "relation": "workspace_members",
+          "name": "user_id",
+          "type": "uuid",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "workspace_members",
+          "name": "workspace_id",
+          "type": "uuid",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "workspaces",
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "default_expression": "now()",
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "workspaces",
+          "name": "description",
+          "type": "text",
+          "not_null": false,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": "default"
+        },
+        {
+          "relation": "workspaces",
+          "name": "id",
+          "type": "uuid",
+          "not_null": true,
+          "default_expression": "gen_random_uuid()",
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "workspaces",
+          "name": "name",
+          "type": "text",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": "default"
+        },
+        {
+          "relation": "workspaces",
+          "name": "owner_id",
+          "type": "uuid",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "workspaces",
+          "name": "slug",
+          "type": "text",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": "default"
+        },
+        {
+          "relation": "workspaces",
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "default_expression": "now()",
+          "identity": "",
+          "generated": "",
+          "collation": null
+        }
+      ],
+      "constraints": [
+        {
+          "relation": "login_attempts",
+          "name": "attempts_failed_count_positive",
+          "definition": "CHECK ((failed_login_count >= 0))",
+          "validated": true
+        },
+        {
+          "relation": "login_attempts",
+          "name": "login_attempts_failed_login_count_not_null",
+          "definition": "NOT NULL failed_login_count",
+          "validated": true
+        },
+        {
+          "relation": "login_attempts",
+          "name": "login_attempts_identifier_hash_not_null",
+          "definition": "NOT NULL identifier_hash",
+          "validated": true
+        },
+        {
+          "relation": "login_attempts",
+          "name": "login_attempts_pkey",
+          "definition": "PRIMARY KEY (identifier_hash)",
+          "validated": true
+        },
+        {
+          "relation": "login_attempts",
+          "name": "login_attempts_updated_at_not_null",
+          "definition": "NOT NULL updated_at",
+          "validated": true
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "refresh_expiry_after_creation",
+          "definition": "CHECK ((expires_at > created_at))",
+          "validated": true
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "refresh_tokens_created_at_not_null",
+          "definition": "NOT NULL created_at",
+          "validated": true
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "refresh_tokens_expires_at_not_null",
+          "definition": "NOT NULL expires_at",
+          "validated": true
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "refresh_tokens_family_id_not_null",
+          "definition": "NOT NULL family_id",
+          "validated": true
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "refresh_tokens_id_not_null",
+          "definition": "NOT NULL id",
+          "validated": true
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "refresh_tokens_pkey",
+          "definition": "PRIMARY KEY (id)",
+          "validated": true
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "refresh_tokens_token_hash_not_null",
+          "definition": "NOT NULL token_hash",
+          "validated": true
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "refresh_tokens_token_hash_unique",
+          "definition": "UNIQUE (token_hash)",
+          "validated": true
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "refresh_tokens_user_id_not_null",
+          "definition": "NOT NULL user_id",
+          "validated": true
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "refresh_tokens_user_id_users_id_fk",
+          "definition": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE",
+          "validated": true
+        },
+        {
+          "relation": "users",
+          "name": "users_created_at_not_null",
+          "definition": "NOT NULL created_at",
+          "validated": true
+        },
+        {
+          "relation": "users",
+          "name": "users_email_not_empty",
+          "definition": "CHECK ((length(btrim(email)) > 0))",
+          "validated": true
+        },
+        {
+          "relation": "users",
+          "name": "users_email_not_null",
+          "definition": "NOT NULL email",
+          "validated": true
+        },
+        {
+          "relation": "users",
+          "name": "users_failed_count_positive",
+          "definition": "CHECK ((failed_login_count >= 0))",
+          "validated": true
+        },
+        {
+          "relation": "users",
+          "name": "users_failed_login_count_not_null",
+          "definition": "NOT NULL failed_login_count",
+          "validated": true
+        },
+        {
+          "relation": "users",
+          "name": "users_full_name_not_null",
+          "definition": "NOT NULL full_name",
+          "validated": true
+        },
+        {
+          "relation": "users",
+          "name": "users_id_not_null",
+          "definition": "NOT NULL id",
+          "validated": true
+        },
+        {
+          "relation": "users",
+          "name": "users_name_not_empty",
+          "definition": "CHECK ((length(btrim(full_name)) > 0))",
+          "validated": true
+        },
+        {
+          "relation": "users",
+          "name": "users_pkey",
+          "definition": "PRIMARY KEY (id)",
+          "validated": true
+        },
+        {
+          "relation": "users",
+          "name": "users_updated_at_not_null",
+          "definition": "NOT NULL updated_at",
+          "validated": true
+        },
+        {
+          "relation": "workspace_members",
+          "name": "workspace_members_id_not_null",
+          "definition": "NOT NULL id",
+          "validated": true
+        },
+        {
+          "relation": "workspace_members",
+          "name": "workspace_members_joined_at_not_null",
+          "definition": "NOT NULL joined_at",
+          "validated": true
+        },
+        {
+          "relation": "workspace_members",
+          "name": "workspace_members_pkey",
+          "definition": "PRIMARY KEY (id)",
+          "validated": true
+        },
+        {
+          "relation": "workspace_members",
+          "name": "workspace_members_role_not_null",
+          "definition": "NOT NULL role",
+          "validated": true
+        },
+        {
+          "relation": "workspace_members",
+          "name": "workspace_members_role_valid",
+          "definition": "CHECK ((role = ANY (ARRAY['OWNER'::text, 'ADMIN'::text, 'MEMBER'::text])))",
+          "validated": true
+        },
+        {
+          "relation": "workspace_members",
+          "name": "workspace_members_user_id_not_null",
+          "definition": "NOT NULL user_id",
+          "validated": true
+        },
+        {
+          "relation": "workspace_members",
+          "name": "workspace_members_user_id_users_id_fk",
+          "definition": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT",
+          "validated": true
+        },
+        {
+          "relation": "workspace_members",
+          "name": "workspace_members_workspace_id_not_null",
+          "definition": "NOT NULL workspace_id",
+          "validated": true
+        },
+        {
+          "relation": "workspace_members",
+          "name": "workspace_members_workspace_id_workspaces_id_fk",
+          "definition": "FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE",
+          "validated": true
+        },
+        {
+          "relation": "workspaces",
+          "name": "workspaces_created_at_not_null",
+          "definition": "NOT NULL created_at",
+          "validated": true
+        },
+        {
+          "relation": "workspaces",
+          "name": "workspaces_id_not_null",
+          "definition": "NOT NULL id",
+          "validated": true
+        },
+        {
+          "relation": "workspaces",
+          "name": "workspaces_name_not_null",
+          "definition": "NOT NULL name",
+          "validated": true
+        },
+        {
+          "relation": "workspaces",
+          "name": "workspaces_owner_id_not_null",
+          "definition": "NOT NULL owner_id",
+          "validated": true
+        },
+        {
+          "relation": "workspaces",
+          "name": "workspaces_owner_id_users_id_fk",
+          "definition": "FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE RESTRICT",
+          "validated": true
+        },
+        {
+          "relation": "workspaces",
+          "name": "workspaces_pkey",
+          "definition": "PRIMARY KEY (id)",
+          "validated": true
+        },
+        {
+          "relation": "workspaces",
+          "name": "workspaces_slug_not_null",
+          "definition": "NOT NULL slug",
+          "validated": true
+        },
+        {
+          "relation": "workspaces",
+          "name": "workspaces_slug_unique",
+          "definition": "UNIQUE (slug)",
+          "validated": true
+        },
+        {
+          "relation": "workspaces",
+          "name": "workspaces_updated_at_not_null",
+          "definition": "NOT NULL updated_at",
+          "validated": true
+        }
+      ],
+      "indexes": [
+        {
+          "name": "idx_workspace_members_user",
+          "definition": "CREATE INDEX idx_workspace_members_user ON public.workspace_members USING btree (user_id)",
+          "valid": true,
+          "ready": true
+        },
+        {
+          "name": "idx_workspace_members_workspace",
+          "definition": "CREATE INDEX idx_workspace_members_workspace ON public.workspace_members USING btree (workspace_id)",
+          "valid": true,
+          "ready": true
+        },
+        {
+          "name": "idx_workspaces_owner",
+          "definition": "CREATE INDEX idx_workspaces_owner ON public.workspaces USING btree (owner_id)",
+          "valid": true,
+          "ready": true
+        },
+        {
+          "name": "login_attempts_cleanup_idx",
+          "definition": "CREATE INDEX login_attempts_cleanup_idx ON public.login_attempts USING btree (updated_at, identifier_hash)",
+          "valid": true,
+          "ready": true
+        },
+        {
+          "name": "login_attempts_pkey",
+          "definition": "CREATE UNIQUE INDEX login_attempts_pkey ON public.login_attempts USING btree (identifier_hash)",
+          "valid": true,
+          "ready": true
+        },
+        {
+          "name": "refresh_expiry_idx",
+          "definition": "CREATE INDEX refresh_expiry_idx ON public.refresh_tokens USING btree (expires_at)",
+          "valid": true,
+          "ready": true
+        },
+        {
+          "name": "refresh_tokens_pkey",
+          "definition": "CREATE UNIQUE INDEX refresh_tokens_pkey ON public.refresh_tokens USING btree (id)",
+          "valid": true,
+          "ready": true
+        },
+        {
+          "name": "refresh_tokens_token_hash_unique",
+          "definition": "CREATE UNIQUE INDEX refresh_tokens_token_hash_unique ON public.refresh_tokens USING btree (token_hash)",
+          "valid": true,
+          "ready": true
+        },
+        {
+          "name": "refresh_user_family_idx",
+          "definition": "CREATE INDEX refresh_user_family_idx ON public.refresh_tokens USING btree (user_id, family_id)",
+          "valid": true,
+          "ready": true
+        },
+        {
+          "name": "users_normalized_email_unique",
+          "definition": "CREATE UNIQUE INDEX users_normalized_email_unique ON public.users USING btree (lower(btrim(email)))",
+          "valid": true,
+          "ready": true
+        },
+        {
+          "name": "users_pkey",
+          "definition": "CREATE UNIQUE INDEX users_pkey ON public.users USING btree (id)",
+          "valid": true,
+          "ready": true
+        },
+        {
+          "name": "workspace_members_pkey",
+          "definition": "CREATE UNIQUE INDEX workspace_members_pkey ON public.workspace_members USING btree (id)",
+          "valid": true,
+          "ready": true
+        },
+        {
+          "name": "workspace_members_workspace_id_user_id_pk",
+          "definition": "CREATE UNIQUE INDEX workspace_members_workspace_id_user_id_pk ON public.workspace_members USING btree (workspace_id, user_id)",
+          "valid": true,
+          "ready": true
+        },
+        {
+          "name": "workspaces_pkey",
+          "definition": "CREATE UNIQUE INDEX workspaces_pkey ON public.workspaces USING btree (id)",
+          "valid": true,
+          "ready": true
+        },
+        {
+          "name": "workspaces_slug_unique",
+          "definition": "CREATE UNIQUE INDEX workspaces_slug_unique ON public.workspaces USING btree (slug)",
+          "valid": true,
+          "ready": true
+        }
+      ],
+      "extras": []
+    },
+    "workspace": {
+      "relations": [
+        {
+          "name": "idx_workspace_members_user",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "idx_workspace_members_workspace",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "idx_workspaces_owner",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "users",
+          "kind": "r",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "users_normalized_email_unique",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "users_pkey",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "workspace_members",
+          "kind": "r",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "workspace_members_pkey",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "workspace_members_workspace_id_user_id_pk",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "workspaces",
+          "kind": "r",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "workspaces_pkey",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "workspaces_slug_unique",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        }
+      ],
+      "columns": [
+        {
+          "relation": "users",
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "default_expression": "now()",
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "users",
+          "name": "email",
+          "type": "text",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": "default"
+        },
+        {
+          "relation": "users",
+          "name": "email_verified_at",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "users",
+          "name": "full_name",
+          "type": "text",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": "default"
+        },
+        {
+          "relation": "users",
+          "name": "id",
+          "type": "uuid",
+          "not_null": true,
+          "default_expression": "gen_random_uuid()",
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "users",
+          "name": "password_hash",
+          "type": "text",
+          "not_null": false,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": "default"
+        },
+        {
+          "relation": "users",
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "default_expression": "now()",
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "workspace_members",
+          "name": "id",
+          "type": "uuid",
+          "not_null": true,
+          "default_expression": "gen_random_uuid()",
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "workspace_members",
+          "name": "joined_at",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "default_expression": "now()",
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "workspace_members",
+          "name": "role",
+          "type": "text",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": "default"
+        },
+        {
+          "relation": "workspace_members",
+          "name": "user_id",
+          "type": "uuid",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "workspace_members",
+          "name": "workspace_id",
+          "type": "uuid",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "workspaces",
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "default_expression": "now()",
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "workspaces",
+          "name": "description",
+          "type": "text",
+          "not_null": false,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": "default"
+        },
+        {
+          "relation": "workspaces",
+          "name": "id",
+          "type": "uuid",
+          "not_null": true,
+          "default_expression": "gen_random_uuid()",
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "workspaces",
+          "name": "name",
+          "type": "text",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": "default"
+        },
+        {
+          "relation": "workspaces",
+          "name": "owner_id",
+          "type": "uuid",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "workspaces",
+          "name": "slug",
+          "type": "text",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": "default"
+        },
+        {
+          "relation": "workspaces",
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "default_expression": "now()",
+          "identity": "",
+          "generated": "",
+          "collation": null
+        }
+      ],
+      "constraints": [
+        {
+          "relation": "users",
+          "name": "users_created_at_not_null",
+          "definition": "NOT NULL created_at",
+          "validated": true
+        },
+        {
+          "relation": "users",
+          "name": "users_email_not_empty",
+          "definition": "CHECK ((length(btrim(email)) > 0))",
+          "validated": true
+        },
+        {
+          "relation": "users",
+          "name": "users_email_not_null",
+          "definition": "NOT NULL email",
+          "validated": true
+        },
+        {
+          "relation": "users",
+          "name": "users_full_name_not_null",
+          "definition": "NOT NULL full_name",
+          "validated": true
+        },
+        {
+          "relation": "users",
+          "name": "users_id_not_null",
+          "definition": "NOT NULL id",
+          "validated": true
+        },
+        {
+          "relation": "users",
+          "name": "users_name_not_empty",
+          "definition": "CHECK ((length(btrim(full_name)) > 0))",
+          "validated": true
+        },
+        {
+          "relation": "users",
+          "name": "users_pkey",
+          "definition": "PRIMARY KEY (id)",
+          "validated": true
+        },
+        {
+          "relation": "users",
+          "name": "users_updated_at_not_null",
+          "definition": "NOT NULL updated_at",
+          "validated": true
+        },
+        {
+          "relation": "workspace_members",
+          "name": "workspace_members_id_not_null",
+          "definition": "NOT NULL id",
+          "validated": true
+        },
+        {
+          "relation": "workspace_members",
+          "name": "workspace_members_joined_at_not_null",
+          "definition": "NOT NULL joined_at",
+          "validated": true
+        },
+        {
+          "relation": "workspace_members",
+          "name": "workspace_members_pkey",
+          "definition": "PRIMARY KEY (id)",
+          "validated": true
+        },
+        {
+          "relation": "workspace_members",
+          "name": "workspace_members_role_not_null",
+          "definition": "NOT NULL role",
+          "validated": true
+        },
+        {
+          "relation": "workspace_members",
+          "name": "workspace_members_role_valid",
+          "definition": "CHECK ((role = ANY (ARRAY['OWNER'::text, 'ADMIN'::text, 'MEMBER'::text])))",
+          "validated": true
+        },
+        {
+          "relation": "workspace_members",
+          "name": "workspace_members_user_id_not_null",
+          "definition": "NOT NULL user_id",
+          "validated": true
+        },
+        {
+          "relation": "workspace_members",
+          "name": "workspace_members_user_id_users_id_fk",
+          "definition": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT",
+          "validated": true
+        },
+        {
+          "relation": "workspace_members",
+          "name": "workspace_members_workspace_id_not_null",
+          "definition": "NOT NULL workspace_id",
+          "validated": true
+        },
+        {
+          "relation": "workspace_members",
+          "name": "workspace_members_workspace_id_workspaces_id_fk",
+          "definition": "FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE",
+          "validated": true
+        },
+        {
+          "relation": "workspaces",
+          "name": "workspaces_created_at_not_null",
+          "definition": "NOT NULL created_at",
+          "validated": true
+        },
+        {
+          "relation": "workspaces",
+          "name": "workspaces_id_not_null",
+          "definition": "NOT NULL id",
+          "validated": true
+        },
+        {
+          "relation": "workspaces",
+          "name": "workspaces_name_not_null",
+          "definition": "NOT NULL name",
+          "validated": true
+        },
+        {
+          "relation": "workspaces",
+          "name": "workspaces_owner_id_not_null",
+          "definition": "NOT NULL owner_id",
+          "validated": true
+        },
+        {
+          "relation": "workspaces",
+          "name": "workspaces_owner_id_users_id_fk",
+          "definition": "FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE RESTRICT",
+          "validated": true
+        },
+        {
+          "relation": "workspaces",
+          "name": "workspaces_pkey",
+          "definition": "PRIMARY KEY (id)",
+          "validated": true
+        },
+        {
+          "relation": "workspaces",
+          "name": "workspaces_slug_not_null",
+          "definition": "NOT NULL slug",
+          "validated": true
+        },
+        {
+          "relation": "workspaces",
+          "name": "workspaces_updated_at_not_null",
+          "definition": "NOT NULL updated_at",
+          "validated": true
+        }
+      ],
+      "indexes": [
+        {
+          "name": "idx_workspace_members_user",
+          "definition": "CREATE INDEX idx_workspace_members_user ON public.workspace_members USING btree (user_id)",
+          "valid": true,
+          "ready": true
+        },
+        {
+          "name": "idx_workspace_members_workspace",
+          "definition": "CREATE INDEX idx_workspace_members_workspace ON public.workspace_members USING btree (workspace_id)",
+          "valid": true,
+          "ready": true
+        },
+        {
+          "name": "idx_workspaces_owner",
+          "definition": "CREATE INDEX idx_workspaces_owner ON public.workspaces USING btree (owner_id)",
+          "valid": true,
+          "ready": true
+        },
+        {
+          "name": "users_normalized_email_unique",
+          "definition": "CREATE UNIQUE INDEX users_normalized_email_unique ON public.users USING btree (lower(btrim(email)))",
+          "valid": true,
+          "ready": true
+        },
+        {
+          "name": "users_pkey",
+          "definition": "CREATE UNIQUE INDEX users_pkey ON public.users USING btree (id)",
+          "valid": true,
+          "ready": true
+        },
+        {
+          "name": "workspace_members_pkey",
+          "definition": "CREATE UNIQUE INDEX workspace_members_pkey ON public.workspace_members USING btree (id)",
+          "valid": true,
+          "ready": true
+        },
+        {
+          "name": "workspace_members_workspace_id_user_id_pk",
+          "definition": "CREATE UNIQUE INDEX workspace_members_workspace_id_user_id_pk ON public.workspace_members USING btree (workspace_id, user_id)",
+          "valid": true,
+          "ready": true
+        },
+        {
+          "name": "workspaces_pkey",
+          "definition": "CREATE UNIQUE INDEX workspaces_pkey ON public.workspaces USING btree (id)",
+          "valid": true,
+          "ready": true
+        },
+        {
+          "name": "workspaces_slug_unique",
+          "definition": "CREATE UNIQUE INDEX workspaces_slug_unique ON public.workspaces USING btree (slug)",
+          "valid": true,
+          "ready": true
+        }
+      ],
+      "extras": []
+    },
+    "workspaceFinal": {
+      "relations": [
+        {
+          "name": "idx_workspace_members_user",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "idx_workspace_members_workspace",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "idx_workspaces_owner",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "login_attempts",
+          "kind": "r",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "login_attempts_cleanup_idx",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "login_attempts_pkey",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "refresh_expiry_idx",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "refresh_tokens",
+          "kind": "r",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "refresh_tokens_pkey",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "refresh_tokens_token_hash_unique",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "refresh_user_family_idx",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "users",
+          "kind": "r",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "users_normalized_email_unique",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "users_pkey",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "workspace_members",
+          "kind": "r",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "workspace_members_pkey",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "workspace_members_workspace_id_user_id_pk",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "workspaces",
+          "kind": "r",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "workspaces_pkey",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        },
+        {
+          "name": "workspaces_slug_unique",
+          "kind": "i",
+          "rls": false,
+          "force_rls": false
+        }
+      ],
+      "columns": [
+        {
+          "relation": "login_attempts",
+          "name": "failed_login_count",
+          "type": "integer",
+          "not_null": true,
+          "default_expression": "0",
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "login_attempts",
+          "name": "identifier_hash",
+          "type": "text",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": "default"
+        },
+        {
+          "relation": "login_attempts",
+          "name": "locked_until",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "login_attempts",
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "family_id",
+          "type": "uuid",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "id",
+          "type": "uuid",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "revoked_at",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "token_hash",
+          "type": "text",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": "default"
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "used_at",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "user_id",
+          "type": "uuid",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "users",
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "default_expression": "now()",
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "users",
+          "name": "email",
+          "type": "text",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": "default"
+        },
+        {
+          "relation": "users",
+          "name": "email_verified_at",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "users",
+          "name": "failed_login_count",
+          "type": "integer",
+          "not_null": true,
+          "default_expression": "0",
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "users",
+          "name": "full_name",
+          "type": "text",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": "default"
+        },
+        {
+          "relation": "users",
+          "name": "id",
+          "type": "uuid",
+          "not_null": true,
+          "default_expression": "gen_random_uuid()",
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "users",
+          "name": "locked_until",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "users",
+          "name": "password_hash",
+          "type": "text",
+          "not_null": false,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": "default"
+        },
+        {
+          "relation": "users",
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "default_expression": "now()",
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "workspace_members",
+          "name": "id",
+          "type": "uuid",
+          "not_null": true,
+          "default_expression": "gen_random_uuid()",
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "workspace_members",
+          "name": "joined_at",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "default_expression": "now()",
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "workspace_members",
+          "name": "role",
+          "type": "text",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": "default"
+        },
+        {
+          "relation": "workspace_members",
+          "name": "user_id",
+          "type": "uuid",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "workspace_members",
+          "name": "workspace_id",
+          "type": "uuid",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "workspaces",
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "default_expression": "now()",
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "workspaces",
+          "name": "description",
+          "type": "text",
+          "not_null": false,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": "default"
+        },
+        {
+          "relation": "workspaces",
+          "name": "id",
+          "type": "uuid",
+          "not_null": true,
+          "default_expression": "gen_random_uuid()",
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "workspaces",
+          "name": "name",
+          "type": "text",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": "default"
+        },
+        {
+          "relation": "workspaces",
+          "name": "owner_id",
+          "type": "uuid",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": null
+        },
+        {
+          "relation": "workspaces",
+          "name": "slug",
+          "type": "text",
+          "not_null": true,
+          "default_expression": null,
+          "identity": "",
+          "generated": "",
+          "collation": "default"
+        },
+        {
+          "relation": "workspaces",
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "default_expression": "now()",
+          "identity": "",
+          "generated": "",
+          "collation": null
+        }
+      ],
+      "constraints": [
+        {
+          "relation": "login_attempts",
+          "name": "attempts_failed_count_positive",
+          "definition": "CHECK ((failed_login_count >= 0))",
+          "validated": true
+        },
+        {
+          "relation": "login_attempts",
+          "name": "login_attempts_failed_login_count_not_null",
+          "definition": "NOT NULL failed_login_count",
+          "validated": true
+        },
+        {
+          "relation": "login_attempts",
+          "name": "login_attempts_identifier_hash_not_null",
+          "definition": "NOT NULL identifier_hash",
+          "validated": true
+        },
+        {
+          "relation": "login_attempts",
+          "name": "login_attempts_pkey",
+          "definition": "PRIMARY KEY (identifier_hash)",
+          "validated": true
+        },
+        {
+          "relation": "login_attempts",
+          "name": "login_attempts_updated_at_not_null",
+          "definition": "NOT NULL updated_at",
+          "validated": true
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "refresh_expiry_after_creation",
+          "definition": "CHECK ((expires_at > created_at))",
+          "validated": true
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "refresh_tokens_created_at_not_null",
+          "definition": "NOT NULL created_at",
+          "validated": true
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "refresh_tokens_expires_at_not_null",
+          "definition": "NOT NULL expires_at",
+          "validated": true
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "refresh_tokens_family_id_not_null",
+          "definition": "NOT NULL family_id",
+          "validated": true
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "refresh_tokens_id_not_null",
+          "definition": "NOT NULL id",
+          "validated": true
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "refresh_tokens_pkey",
+          "definition": "PRIMARY KEY (id)",
+          "validated": true
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "refresh_tokens_token_hash_not_null",
+          "definition": "NOT NULL token_hash",
+          "validated": true
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "refresh_tokens_token_hash_unique",
+          "definition": "UNIQUE (token_hash)",
+          "validated": true
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "refresh_tokens_user_id_not_null",
+          "definition": "NOT NULL user_id",
+          "validated": true
+        },
+        {
+          "relation": "refresh_tokens",
+          "name": "refresh_tokens_user_id_users_id_fk",
+          "definition": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE",
+          "validated": true
+        },
+        {
+          "relation": "users",
+          "name": "users_created_at_not_null",
+          "definition": "NOT NULL created_at",
+          "validated": true
+        },
+        {
+          "relation": "users",
+          "name": "users_email_not_empty",
+          "definition": "CHECK ((length(btrim(email)) > 0))",
+          "validated": true
+        },
+        {
+          "relation": "users",
+          "name": "users_email_not_null",
+          "definition": "NOT NULL email",
+          "validated": true
+        },
+        {
+          "relation": "users",
+          "name": "users_failed_count_positive",
+          "definition": "CHECK ((failed_login_count >= 0))",
+          "validated": true
+        },
+        {
+          "relation": "users",
+          "name": "users_failed_login_count_not_null",
+          "definition": "NOT NULL failed_login_count",
+          "validated": true
+        },
+        {
+          "relation": "users",
+          "name": "users_full_name_not_null",
+          "definition": "NOT NULL full_name",
+          "validated": true
+        },
+        {
+          "relation": "users",
+          "name": "users_id_not_null",
+          "definition": "NOT NULL id",
+          "validated": true
+        },
+        {
+          "relation": "users",
+          "name": "users_name_not_empty",
+          "definition": "CHECK ((length(btrim(full_name)) > 0))",
+          "validated": true
+        },
+        {
+          "relation": "users",
+          "name": "users_pkey",
+          "definition": "PRIMARY KEY (id)",
+          "validated": true
+        },
+        {
+          "relation": "users",
+          "name": "users_updated_at_not_null",
+          "definition": "NOT NULL updated_at",
+          "validated": true
+        },
+        {
+          "relation": "workspace_members",
+          "name": "workspace_members_id_not_null",
+          "definition": "NOT NULL id",
+          "validated": true
+        },
+        {
+          "relation": "workspace_members",
+          "name": "workspace_members_joined_at_not_null",
+          "definition": "NOT NULL joined_at",
+          "validated": true
+        },
+        {
+          "relation": "workspace_members",
+          "name": "workspace_members_pkey",
+          "definition": "PRIMARY KEY (id)",
+          "validated": true
+        },
+        {
+          "relation": "workspace_members",
+          "name": "workspace_members_role_not_null",
+          "definition": "NOT NULL role",
+          "validated": true
+        },
+        {
+          "relation": "workspace_members",
+          "name": "workspace_members_role_valid",
+          "definition": "CHECK ((role = ANY (ARRAY['OWNER'::text, 'ADMIN'::text, 'MEMBER'::text])))",
+          "validated": true
+        },
+        {
+          "relation": "workspace_members",
+          "name": "workspace_members_user_id_not_null",
+          "definition": "NOT NULL user_id",
+          "validated": true
+        },
+        {
+          "relation": "workspace_members",
+          "name": "workspace_members_user_id_users_id_fk",
+          "definition": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT",
+          "validated": true
+        },
+        {
+          "relation": "workspace_members",
+          "name": "workspace_members_workspace_id_not_null",
+          "definition": "NOT NULL workspace_id",
+          "validated": true
+        },
+        {
+          "relation": "workspace_members",
+          "name": "workspace_members_workspace_id_workspaces_id_fk",
+          "definition": "FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE",
+          "validated": true
+        },
+        {
+          "relation": "workspaces",
+          "name": "workspaces_created_at_not_null",
+          "definition": "NOT NULL created_at",
+          "validated": true
+        },
+        {
+          "relation": "workspaces",
+          "name": "workspaces_id_not_null",
+          "definition": "NOT NULL id",
+          "validated": true
+        },
+        {
+          "relation": "workspaces",
+          "name": "workspaces_name_not_null",
+          "definition": "NOT NULL name",
+          "validated": true
+        },
+        {
+          "relation": "workspaces",
+          "name": "workspaces_owner_id_not_null",
+          "definition": "NOT NULL owner_id",
+          "validated": true
+        },
+        {
+          "relation": "workspaces",
+          "name": "workspaces_owner_id_users_id_fk",
+          "definition": "FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE RESTRICT",
+          "validated": true
+        },
+        {
+          "relation": "workspaces",
+          "name": "workspaces_pkey",
+          "definition": "PRIMARY KEY (id)",
+          "validated": true
+        },
+        {
+          "relation": "workspaces",
+          "name": "workspaces_slug_not_null",
+          "definition": "NOT NULL slug",
+          "validated": true
+        },
+        {
+          "relation": "workspaces",
+          "name": "workspaces_updated_at_not_null",
+          "definition": "NOT NULL updated_at",
+          "validated": true
+        }
+      ],
+      "indexes": [
+        {
+          "name": "idx_workspace_members_user",
+          "definition": "CREATE INDEX idx_workspace_members_user ON public.workspace_members USING btree (user_id)",
+          "valid": true,
+          "ready": true
+        },
+        {
+          "name": "idx_workspace_members_workspace",
+          "definition": "CREATE INDEX idx_workspace_members_workspace ON public.workspace_members USING btree (workspace_id)",
+          "valid": true,
+          "ready": true
+        },
+        {
+          "name": "idx_workspaces_owner",
+          "definition": "CREATE INDEX idx_workspaces_owner ON public.workspaces USING btree (owner_id)",
+          "valid": true,
+          "ready": true
+        },
+        {
+          "name": "login_attempts_cleanup_idx",
+          "definition": "CREATE INDEX login_attempts_cleanup_idx ON public.login_attempts USING btree (updated_at, identifier_hash)",
+          "valid": true,
+          "ready": true
+        },
+        {
+          "name": "login_attempts_pkey",
+          "definition": "CREATE UNIQUE INDEX login_attempts_pkey ON public.login_attempts USING btree (identifier_hash)",
+          "valid": true,
+          "ready": true
+        },
+        {
+          "name": "refresh_expiry_idx",
+          "definition": "CREATE INDEX refresh_expiry_idx ON public.refresh_tokens USING btree (expires_at)",
+          "valid": true,
+          "ready": true
+        },
+        {
+          "name": "refresh_tokens_pkey",
+          "definition": "CREATE UNIQUE INDEX refresh_tokens_pkey ON public.refresh_tokens USING btree (id)",
+          "valid": true,
+          "ready": true
+        },
+        {
+          "name": "refresh_tokens_token_hash_unique",
+          "definition": "CREATE UNIQUE INDEX refresh_tokens_token_hash_unique ON public.refresh_tokens USING btree (token_hash)",
+          "valid": true,
+          "ready": true
+        },
+        {
+          "name": "refresh_user_family_idx",
+          "definition": "CREATE INDEX refresh_user_family_idx ON public.refresh_tokens USING btree (user_id, family_id)",
+          "valid": true,
+          "ready": true
+        },
+        {
+          "name": "users_normalized_email_unique",
+          "definition": "CREATE UNIQUE INDEX users_normalized_email_unique ON public.users USING btree (lower(btrim(email)))",
+          "valid": true,
+          "ready": true
+        },
+        {
+          "name": "users_pkey",
+          "definition": "CREATE UNIQUE INDEX users_pkey ON public.users USING btree (id)",
+          "valid": true,
+          "ready": true
+        },
+        {
+          "name": "workspace_members_pkey",
+          "definition": "CREATE UNIQUE INDEX workspace_members_pkey ON public.workspace_members USING btree (id)",
+          "valid": true,
+          "ready": true
+        },
+        {
+          "name": "workspace_members_workspace_id_user_id_pk",
+          "definition": "CREATE UNIQUE INDEX workspace_members_workspace_id_user_id_pk ON public.workspace_members USING btree (workspace_id, user_id)",
+          "valid": true,
+          "ready": true
+        },
+        {
+          "name": "workspaces_pkey",
+          "definition": "CREATE UNIQUE INDEX workspaces_pkey ON public.workspaces USING btree (id)",
+          "valid": true,
+          "ready": true
+        },
+        {
+          "name": "workspaces_slug_unique",
+          "definition": "CREATE UNIQUE INDEX workspaces_slug_unique ON public.workspaces USING btree (slug)",
+          "valid": true,
+          "ready": true
+        }
+      ],
+      "extras": []
+    }
+  }
+}

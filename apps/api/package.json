@@ -2,24 +2,46 @@
   "name": "@flowboard/api",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "scripts": {
     "dev": "tsx watch index.ts",
-    "test": "vitest run",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/index.js",
+    "test": "vitest run --exclude tests/postgres.test.ts --exclude tests/sql-upgrade.test.ts --exclude tests/reconciliation.test.ts --exclude tests/shared-test-user-postgres.test.ts",
     "test:gherkin": "vitest run tests/authorization/gherkin.test.mts",
+    "test:db": "vitest run tests/postgres.test.ts",
+    "test:sql-upgrade": "vitest run tests/sql-upgrade.test.ts",
+    "test:reconciliation": "vitest run tests/reconciliation.test.ts",
+    "test:shared-user:db": "vitest run tests/shared-test-user-postgres.test.ts",
+    "lint": "oxlint index.ts src scripts tests *.config.ts",
     "typecheck": "tsc --noEmit",
-    "lint": "oxlint index.ts src tests vitest.config.mts",
-    "build": "tsc -p tsconfig.build.json"
+    "db:check": "tsx scripts/check-db.ts",
+    "db:generate": "drizzle-kit generate",
+    "db:push": "drizzle-kit push --config=drizzle.push.config.ts",
+    "db:migrate": "tsx scripts/migrate.ts",
+    "user:local": "tsx scripts/create-local-user.ts",
+    "user:shared-test": "tsx scripts/create-shared-test-user.ts"
   },
   "dependencies": {
-    "fastify": "^5.0.0"
+    "@fastify/cookie": "^11.1.3",
+    "@fastify/cors": "^11.3.1",
+    "argon2": "^0.45.1",
+    "drizzle-orm": "^0.45.4",
+    "dotenv": "^18.0.9",
+    "fastify": "^5.0.0",
+    "jose": "^6.2.13",
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@cucumber/gherkin": "^42.0.1",
     "@cucumber/messages": "^34.2.1",
     "@types/node": "^22.0.0",
-    "oxlint": "~1.88.0",
+    "@types/pg": "^8.23.1",
+    "drizzle-kit": "^0.31.11",
+    "oxlint": "^1.88.0",
     "tsx": "^4.19.0",
     "typescript": "^5.6.0",
-    "vitest": "~3.2.7"
+    "vitest": "^3.2.7"
   }
 }

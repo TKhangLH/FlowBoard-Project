@@ -1,0 +1,107 @@
+import { create } from 'zustand'
+import { persist, createJSONStorage } from 'zustand/middleware'
+import type { AuthErrorCode, AuthState, LoginCredentials, User } from '../types/auth.types'
+import { AUTH_ERROR_CODES, AUTH_MESSAGES } from '../constants/auth.constants'
+import { apiRequest, ApiError } from '../../../api'
+
+interface LoginResponse {
+  user: User
+  accessToken: string
+}
+
+export const useAuthStore = create<AuthState>()(
+  persist(
+    (set) => ({
+      user: null,
+      token: null,
+      isAuthenticated: false,
+      isLoading: false,
+      errorMessage: null,
+      errorCode: null,
+
+      login: async (credentials: LoginCredentials): Promise<boolean> => {
+        set({ isLoading: true, errorMessage: null, errorCode: null })
+        try {
+          const session = await apiRequest<LoginResponse>(
+            '/api/auth/login',
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(credentials),
+            },
+            { refreshOnUnauthorized: false },
+          )
+
+          set({
+            user: session.user,
+            token: session.accessToken,
+            isAuthenticated: true,
+            isLoading: false,
+            errorMessage: null,
+            errorCode: null,
+          })
+          return true
+        } catch (error) {
+          set({
+            isLoading: false,
+            errorCode: error instanceof ApiError && error.status === 401
+              ? AUTH_ERROR_CODES.INVALID_CREDENTIALS
+              : AUTH_ERROR_CODES.UNKNOWN_ERROR,
+            errorMessage: error instanceof ApiError
+              ? error.message
+              : error instanceof TypeError
+                ? 'Không thể kết nối máy chủ. Hãy kiểm tra API đang chạy.'
+                : AUTH_MESSAGES.SYSTEM_ERROR,
+          })
+          return false
+        }
+      },
+
+      loginWithGoogle: async (): Promise<boolean> => {
+        set({
+          isLoading: false,
+          errorCode: AUTH_ERROR_CODES.GOOGLE_NOT_LINKED,
+          errorMessage: AUTH_MESSAGES.GOOGLE_NOT_LINKED,
+        })
+        return false
+      },
+
+      logout: async () => {
+        let errorMessage: string | null = null
+        try {
+          await apiRequest<void>(
+            '/api/auth/logout',
+            { method: 'POST' },
+            { refreshOnUnauthorized: false },
+          )
+        } catch {
+          errorMessage = 'Không thể xác nhận đăng xuất với máy chủ. Phiên đăng nhập đã được xóa trên thiết bị này.'
+        }
+        set({
+          user: null,
+          token: null,
+          isAuthenticated: false,
+          errorMessage,
+          errorCode: null,
+        })
+      },
+
+      clearError: () => {
+        set({ errorMessage: null, errorCode: null })
+      },
+
+      setError: (message: string | null, code: AuthErrorCode | null = null) => {
+        set({ errorMessage: message, errorCode: code })
+      },
+    }),
+    {
+      name: 'flowboard-auth-storage-v2',
+      storage: createJSONStorage(() => localStorage),
+      partialize: (state) => ({
+        user: state.user,
+        token: state.token,
+        isAuthenticated: state.isAuthenticated,
+      }),
+    }
+  )
+)
