@@ -7,16 +7,19 @@
     "dev": "tsx watch index.ts",
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/index.js",
-    "test": "vitest run --exclude tests/postgres.test.ts --exclude tests/sql-upgrade.test.ts --exclude tests/reconciliation.test.ts",
+    "test": "vitest run --exclude tests/postgres.test.ts --exclude tests/sql-upgrade.test.ts --exclude tests/reconciliation.test.ts --exclude tests/shared-test-user-postgres.test.ts",
     "test:db": "vitest run tests/postgres.test.ts",
     "test:sql-upgrade": "vitest run tests/sql-upgrade.test.ts",
     "test:reconciliation": "vitest run tests/reconciliation.test.ts",
+    "test:shared-user:db": "vitest run tests/shared-test-user-postgres.test.ts",
     "lint": "oxlint index.ts src scripts tests *.config.ts",
     "typecheck": "tsc --noEmit",
     "db:check": "tsx scripts/check-db.ts",
     "db:generate": "drizzle-kit generate",
+    "db:push": "drizzle-kit push --config=drizzle.push.config.ts",
     "db:migrate": "tsx scripts/migrate.ts",
-    "user:local": "tsx scripts/create-local-user.ts"
+    "user:local": "tsx scripts/create-local-user.ts",
+    "user:shared-test": "tsx scripts/create-shared-test-user.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.3",

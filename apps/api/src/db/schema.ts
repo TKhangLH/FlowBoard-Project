@@ -3,7 +3,7 @@ import { pgTable, uuid, text, integer, timestamp, uniqueIndex, index, check } fr
 
 const time = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
 export const users = pgTable('users', {
-  id: uuid('id').primaryKey(),
+  id: uuid('id').defaultRandom().primaryKey(),
   fullName: text('full_name').notNull(),
   email: text('email').notNull(),
   passwordHash: text('password_hash'),
@@ -46,7 +46,7 @@ export const loginAttempts = pgTable('login_attempts', {
 export const workspaces = pgTable('workspaces', {
   id: uuid('id').defaultRandom().primaryKey(),
   name: text('name').notNull(),
-  slug: text('slug').notNull().unique(),
+  slug: text('slug').notNull(),
   description: text('description'),
   ownerId: uuid('owner_id')
     .references(() => users.id, { onDelete: 'restrict' })
@@ -54,6 +54,7 @@ export const workspaces = pgTable('workspaces', {
   createdAt: time('created_at').notNull().defaultNow(),
   updatedAt: time('updated_at').notNull().defaultNow(),
 }, t => [
+  uniqueIndex('workspaces_slug_unique').on(t.slug),
   index('idx_workspaces_owner').on(t.ownerId),
 ]);
 

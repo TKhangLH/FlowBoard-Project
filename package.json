@@ -6,7 +6,8 @@
     "build": "pnpm -r run build",
     "test": "pnpm -r run test",
     "lint": "pnpm -r run lint",
-    "typecheck": "pnpm -r run typecheck"
+    "typecheck": "pnpm -r run typecheck",
+    "db:push": "pnpm --filter @flowboard/api run db:push"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.3",
