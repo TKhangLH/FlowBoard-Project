@@ -4,6 +4,10 @@ export const MOCK_BOARDS: Board[] = [
   {
     id: 'board-mvp',
     name: 'FlowBoard MVP',
+    workspaceId: 'ws-default-1',
+    role: 'Admin',
+    description: 'Bảng MVP đầu tiên của dự án FlowBoard',
+    createdAt: '2026-10-25T08:00:00.000Z',
     lists: [
       {
         id: 'mvp-todo',
@@ -44,27 +48,31 @@ export const MOCK_BOARDS: Board[] = [
   },
   {
     id: 'board-long',
-    name: 'Kế hoạch phát triển sản phẩm FlowBoard giai đoạn một dành cho toàn bộ đội ngũ kỹ thuật và thiết kế',
+    name: 'Kế hoạch phát triển sản phẩm FlowBoard giai đoạn một',
+    workspaceId: 'ws-default-1',
+    role: 'Admin',
+    description: 'Kế hoạch chi tiết dành cho toàn bộ đội ngũ kỹ thuật và thiết kế',
+    createdAt: '2026-10-26T09:30:00.000Z',
     lists: [
       {
         id: 'long-l1',
-        title: 'Danh sách công việc cần hoàn thành trước khi phát hành bản thử nghiệm nội bộ',
+        title: 'Danh sách công việc cần hoàn thành trước khi phát hành',
         cards: [
           {
             id: 'long-c1',
             title:
-              'Rà soát toàn bộ luồng đăng nhập, đăng xuất và xử lý phiên làm việc hết hạn trên nhiều trình duyệt khác nhau',
+              'Rà soát toàn bộ luồng đăng nhập, đăng xuất và xử lý phiên làm việc hết hạn',
           },
           {
             id: 'long-c2',
-            title: 'Chuoi_ky_tu_rat_dai_khong_co_khoang_trang_de_kiem_tra_viec_xuong_dong_trong_the_cong_viec',
+            title: 'Kiểm tra việc xuống dòng trong thẻ công việc',
           },
           { id: 'long-c3', title: 'Thẻ ngắn' },
         ],
       },
       {
         id: 'long-l2',
-        title: 'Cột_không_có_khoảng_trắng_với_tên_rất_dài_để_kiểm_tra_xuống_dòng',
+        title: 'Cột dài kiểm tra giao diện',
         cards: [{ id: 'long-c4', title: 'Một thẻ trong cột có tên dài' }],
       },
       {
@@ -77,6 +85,10 @@ export const MOCK_BOARDS: Board[] = [
   {
     id: 'board-sprint2',
     name: 'Kế hoạch Sprint 2',
+    workspaceId: 'ws-default-2',
+    role: 'Member',
+    description: 'Kế hoạch chuẩn bị cho Sprint tiếp theo',
+    createdAt: '2026-10-27T10:00:00.000Z',
     lists: [
       {
         id: 'sp2-l1',
@@ -92,6 +104,10 @@ export const MOCK_BOARDS: Board[] = [
   {
     id: 'board-empty',
     name: 'Ý tưởng chưa phân loại',
+    workspaceId: 'ws-default-2',
+    role: 'Member',
+    description: 'Nơi tập hợp các ý tưởng mới phát sinh',
+    createdAt: '2026-10-27T11:00:00.000Z',
     lists: [],
   },
 ]
