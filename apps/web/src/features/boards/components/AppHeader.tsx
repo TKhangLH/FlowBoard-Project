@@ -1,16 +1,21 @@
-export function AppHeader() {
+import { AppHeader as SharedAppHeader, type PageWidth } from '../../../shared'
+
+interface AppHeaderProps {
+  width?: PageWidth
+}
+
+export function AppHeader({ width = 'contained' }: AppHeaderProps) {
   return (
-    <header className="border-b border-[#232c3a] bg-[#10151d]">
-      <div className="mx-auto flex h-14 w-full max-w-[1600px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-        <img
-          src="/FlowBoard%20Logo.png"
-          alt="FlowBoard"
-          className="-ml-3 h-14 w-auto max-w-[60%] object-contain object-left"
-        />
-        <span className="shrink-0 rounded-md border border-[#2a3342] px-2 py-0.5 text-xs text-gray-400">
-          Dữ liệu mẫu — chưa kết nối API
-        </span>
-      </div>
-    </header>
+    <SharedAppHeader badge="Board" width={width}>
+      <span
+        className="shrink-0 rounded-md border px-2 py-0.5 text-xs"
+        style={{
+          borderColor: 'var(--clr-border)',
+          color: 'var(--clr-text-muted)',
+        }}
+      >
+        Dữ liệu mẫu — chưa kết nối API
+      </span>
+    </SharedAppHeader>
   )
 }
