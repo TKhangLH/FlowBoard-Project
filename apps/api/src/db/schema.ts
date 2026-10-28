@@ -42,3 +42,38 @@ export const loginAttempts = pgTable('login_attempts', {
   updatedAt: time('updated_at').notNull(),
 }, t => [check('attempts_failed_count_positive', sql`${t.failedLoginCount} >= 0`),
   index('login_attempts_cleanup_idx').on(t.updatedAt, t.identifierHash)]);
+
+export const workspaces = pgTable('workspaces', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  name: text('name').notNull(),
+  slug: text('slug').notNull().unique(),
+  description: text('description'),
+  ownerId: uuid('owner_id')
+    .references(() => users.id, { onDelete: 'restrict' })
+    .notNull(),
+  createdAt: time('created_at').notNull().defaultNow(),
+  updatedAt: time('updated_at').notNull().defaultNow(),
+}, t => [
+  index('idx_workspaces_owner').on(t.ownerId),
+]);
+
+export const workspaceMembers = pgTable('workspace_members', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  workspaceId: uuid('workspace_id')
+    .references(() => workspaces.id, { onDelete: 'cascade' })
+    .notNull(),
+  userId: uuid('user_id')
+    .references(() => users.id, { onDelete: 'restrict' })
+    .notNull(),
+  role: text('role').notNull(),
+  joinedAt: time('joined_at').notNull().defaultNow(),
+}, t => [
+  uniqueIndex('workspace_members_workspace_id_user_id_pk').on(t.workspaceId, t.userId),
+  index('idx_workspace_members_user').on(t.userId),
+  index('idx_workspace_members_workspace').on(t.workspaceId),
+  check('workspace_members_role_valid', sql`${t.role} IN ('OWNER', 'ADMIN', 'MEMBER')`),
+]);
+
+export type User = typeof users.$inferSelect;
+export type Workspace = typeof workspaces.$inferSelect;
+export type WorkspaceMember = typeof workspaceMembers.$inferSelect;

@@ -1,4 +1,6 @@
 import pg from 'pg';
+import { createDatabase } from './src/db/db.js';
+import { createWorkspaceRepository } from './src/repository.js';
 import { buildApp } from './src/app.js';
 import { readConfig } from './src/config.js';
 import { createRepository } from './src/db/repository.js';
@@ -10,7 +12,7 @@ async function start() {
   pool.on('error', () => console.error('Database connection failed (details withheld)'));
   try {
     const repo = createRepository(pool);
-    const app = await buildApp({ config, repo, logger: true });
+    const app = await buildApp({ config, repo, workspaceRepo: createWorkspaceRepository(createDatabase(pool)), logger: true });
     let cleanup: ReturnType<typeof startAttemptCleanup> | undefined;
     app.addHook('onListen', async () => {
       cleanup = startAttemptCleanup({ repo, config,

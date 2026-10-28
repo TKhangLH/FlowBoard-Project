@@ -9,6 +9,8 @@ export class AuthError extends Error {
   constructor(public status: number, message: string, public retryAfter?: number) { super(message); }
 }
 
+// Workspace requests share these access tokens and the app authenticate hook.
+// Keep login/refresh transactional so lockouts and replay revocations commit.
 export function createAuth(repo: Repository, passwords: Passwords, tokens: Tokens, config: Config, now: () => Date) {
   const denied = () => new AuthError(401, 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.');
   return {

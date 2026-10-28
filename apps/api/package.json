@@ -7,9 +7,10 @@
     "dev": "tsx watch index.ts",
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/index.js",
-    "test": "vitest run --exclude tests/postgres.test.ts --exclude tests/sql-upgrade.test.ts",
+    "test": "vitest run --exclude tests/postgres.test.ts --exclude tests/sql-upgrade.test.ts --exclude tests/reconciliation.test.ts",
     "test:db": "vitest run tests/postgres.test.ts",
     "test:sql-upgrade": "vitest run tests/sql-upgrade.test.ts",
+    "test:reconciliation": "vitest run tests/reconciliation.test.ts",
     "lint": "oxlint index.ts src scripts tests *.config.ts",
     "typecheck": "tsc --noEmit",
     "db:check": "tsx scripts/check-db.ts",
@@ -20,8 +21,9 @@
   "dependencies": {
     "@fastify/cookie": "^11.1.3",
     "@fastify/cors": "^11.3.1",
-    "argon2": "~0.44.0",
-    "drizzle-orm": "~0.44.7",
+    "argon2": "^0.45.1",
+    "drizzle-orm": "^0.45.4",
+    "dotenv": "^18.0.9",
     "fastify": "^5.0.0",
     "jose": "^6.2.13",
     "pg": "^8.23.1",
@@ -30,10 +32,10 @@
   "devDependencies": {
     "@types/node": "^22.0.0",
     "@types/pg": "^8.23.1",
-    "drizzle-kit": "~0.31.11",
-    "oxlint": "~1.88.0",
+    "drizzle-kit": "^0.31.11",
+    "oxlint": "^1.88.0",
     "tsx": "^4.19.0",
     "typescript": "^5.6.0",
-    "vitest": "~3.2.7"
+    "vitest": "^3.2.7"
   }
 }

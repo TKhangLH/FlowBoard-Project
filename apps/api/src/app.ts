@@ -7,6 +7,8 @@ import { AuthError, createAuth } from './auth.js';
 import type { Config } from './config.js';
 import { createPasswords } from './password.js';
 import type { Passwords } from './password.js';
+import { workspaceRoutes } from './routes/workspace.routes.js';
+import type { WorkspaceRepository } from './repository.js';
 import type { Repository } from './repository.js';
 import { createTokens } from './tokens.js';
 import type { FastifyReply, FastifyRequest } from 'fastify';
@@ -20,7 +22,7 @@ const loginSchema = z.object({
   password: z.string().min(1).max(1024),
 }).strict();
 
-export async function buildApp(options: { config: Config; repo: Repository; now?: () => Date;
+export async function buildApp(options: { config: Config; repo: Repository; workspaceRepo?: WorkspaceRepository; now?: () => Date;
   passwords?: Passwords; logger?: boolean; logStream?: { write(line: string): void } }) {
   const { config, repo } = options;
   const now = options.now ?? (() => new Date());
@@ -102,5 +104,6 @@ export async function buildApp(options: { config: Config; repo: Repository; now?
       return reply.code(204).send();
     });
   }, { prefix: '/api/auth' });
+  if (options.workspaceRepo) app.register(workspaceRoutes, { repo: options.workspaceRepo });
   return app;
 }
