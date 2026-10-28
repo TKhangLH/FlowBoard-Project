@@ -30,7 +30,7 @@ export function readConfig(env: NodeJS.ProcessEnv) {
   const value = parsed.data;
   const secure = value.AUTH_COOKIE_SECURE === undefined
     ? value.NODE_ENV === 'production' : value.AUTH_COOKIE_SECURE === 'true';
-  const origins = value.AUTH_ALLOWED_ORIGINS.split(',').map(x => x.trim()).filter(Boolean);
+  const origins = value.AUTH_ALLOWED_ORIGINS.split(',').map(origin => origin.trim()).filter(Boolean);
   if (origins.length === 0 || origins.some(origin => {
     try { return new URL(origin).origin !== origin || !/^https?:/.test(origin); }
     catch { return true; }
@@ -42,10 +42,15 @@ export function readConfig(env: NodeJS.ProcessEnv) {
     throw new Error('HTTPS origins required in production');
   }
   return {
-    port: value.PORT, databaseUrl: value.DATABASE_URL, jwtSecret: value.JWT_SECRET,
-    issuer: value.JWT_ISSUER, audience: value.JWT_AUDIENCE,
-    accessTtl: value.AUTH_ACCESS_TTL_SECONDS, refreshTtl: value.AUTH_REFRESH_TTL_SECONDS,
-    maxFailures: value.AUTH_MAX_FAILURES, lockSeconds: value.AUTH_LOCK_SECONDS,
+    port: value.PORT,
+    databaseUrl: value.DATABASE_URL,
+    jwtSecret: value.JWT_SECRET,
+    issuer: value.JWT_ISSUER,
+    audience: value.JWT_AUDIENCE,
+    accessTtl: value.AUTH_ACCESS_TTL_SECONDS,
+    refreshTtl: value.AUTH_REFRESH_TTL_SECONDS,
+    maxFailures: value.AUTH_MAX_FAILURES,
+    lockSeconds: value.AUTH_LOCK_SECONDS,
     attemptRetentionSeconds: value.AUTH_ATTEMPT_RETENTION_SECONDS,
     attemptCleanupIntervalSeconds: value.AUTH_ATTEMPT_CLEANUP_INTERVAL_SECONDS,
     attemptCleanupBatchSize: value.AUTH_ATTEMPT_CLEANUP_BATCH_SIZE,

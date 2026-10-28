@@ -25,7 +25,12 @@ async function start() {
     await app.listen({ port: config.port, host: '0.0.0.0' });
   } catch {
     await pool.end();
-    throw new Error('Startup failed (details withheld)');
+    throw err;
   }
 }
-start().catch(() => { console.error('Startup failed: check configuration and services (values withheld)'); process.exitCode = 1; });
+
+start().catch((err) => {
+  console.error(' CHI TIẾT LỖI GỐC KHIẾN SERVER SẬP:');
+  console.error(err);
+  process.exitCode = 1;
+});

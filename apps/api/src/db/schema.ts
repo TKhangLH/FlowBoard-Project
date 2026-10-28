@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { pgTable, uuid, text, integer, timestamp, uniqueIndex, index, check } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, text, integer, timestamp, uniqueIndex, index, check, primaryKey } from 'drizzle-orm/pg-core';
 
 const time = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
 export const users = pgTable('users', {
@@ -32,6 +32,16 @@ export const refreshTokens = pgTable('refresh_tokens', {
   index('refresh_user_family_idx').on(t.userId, t.familyId),
   index('refresh_expiry_idx').on(t.expiresAt),
   check('refresh_expiry_after_creation', sql`${t.expiresAt} > ${t.createdAt}`),
+]);
+
+export const loginAttempts = pgTable('login_attempts', {
+  identifierHash: text('identifier_hash').primaryKey(),
+  failedLoginCount: integer('failed_login_count').notNull().default(0),
+  lockedUntil: time('locked_until'),
+  updatedAt: time('updated_at').notNull(),
+}, t => [
+  check('attempts_failed_count_positive', sql`${t.failedLoginCount} >= 0`),
+  index('login_attempts_cleanup_idx').on(t.updatedAt, t.identifierHash),
 ]);
 
 // Persist attempts for unknown emails too: identical 401/429 behavior without fake users.

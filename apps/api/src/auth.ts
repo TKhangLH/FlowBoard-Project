@@ -1,52 +1,83 @@
-import { atStep } from './diagnostics.js';
 import type { Config } from './config.js';
 import type { Passwords } from './password.js';
 import type { Repository } from './repository.js';
 import { digest, type Tokens } from './tokens.js';
 
 export const LOGIN_MESSAGE = 'Email hoặc mật khẩu không đúng. Vui lòng thử lại.';
+
 export class AuthError extends Error {
-  constructor(public status: number, message: string, public retryAfter?: number) { super(message); }
+  constructor(public status: number, message: string, public retryAfter?: number) {
+    super(message);
+  }
 }
 
-// Workspace requests share these access tokens and the app authenticate hook.
-// Keep login/refresh transactional so lockouts and replay revocations commit.
-export function createAuth(repo: Repository, passwords: Passwords, tokens: Tokens, config: Config, now: () => Date) {
+export function createAuth(
+  repo: Repository,
+  passwords: Passwords,
+  tokens: Tokens,
+  config: Config,
+  now: () => Date,
+) {
   const denied = () => new AuthError(401, 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.');
+
   return {
     async login(email: string, password: string) {
-      const result = await atStep('login.transaction', () => repo.transaction(async tx => {
-        const attempt = await atStep('login.lock_attempt', () => tx.lockAttempt(digest(email), now()));
-        const user = await atStep('login.find_user', () => tx.findUser(email));
+      const result = await repo.transaction(async tx => {
+        const attempt = await tx.lockAttempt(digest(email), now());
+        const user = await tx.findUser(email);
         const checkedAt = now();
-        const lockedUntil = Math.max(attempt.lockedUntil?.getTime() ?? 0, user?.lockedUntil?.getTime() ?? 0);
-        if (lockedUntil > checkedAt.getTime()) return new AuthError(429, LOGIN_MESSAGE, Math.ceil((lockedUntil - checkedAt.getTime()) / 1000));
-        const matches = await atStep('login.verify_password', () => passwords.verify(password, user?.passwordHash ?? null));
+        const lockedUntil = Math.max(
+          attempt.lockedUntil?.getTime() ?? 0,
+          user?.lockedUntil?.getTime() ?? 0,
+        );
+        if (lockedUntil > checkedAt.getTime()) {
+          return new AuthError(429, LOGIN_MESSAGE, Math.ceil((lockedUntil - checkedAt.getTime()) / 1000));
+        }
+
+        const matches = await passwords.verify(password, user?.passwordHash ?? null);
         const time = now();
-        const previousFailures = lockedUntil > 0 ? 0
+        const previousFailures = lockedUntil > 0
+          ? 0
           : Math.max(attempt.failedLoginCount, user?.failedLoginCount ?? 0);
         attempt.failedLoginCount = matches ? 0 : previousFailures + 1;
         attempt.lockedUntil = !matches && attempt.failedLoginCount >= config.maxFailures
-          ? new Date(time.getTime() + config.lockSeconds * 1000) : null;
+          ? new Date(time.getTime() + config.lockSeconds * 1000)
+          : null;
         attempt.updatedAt = time;
-        await atStep('login.save_attempt', () => tx.saveAttempt(attempt));
+        await tx.saveAttempt(attempt);
+
         if (user) {
           user.failedLoginCount = attempt.failedLoginCount;
           user.lockedUntil = attempt.lockedUntil;
           user.updatedAt = time;
-          await atStep('login.save_user', () => tx.saveLoginState(user));
+          await tx.saveLoginState(user);
         }
-        if (!matches || !user) return new AuthError(attempt.lockedUntil ? 429 : 401, LOGIN_MESSAGE,
-          attempt.lockedUntil ? config.lockSeconds : undefined);
-        const pair = await atStep('login.issue_tokens', () => tokens.issue(user.id));
-        await atStep('login.insert_refresh', () => tx.insertRefresh(pair.record));
-        return { ...pair, user: { id: user.id, email: user.email, name: user.fullName,
-          isEmailVerified: user.emailVerifiedAt !== null } };
-      }));
-      // Return auth errors from transactions so counters/replay revocations commit.
+
+        if (!matches || !user) {
+          return new AuthError(
+            attempt.lockedUntil ? 429 : 401,
+            LOGIN_MESSAGE,
+            attempt.lockedUntil ? config.lockSeconds : undefined,
+          );
+        }
+
+        const pair = await tokens.issue(user.id);
+        await tx.insertRefresh(pair.record);
+        return {
+          ...pair,
+          user: {
+            id: user.id,
+            email: user.email,
+            name: user.fullName,
+            isEmailVerified: user.emailVerifiedAt !== null,
+          },
+        };
+      });
+
       if (result instanceof AuthError) throw result;
       return result;
     },
+
     async refresh(raw: string) {
       const claims = await tokens.verify(raw, 'refresh').catch(() => { throw denied(); });
       const result = await repo.transaction(async tx => {
@@ -59,14 +90,17 @@ export function createAuth(repo: Repository, passwords: Passwords, tokens: Token
           return denied();
         }
         if (record.revokedAt || record.expiresAt <= time) return denied();
+
         const pair = await tokens.issue(record.userId, record.familyId);
         await tx.useRefresh(record.id, time);
         await tx.insertRefresh(pair.record);
         return pair;
       });
+
       if (result instanceof AuthError) throw result;
       return result;
     },
+
     async logout(raw?: string) {
       if (!raw) return;
       const claims = await tokens.verify(raw, 'refresh').catch(() => null);

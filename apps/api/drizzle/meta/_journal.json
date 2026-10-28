@@ -19,8 +19,8 @@
     {
       "idx": 2,
       "version": "7",
-      "when": 1793166433235,
-      "tag": "0002_workspace",
+      "when": 1793178000000,
+      "tag": "0002_workspace_auth_alignment",
       "breakpoints": true
     }
   ]
