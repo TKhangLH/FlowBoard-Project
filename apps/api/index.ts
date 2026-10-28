@@ -2,27 +2,44 @@ import { buildApp } from './src/app.js';
 import { readConfig } from './src/config.js';
 import { workspaceRoutes } from './src/routes/workspace.routes.js';
 import { pool } from './src/db/db.js';
-import { config as dotenvConfig } from 'dotenv';
-import { resolve } from 'path';
-
-dotenvConfig({ path: resolve(process.cwd(), '.env') });
-dotenvConfig({ path: resolve(process.cwd(), '../../.env') });
+import { createRepository } from './src/db/repository.js';
+import { startAttemptCleanup } from './src/attempt-cleanup.js';
 
 async function start() {
-  const config = readConfig(process.env);
-  pool.on('error', () => console.error('Database connection failed (details withheld)'));
+  let config;
   try {
-    const app = await buildApp({ config, logger: true });
+    config = readConfig(process.env);
+  } catch (err) {
+    console.error(' LỖI CẤU HÌNH CONFIG (ZOD):', err);
+    throw err;
+  }
+
+  pool.on('error', (err) => console.error(' LỖI KẾT NỐI DATABASE POOL:', err));
+
+  try {
+    const repo = createRepository(pool);
+    const app = await buildApp({ config, repo, logger: true });
+    let stopCleanup: (() => Promise<void>) | undefined;
+    app.addHook('onClose', async () => stopCleanup?.());
     app.register(workspaceRoutes);
-    app.get('/health', async () => ({ status: 'FlowBoard API is running' }));
     await app.listen({ port: config.port, host: '0.0.0.0' });
+    const cleanup = startAttemptCleanup({
+      repo,
+      config,
+      onDeleted: count => app.log.info({ event: 'attempt_cleanup', deleted: count }),
+      onError: () => app.log.error({ event: 'attempt_cleanup_failed' }),
+    });
+    stopCleanup = () => cleanup.stop();
     console.log(`Server is running at http://localhost:${config.port}`);
-  } catch {
+  } catch (err) {
+    console.error(' LỖI KHỞI ĐỘNG SERVER / DATABASE:', err);
     await pool.end();
-    throw new Error('Startup failed (details withheld)');
+    throw err;
   }
 }
-start().catch(() => {
-  console.error('Startup failed: check configuration and services (values withheld)');
+
+start().catch((err) => {
+  console.error(' CHI TIẾT LỖI GỐC KHIẾN SERVER SẬP:');
+  console.error(err);
   process.exitCode = 1;
 });

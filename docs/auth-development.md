@@ -6,7 +6,7 @@ Phạm vi: login, refresh, logout, middleware. Không có public register/Google
 
 ## Biến cấu hình lúc chạy
 
-Không tự nạp hoặc đọc file `.env`. Cấp biến môi trường qua terminal/process manager riêng; không in hoặc ghi giá trị bí mật vào repo, command line, log hay chat. `JWT_SECRET` bắt buộc tối thiểu 32 ký tự ở mọi môi trường; dùng giá trị ngẫu nhiên đủ mạnh, không có fallback secret.
+API nạp cấu hình từ biến môi trường; khi chạy local, `db.ts` thử `.env` tại thư mục làm việc rồi `.env` ở root repo nếu biến chưa được đặt. Không in hoặc ghi giá trị bí mật vào repo, command line, log hay chat. `JWT_SECRET` bắt buộc tối thiểu 32 ký tự ở mọi môi trường; dùng giá trị ngẫu nhiên đủ mạnh, không có fallback secret.
 
 | Biến | Mặc định / ý nghĩa |
 | --- | --- |
@@ -47,7 +47,9 @@ pnpm --filter @flowboard/api start
 
 `db:generate` chỉ sinh SQL/snapshot từ schema, không kết nối DB. Server không tự chạy migration hoặc seed.
 
-API mặc định chạy tại `http://localhost:3001`, có `GET /health` và `POST /api/auth/login`. Script `dev` của API chạy `tsx watch index.ts`, gọi `buildApp` để đăng ký cả health và auth. Có thể ghi đè cổng trong PowerShell bằng `$env:PORT = '3002'` trước khi chạy `pnpm.cmd --filter @flowboard/api dev`; dùng `Remove-Item Env:PORT` khi muốn trở về mặc định. Server nhận cấu hình từ môi trường process, không tự nạp file `.env`.
+API mặc định chạy tại `http://localhost:3001`, có `GET /health` và `POST /api/auth/login`. Script `dev` của API chạy `tsx watch index.ts`, gọi `buildApp` để đăng ký cả health và auth. Pool PostgreSQL được khởi tạo sau khi nạp `.env`, tránh lấy `DATABASE_URL` quá sớm trong quá trình import module. Có thể ghi đè cổng trong PowerShell bằng `$env:PORT = '3002'` trước khi chạy `pnpm.cmd --filter @flowboard/api dev`; dùng `Remove-Item Env:PORT` khi muốn trở về mặc định.
+
+Migration hiện dùng lịch sử auth `0000_lush_nick_fury`/`0001_old_the_spike` và `0002_workspace_auth_alignment.sql`. Migration mới bổ sung cột theo dõi khóa đăng nhập còn thiếu và tạo bảo đảm các bảng auth/workspace bằng `IF NOT EXISTS`; migration cũ `0000_initial.sql` có thao tác drop bảng nên không còn được journal áp dụng. Server không tự chạy migration hoặc seed.
 
 `db:migrate` được bảo vệ: chỉ `NODE_ENV=development` với `DATABASE_URL` trỏ loopback (`localhost`, `127.0.0.1`, `::1`), database tên `flowboard_local` hoặc `flowboard_local_<suffix>`, và `AUTH_ALLOW_LOCAL_DATABASE=true`. Chế độ test dùng `NODE_ENV=test`, `AUTH_TEST_DATABASE_URL`, tên `flowboard_test` hoặc `flowboard_test_<suffix>`, cùng cờ opt-in. URL không được có query/fragment để tránh override host/database bằng tham số kết nối. Không chạy lệnh này với DB dùng chung hoặc production; không có lệnh migration production trong phạm vi này.
 
@@ -61,12 +63,12 @@ API mặc định chạy tại `http://localhost:3001`, có `GET /health` và `P
 
 Suite DB kiểm tra unique email đồng thời, sáu lượt sai đồng thời cho email có/không có, login đúng đua với ngưỡng khóa, refresh đồng thời/replay, logout đua refresh và lỗi ghi DB bằng trigger trong schema test. Không sửa expectation chỉ để pass.
 
-Kết quả cập nhật ngày 27/10/2026:
+Kết quả cập nhật ngày 28/10/2026:
 
 | Kiểm tra | Kết quả | Nguồn ghi nhận |
 | --- | --- | --- |
-| API/unit (`test`) | 52/52 pass | Lần chạy của Codex sau review CORS/Argon2/cleanup; repository giả, không kết nối PostgreSQL |
-| Lint, typecheck, build API | Pass | Lần chạy của Codex sau review |
+| API/unit (`test`) | 52/52 pass | Chạy sau khi đồng bộ lại auth service/repository; repository giả, không kết nối PostgreSQL |
+| Lint, typecheck, build API | Pass | Chạy sau khi sửa tích hợp |
 | PostgreSQL (`test:db`) | **11/11 pass, không skip** | Tâm xác nhận đã chạy trên PostgreSQL local riêng |
 
 11 ca PostgreSQL gồm các luồng transaction/đồng thời và ba ca bổ sung về cleanup, bỏ qua hàng đang khóa và race với login. Kết quả PostgreSQL được ghi nhận từ báo cáo của Tâm; Codex không chạy lại hoặc kết nối DB trong lần cập nhật tài liệu này. Kết quả này không thay cho kiểm thử database dùng chung/production, chạy server với DB thật hoặc công cụ tạo tài khoản local riêng; chưa có kết quả các bước đó được cung cấp.

@@ -1,7 +1,8 @@
-<<<<<<< HEAD
 import { and, eq } from 'drizzle-orm';
 import { db } from './db/db.js';
 import {
+  loginAttempts,
+  refreshTokens,
   users,
   workspaces,
   workspaceMembers,
@@ -9,6 +10,8 @@ import {
   type Workspace,
   type User,
 } from './db/schema.js';
+
+export type { User };
 
 export type Role = 'OWNER' | 'ADMIN' | 'MEMBER';
 
@@ -156,13 +159,11 @@ export function createWorkspaceRepository(): WorkspaceRepository {
     },
   };
 }
-=======
-import type { users, refreshTokens, loginAttempts } from './db/schema.js';
 
-export type User = typeof users.$inferSelect;
 export type Refresh = typeof refreshTokens.$inferSelect;
 export type Attempt = typeof loginAttempts.$inferSelect;
-export interface Transaction {
+
+export interface AuthTransaction {
   lockAttempt(identifierHash: string, now: Date): Promise<Attempt>;
   findUser(email: string): Promise<User | undefined>;
   lockUser(id: string): Promise<User | undefined>;
@@ -173,9 +174,9 @@ export interface Transaction {
   useRefresh(id: string, now: Date): Promise<void>;
   revokeFamily(userId: string, familyId: string, now: Date): Promise<void>;
 }
+
 export interface Repository {
-  transaction<T>(work: (tx: Transaction) => Promise<T>): Promise<T>;
+  transaction<T>(work: (tx: AuthTransaction) => Promise<T>): Promise<T>;
   userExists(id: string): Promise<boolean>;
   cleanupAttempts(cutoff: Date, now: Date, limit: number): Promise<number>;
 }
->>>>>>> origin/main
