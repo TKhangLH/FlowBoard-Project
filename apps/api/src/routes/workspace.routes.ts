@@ -1,7 +1,6 @@
 import { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { WorkspaceRepository, Role } from '../repository.js';
-import { createWorkspaceRepository } from '../repository.js';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
 const createWorkspaceSchema = z.object({
@@ -40,7 +39,7 @@ async function requireMember(
   reply: FastifyReply,
   repo: WorkspaceRepository,
 ): Promise<{ workspaceId: string; role: Role } | null> {
-  const workspaceId = (request.params as { workspaceId?: string }).workspaceId as string;
+  const workspaceId = (request.params as { id: string }).id;
   const userId = request.userId;
   if (!userId) {
     reply.code(401).send({ message: 'Yêu cầu đăng nhập.' });
@@ -54,8 +53,9 @@ async function requireMember(
   return { workspaceId, role };
 }
 
-export async function workspaceRoutes(fastify: FastifyInstance) {
-  const repo = createWorkspaceRepository();
+export async function workspaceRoutes(fastify: FastifyInstance, options: { repo: WorkspaceRepository }) {
+  const { repo } = options;
+  fastify.addHook('onRequest', fastify.authenticate);
   // Tạo workspace (tự động gán OWNER cho người tạo)
   fastify.post('/api/workspaces', async (request, reply) => {
     const userId = request.userId;

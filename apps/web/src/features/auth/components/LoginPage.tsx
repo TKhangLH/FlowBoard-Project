@@ -71,7 +71,7 @@ export function LoginPage() {
               className="flex items-start gap-2 rounded-lg border border-emerald-500/40 bg-emerald-950/40 px-3 py-2.5 text-sm text-emerald-200"
             >
               <CircleCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{AUTH_MESSAGES.MOCK_SUCCESS_GOOGLE}</span>
+              <span>{AUTH_MESSAGES.GOOGLE_NOT_LINKED}</span>
             </div>
           )}
         </div>

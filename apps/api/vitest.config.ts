@@ -1,11 +1,4 @@
 import { defineConfig } from 'vitest/config';
-
-export default defineConfig({
-  test: {
-    include: ['tests/**/*.test.ts'],
-    testTimeout: 20000,
-    hookTimeout: 30000,
-    fileParallelism: false,
-    env: { NODE_ENV: 'test' },
-  },
-});
+// Vite must not auto-load .env files, including variables with the VITE_ prefix.
+export default defineConfig({ envDir: false, test: { include: ['tests/**/*.test.ts'], testTimeout: 20000, hookTimeout: 30000,
+  fileParallelism: false, env: { NODE_ENV: 'test' } } });

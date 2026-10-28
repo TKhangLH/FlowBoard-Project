@@ -2,6 +2,12 @@ import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
 import type { AuthErrorCode, AuthState, LoginCredentials, User } from '../types/auth.types'
 import { AUTH_ERROR_CODES, AUTH_MESSAGES } from '../constants/auth.constants'
+import { apiRequest, ApiError } from '../../../api'
+
+interface LoginResponse {
+  user: User
+  accessToken: string
+}
 
 export const useAuthStore = create<AuthState>()(
   persist(
@@ -16,92 +22,66 @@ export const useAuthStore = create<AuthState>()(
       login: async (credentials: LoginCredentials): Promise<boolean> => {
         set({ isLoading: true, errorMessage: null, errorCode: null })
         try {
-          // TODO: Replace with actual API call (POST /api/auth/login) when backend endpoint is ready
-          // Xử lý các kịch bản kiểm thử theo kịch bản BDD (dang_nhap.feature)
-          if (
-            credentials.email === 'invalid@example.com' ||
-            credentials.password === 'WrongPassword@123'
-          ) {
-            set({
-              isLoading: false,
-              errorCode: AUTH_ERROR_CODES.INVALID_CREDENTIALS,
-              errorMessage: AUTH_MESSAGES.INVALID_CREDENTIALS,
-            })
-            return false
-          }
-
-          if (credentials.email === 'unverified@example.com') {
-            set({
-              isLoading: false,
-              errorCode: AUTH_ERROR_CODES.UNVERIFIED_ACCOUNT,
-              errorMessage: AUTH_MESSAGES.UNVERIFIED_ACCOUNT,
-            })
-            return false
-          }
-
-          // Giả lập đăng nhập thành công
-          const mockUser: User = {
-            id: 'user-1',
-            email: credentials.email,
-            name: credentials.email.split('@')[0],
-            isEmailVerified: true,
-          }
-          const mockToken = `mock-token-${Date.now()}`
+          const session = await apiRequest<LoginResponse>(
+            '/api/auth/login',
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(credentials),
+            },
+            { refreshOnUnauthorized: false },
+          )
 
           set({
-            user: mockUser,
-            token: mockToken,
+            user: session.user,
+            token: session.accessToken,
             isAuthenticated: true,
             isLoading: false,
             errorMessage: null,
             errorCode: null,
           })
           return true
-        } catch {
+        } catch (error) {
           set({
             isLoading: false,
-            errorCode: AUTH_ERROR_CODES.UNKNOWN_ERROR,
-            errorMessage: AUTH_MESSAGES.SYSTEM_ERROR,
+            errorCode: error instanceof ApiError && error.status === 401
+              ? AUTH_ERROR_CODES.INVALID_CREDENTIALS
+              : AUTH_ERROR_CODES.UNKNOWN_ERROR,
+            errorMessage: error instanceof ApiError
+              ? error.message
+              : error instanceof TypeError
+                ? 'Không thể kết nối máy chủ. Hãy kiểm tra API đang chạy.'
+                : AUTH_MESSAGES.SYSTEM_ERROR,
           })
           return false
         }
       },
 
       loginWithGoogle: async (): Promise<boolean> => {
-        set({ isLoading: true, errorMessage: null, errorCode: null })
-        try {
-          // TODO: Replace with actual API call (POST /api/auth/google) when backend endpoint is ready
-          const mockGoogleUser: User = {
-            id: 'google-user-1',
-            email: 'google.user@example.com',
-            name: 'Google User',
-            isEmailVerified: true,
-          }
-          set({
-            user: mockGoogleUser,
-            token: `mock-google-token-${Date.now()}`,
-            isAuthenticated: true,
-            isLoading: false,
-            errorMessage: null,
-            errorCode: null,
-          })
-          return true
-        } catch {
-          set({
-            isLoading: false,
-            errorCode: AUTH_ERROR_CODES.UNKNOWN_ERROR,
-            errorMessage: 'Đăng nhập Google thất bại.',
-          })
-          return false
-        }
+        set({
+          isLoading: false,
+          errorCode: AUTH_ERROR_CODES.GOOGLE_NOT_LINKED,
+          errorMessage: AUTH_MESSAGES.GOOGLE_NOT_LINKED,
+        })
+        return false
       },
 
-      logout: () => {
+      logout: async () => {
+        let errorMessage: string | null = null
+        try {
+          await apiRequest<void>(
+            '/api/auth/logout',
+            { method: 'POST' },
+            { refreshOnUnauthorized: false },
+          )
+        } catch {
+          errorMessage = 'Không thể xác nhận đăng xuất với máy chủ. Phiên đăng nhập đã được xóa trên thiết bị này.'
+        }
         set({
           user: null,
           token: null,
           isAuthenticated: false,
-          errorMessage: null,
+          errorMessage,
           errorCode: null,
         })
       },
@@ -115,7 +95,7 @@ export const useAuthStore = create<AuthState>()(
       },
     }),
     {
-      name: 'flowboard-auth-storage',
+      name: 'flowboard-auth-storage-v2',
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
         user: state.user,
