@@ -1,11 +1,13 @@
 import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
 import type { CreateWorkspaceInput, Workspace, WorkspaceState } from '../types/workspace.types'
+import { generateSlug } from '../utils/slugify'
 
 const INITIAL_WORKSPACES: Workspace[] = [
   {
     id: 'ws-default-1',
     name: 'FlowBoard Core Team',
+    slug: 'flowboard-core-team',
     description: 'Không gian làm việc phát triển hệ thống FlowBoard',
     role: 'Admin',
     createdAt: new Date().toISOString(),
@@ -14,6 +16,7 @@ const INITIAL_WORKSPACES: Workspace[] = [
   {
     id: 'ws-default-2',
     name: 'Dự án Khách hàng Demo',
+    slug: 'du-an-khach-hang-demo',
     description: 'Không gian thử nghiệm và demo sản phẩm',
     role: 'Member',
     createdAt: new Date().toISOString(),
@@ -32,7 +35,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
       fetchWorkspaces: async (): Promise<void> => {
         set({ isLoading: true, errorMessage: null })
         try {
-          // TODO: Replace with actual API call (GET /workspaces) when backend is connected
+          // TODO: Replace with actual API call (GET /api/workspaces) when backend is connected
           // Mô phỏng độ trễ mạng
           await new Promise((resolve) => setTimeout(resolve, 300))
           set({ isLoading: false })
@@ -47,13 +50,16 @@ export const useWorkspaceStore = create<WorkspaceState>()(
       createWorkspace: async (input: CreateWorkspaceInput): Promise<Workspace | null> => {
         set({ isLoading: true, errorMessage: null })
         try {
-          // TODO: Replace with actual API call (POST /workspaces) when backend is connected
+          // TODO: Replace with actual API call (POST /api/workspaces) when backend is connected
           await new Promise((resolve) => setTimeout(resolve, 400))
+
+          const slug = input.slug?.trim() || generateSlug(input.name)
 
           // Theo kịch bản BDD Scenario 1: Người dùng tự động được gán vai trò "Admin"
           const newWorkspace: Workspace = {
             id: `ws-${Date.now()}`,
             name: input.name.trim(),
+            slug,
             description: input.description?.trim() || '',
             role: 'Admin',
             createdAt: new Date().toISOString(),

@@ -3,6 +3,7 @@ export type WorkspaceRole = 'Admin' | 'Member'
 export interface Workspace {
   id: string
   name: string
+  slug: string
   description?: string
   role: WorkspaceRole
   createdBy?: string
@@ -12,6 +13,7 @@ export interface Workspace {
 
 export interface CreateWorkspaceInput {
   name: string
+  slug?: string
   description?: string
 }
 
