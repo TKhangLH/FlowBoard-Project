@@ -1,0 +1,1 @@
+CREATE INDEX "login_attempts_cleanup_idx" ON "login_attempts" USING btree ("updated_at","identifier_hash");

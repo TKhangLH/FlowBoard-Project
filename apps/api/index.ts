@@ -1,21 +1,28 @@
-import Fastify from 'fastify';
+import { buildApp } from './src/app.js';
+import { readConfig } from './src/config.js';
+import { workspaceRoutes } from './src/routes/workspace.routes.js';
+import { pool } from './src/db/db.js';
+import { config as dotenvConfig } from 'dotenv';
+import { resolve } from 'path';
 
-const server = Fastify({
-  logger: true
-});
+dotenvConfig({ path: resolve(process.cwd(), '.env') });
+dotenvConfig({ path: resolve(process.cwd(), '../../.env') });
 
-server.get('/health', async () => {
-  return { status: 'FlowBoard API is running' };
-});
-
-const start = async () => {
+async function start() {
+  const config = readConfig(process.env);
+  pool.on('error', () => console.error('Database connection failed (details withheld)'));
   try {
-    await server.listen({ port: 3000, host: '0.0.0.0' });
-    console.log('Server is running at http://localhost:3000');
-  } catch (err) {
-    server.log.error(err);
-    process.exit(1);
+    const app = await buildApp({ config, logger: true });
+    app.register(workspaceRoutes);
+    app.get('/health', async () => ({ status: 'FlowBoard API is running' }));
+    await app.listen({ port: config.port, host: '0.0.0.0' });
+    console.log(`Server is running at http://localhost:${config.port}`);
+  } catch {
+    await pool.end();
+    throw new Error('Startup failed (details withheld)');
   }
-};
-
-start();
+}
+start().catch(() => {
+  console.error('Startup failed: check configuration and services (values withheld)');
+  process.exitCode = 1;
+});
