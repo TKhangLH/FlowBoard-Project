@@ -21,7 +21,7 @@ it('shares login/refresh tokens with all workspace routes, retaining membership 
     ownerId: user.id, createdAt: new Date(), updatedAt: new Date() };
   const workspaceRepo: WorkspaceRepository = {
     createWorkspace: vi.fn(async () => workspace),
-    listWorkspacesByUser: vi.fn(async () => [workspace]),
+    listWorkspacesByUser: vi.fn(async () => [{ ...workspace, role: 'OWNER' as const, memberCount: 1 }]),
     getWorkspaceById: vi.fn(async () => ({ ...workspace, role: 'OWNER' as const })),
     updateWorkspace: vi.fn(async () => workspace), deleteWorkspace: vi.fn(async () => true),
     getMemberRole: vi.fn(async () => 'OWNER' as const), addMember: vi.fn(async () => {}),
@@ -47,7 +47,9 @@ it('shares login/refresh tokens with all workspace routes, retaining membership 
     payload: { email: user.email, password } });
   expect(login.statusCode).toBe(200);
   const headers = { authorization: `Bearer ${login.json().accessToken}` };
-  expect((await app.inject({ url: '/api/workspaces', headers })).statusCode).toBe(200);
+  const list = await app.inject({ url: '/api/workspaces', headers });
+  expect(list.statusCode).toBe(200);
+  expect(list.json().data[0]).toMatchObject({ role: 'OWNER', memberCount: 1 });
   expect(workspaceRepo.listWorkspacesByUser).toHaveBeenCalledExactlyOnceWith(user.id);
   expect((await app.inject({ url: `/api/workspaces/${workspaceId}`, headers })).statusCode).toBe(200);
   expect(workspaceRepo.getMemberRole).toHaveBeenCalledWith(workspaceId, user.id);

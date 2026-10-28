@@ -34,15 +34,7 @@ export const refreshTokens = pgTable('refresh_tokens', {
   check('refresh_expiry_after_creation', sql`${t.expiresAt} > ${t.createdAt}`),
 ]);
 
-export const loginAttempts = pgTable('login_attempts', {
-  identifierHash: text('identifier_hash').primaryKey(),
-  failedLoginCount: integer('failed_login_count').notNull().default(0),
-  lockedUntil: time('locked_until'),
-  updatedAt: time('updated_at').notNull(),
-}, t => [
-  check('attempts_failed_count_positive', sql`${t.failedLoginCount} >= 0`),
-  index('login_attempts_cleanup_idx').on(t.updatedAt, t.identifierHash),
-]);
+
 
 // Persist attempts for unknown emails too: identical 401/429 behavior without fake users.
 export const loginAttempts = pgTable('login_attempts', {

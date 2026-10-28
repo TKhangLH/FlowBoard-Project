@@ -14,6 +14,7 @@ export interface CreateWorkspaceModalProps {
 export function CreateWorkspaceModal({ isOpen, onClose, onCreated }: CreateWorkspaceModalProps) {
   const createWorkspace = useWorkspaceStore((state) => state.createWorkspace)
   const isLoading = useWorkspaceStore((state) => state.isLoading)
+  const storeErrorMessage = useWorkspaceStore((state) => state.errorMessage)
 
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
@@ -64,7 +65,7 @@ export function CreateWorkspaceModal({ isOpen, onClose, onCreated }: CreateWorks
       onCreated?.(created)
       onClose()
     } else {
-      setGeneralError('Không thể tạo Không gian làm việc. Vui lòng thử lại.')
+      setGeneralError(storeErrorMessage ?? 'Không thể tạo Không gian làm việc. Vui lòng thử lại.')
     }
   }
 
