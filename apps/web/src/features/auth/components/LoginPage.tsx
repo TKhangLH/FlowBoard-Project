@@ -4,6 +4,7 @@ import { useAuthStore } from '../stores/useAuthStore'
 import { LoginForm } from './LoginForm'
 import { SocialLoginButton } from './SocialLoginButton'
 import { AUTH_MESSAGES } from '../constants/auth.constants'
+import { BrandLogo } from '../../../shared'
 
 type SuccessSource = 'password' | 'google' | null
 
@@ -34,13 +35,13 @@ export function LoginPage() {
 
   return (
     <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[radial-gradient(ellipse_at_top,rgba(99,102,241,0.18),transparent_55%)] px-4 py-8 sm:py-12">
+      <BrandLogo size="sm" className="absolute left-4 top-4 sm:left-6 sm:top-6" />
       <section
         aria-labelledby="login-title"
         className="w-full max-w-md rounded-2xl border border-gray-800 bg-gray-900/70 p-6 shadow-2xl shadow-black/40 backdrop-blur sm:p-8"
       >
         <header className="mb-6 text-center sm:mb-8">
-          <p className="text-sm font-semibold tracking-wide text-indigo-400">FlowBoard</p>
-          <h1 id="login-title" className="mt-2 text-2xl font-bold text-gray-50 sm:text-3xl">
+          <h1 id="login-title" className="text-2xl font-bold text-gray-50 sm:text-3xl">
             Đăng nhập
           </h1>
         </header>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Plus, Briefcase, LogOut, CheckCircle2 } from 'lucide-react'
 import { useAuthStore } from '../../auth'
+import { BrandLogo } from '../../../shared'
 import { useWorkspaceStore } from '../stores/useWorkspaceStore'
 import { WorkspaceCard } from '../components/WorkspaceCard'
 import { CreateWorkspaceModal } from '../components/CreateWorkspaceModal'
@@ -35,19 +36,11 @@ export function WorkspacePage() {
       {/* Top Navigation Bar */}
       <header className="sticky top-0 z-40 border-b border-gray-800/80 bg-gray-950/80 backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 shadow-md shadow-indigo-500/20">
-              <Briefcase className="h-5 w-5 text-white" aria-hidden="true" />
-            </div>
-            <div>
-              <span className="text-lg font-bold tracking-tight bg-gradient-to-r from-white to-gray-400 bg-clip-text text-transparent">
-                FlowBoard
-              </span>
-              <span className="hidden sm:inline-block ml-2 text-xs px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 font-medium">
-                Workspace
-              </span>
-            </div>
-          </div>
+          <BrandLogo size="md">
+            <span className="hidden sm:inline-block ml-2.5 text-xs px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 font-medium">
+              Workspace
+            </span>
+          </BrandLogo>
 
           <div className="flex items-center gap-4">
             <div className="flex items-center gap-2.5">
