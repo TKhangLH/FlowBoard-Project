@@ -16,7 +16,7 @@ export function KanbanColumn({ list, index }: KanbanColumnProps) {
   return (
     <section
       aria-labelledby={headingId}
-      className="flex w-[19rem] shrink-0 flex-col rounded-xl border border-[#232c3a] bg-[#151b24] p-2.5"
+      className="flex flex-col rounded-xl border border-[#232c3a] bg-[#151b24] p-2.5 min-w-0"
     >
       <header className="mb-2.5 flex items-start justify-between gap-2 px-1.5 pt-1">
         <div className="flex min-w-0 items-start gap-2">

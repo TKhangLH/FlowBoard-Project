@@ -16,7 +16,7 @@ export function KanbanBoard({ board, onBack }: KanbanBoardProps) {
         <button
           type="button"
           onClick={onBack}
-          className="-ml-2 inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm text-gray-300 transition-colors hover:bg-[#1b2230] hover:text-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400"
+          className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm text-gray-300 transition-colors hover:bg-[#1b2230] hover:text-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           Bảng công việc
@@ -35,14 +35,11 @@ export function KanbanBoard({ board, onBack }: KanbanBoardProps) {
         <div
           role="region"
           aria-label={`Các danh sách của bảng ${board.name}`}
-          tabIndex={0}
-          className="overflow-x-auto pb-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400"
+          className="grid grid-cols-[repeat(auto-fill,minmax(17rem,1fr))] gap-6 pb-6"
         >
-          <div className="flex w-max items-start gap-4">
-            {board.lists.map((list, index) => (
-              <KanbanColumn key={list.id} list={list} index={index} />
-            ))}
-          </div>
+          {board.lists.map((list, index) => (
+            <KanbanColumn key={list.id} list={list} index={index} />
+          ))}
         </div>
       )}
     </div>

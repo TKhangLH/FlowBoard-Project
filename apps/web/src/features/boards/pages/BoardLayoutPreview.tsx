@@ -9,12 +9,11 @@ export function BoardLayoutPreview() {
   const [selectedBoardId, setSelectedBoardId] = useState<string | null>(null)
   const selectedBoard = MOCK_BOARDS.find((board) => board.id === selectedBoardId) ?? null
 
-  const width = selectedBoard ? 'fluid' : 'contained'
 
   return (
     <div className="min-h-screen bg-[#0b0f19] text-gray-100 flex flex-col">
-      <AppHeader width={width} />
-      <PageContainer width={width} className="flex-1">
+      <AppHeader />
+      <PageContainer className="flex-1">
         {selectedBoard ? (
           <KanbanBoard board={selectedBoard} onBack={() => setSelectedBoardId(null)} />
         ) : (
