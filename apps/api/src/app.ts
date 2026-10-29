@@ -7,7 +7,9 @@ import type { Config } from './config.js';
 import { createPasswords } from './password.js';
 import type { Passwords } from './password.js';
 import type { Repository, WorkspaceRepository } from './repository.js';
+import type { BoardRepository } from './boards/board.repository.js';
 import { workspaceRoutes } from './routes/workspace.routes.js';
+import { boardRoutes } from './routes/board.routes.js';
 import { createTokens } from './tokens.js';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
@@ -24,6 +26,7 @@ export async function buildApp(options: {
   config: Config;
   repo: Repository;
   workspaceRepo?: WorkspaceRepository;
+  boardRepo?: BoardRepository;
   now?: () => Date;
   passwords?: Passwords;
   logger?: boolean;
@@ -85,6 +88,10 @@ export async function buildApp(options: {
 
   if (options.workspaceRepo) {
     app.register(workspaceRoutes, { repo: options.workspaceRepo });
+  }
+
+  if (options.boardRepo) {
+    app.register(boardRoutes, { repo: options.boardRepo, workspaceRepo: options.workspaceRepo! });
   }
 
   app.setErrorHandler((error, request, reply) => {
