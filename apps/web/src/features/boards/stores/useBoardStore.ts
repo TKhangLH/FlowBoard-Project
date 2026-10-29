@@ -1,8 +1,14 @@
 import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
-import type { Board, CreateBoardInput } from '../types/board.types'
+import type { Board, BoardList, CreateBoardInput } from '../types/board.types'
 import { MOCK_BOARDS } from '../data/mockBoards'
-import { BOARD_NAME_MAX_LENGTH, BOARD_ERROR_MESSAGES } from '../constants/board.constants'
+import {
+  BOARD_NAME_MAX_LENGTH,
+  BOARD_ERROR_MESSAGES,
+  LIST_NAME_MAX_LENGTH,
+  MAX_LISTS_PER_BOARD,
+  LIST_ERROR_MESSAGES,
+} from '../constants/board.constants'
 import { isMockMode } from '../../../dataMode'
 import { apiRequest, ApiError } from '../../../api'
 import { useAuthStore } from '../../auth/stores/useAuthStore'
@@ -13,17 +19,32 @@ export interface BoardState {
   isLoading: boolean
   errorMessage: string | null
   simulateSystemError: boolean
+  simulateListError: boolean
 
   getBoardsByWorkspace: (workspaceId: string) => Board[]
   getBoardById: (id: string) => Board | undefined
   fetchBoards: (workspaceId: string) => Promise<void>
   setCurrentBoardId: (id: string | null) => void
   setSimulateSystemError: (simulate: boolean) => void
+  setSimulateListError: (simulate: boolean) => void
   clearError: () => void
 
   createBoard: (
     input: CreateBoardInput
   ) => Promise<{ success: boolean; board?: Board; error?: string }>
+
+  addList: (
+    boardId: string,
+    title: string
+  ) => Promise<{ success: boolean; list?: BoardList; error?: string }>
+
+  renameList: (
+    boardId: string,
+    listId: string,
+    newTitle: string
+  ) => Promise<{ success: boolean; error?: string }>
+
+  deleteList: (boardId: string, listId: string) => Promise<{ success: boolean; error?: string }>
 }
 
 interface ApiBoard {
@@ -95,6 +116,7 @@ export const useBoardStore = create<BoardState>()(
       isLoading: false,
       errorMessage: null,
       simulateSystemError: false,
+      simulateListError: false,
 
       getBoardsByWorkspace: (workspaceId: string) => {
         return get().boards.filter((b) => b.workspaceId === workspaceId)
@@ -150,10 +172,15 @@ export const useBoardStore = create<BoardState>()(
         set({ simulateSystemError: simulate })
       },
 
+      setSimulateListError: (simulate: boolean) => {
+        set({ simulateListError: simulate })
+      },
+
       clearError: () => {
         set({ errorMessage: null })
       },
 
+      // ─── PBI-008: Tạo Board ───────────────────────────────────────────────────
       createBoard: async (input: CreateBoardInput) => {
         set({ isLoading: true, errorMessage: null })
 
@@ -166,21 +193,18 @@ export const useBoardStore = create<BoardState>()(
 
           const trimmedName = input.name ? input.name.trim() : ''
 
-          // Edge Case 2: Tên chỉ chứa khoảng trắng hoặc để trống
           if (trimmedName.length === 0) {
             const errorMsg = BOARD_ERROR_MESSAGES.EMPTY_NAME
             set({ isLoading: false, errorMessage: errorMsg })
             return { success: false, error: errorMsg }
           }
 
-          // Edge Case 3: Tên quá dài
           if (trimmedName.length > BOARD_NAME_MAX_LENGTH) {
             const errorMsg = BOARD_ERROR_MESSAGES.NAME_TOO_LONG(BOARD_NAME_MAX_LENGTH)
             set({ isLoading: false, errorMessage: errorMsg })
             return { success: false, error: errorMsg }
           }
 
-          // Edge Case 1: Trùng tên Board trong cùng Workspace
           const existingBoards = get().getBoardsByWorkspace(input.workspaceId)
           const isDuplicate = existingBoards.some(
             (b) => b.name.trim().toLowerCase() === trimmedName.toLowerCase()
@@ -238,7 +262,7 @@ export const useBoardStore = create<BoardState>()(
 
           set((state) => ({
             boards: [newBoard, ...state.boards],
-            currentBoardId: newBoard.id, // Giao diện chuyển hướng vào bên trong bảng vừa tạo
+            currentBoardId: newBoard.id,
             isLoading: false,
             errorMessage: null,
           }))
@@ -249,6 +273,116 @@ export const useBoardStore = create<BoardState>()(
           set({ isLoading: false, errorMessage: errorMsg })
           return { success: false, error: errorMsg }
         }
+      },
+
+      // ─── PBI-010: Thêm List ───────────────────────────────────────────────────
+      addList: async (boardId: string, title: string) => {
+        const trimmedTitle = title.trim()
+
+        // Edge Case 3: Tên chỉ chứa khoảng trắng
+        if (trimmedTitle.length === 0) {
+          return { success: false, error: LIST_ERROR_MESSAGES.EMPTY_NAME }
+        }
+
+        // Edge Case 5: Tên quá dài
+        if (trimmedTitle.length > LIST_NAME_MAX_LENGTH) {
+          return { success: false, error: LIST_ERROR_MESSAGES.NAME_TOO_LONG(LIST_NAME_MAX_LENGTH) }
+        }
+
+        const board = get().getBoardById(boardId)
+        if (!board) return { success: false, error: 'Không tìm thấy bảng.' }
+
+        // Edge Case 2: Board đạt giới hạn số lượng List
+        if (board.lists.length >= MAX_LISTS_PER_BOARD) {
+          return { success: false, error: LIST_ERROR_MESSAGES.MAX_REACHED }
+        }
+
+        // Edge Case 1: Trùng tên List trong cùng Board
+        const isDuplicate = board.lists.some(
+          (l) => l.title.trim().toLowerCase() === trimmedTitle.toLowerCase()
+        )
+        if (isDuplicate) {
+          return { success: false, error: LIST_ERROR_MESSAGES.DUPLICATE_NAME }
+        }
+
+        await new Promise((resolve) => setTimeout(resolve, 80))
+
+        const newList: BoardList = {
+          id: `list-${Date.now()}`,
+          title: trimmedTitle,
+          cards: [],
+        }
+
+        set((state) => ({
+          boards: state.boards.map((b) =>
+            b.id === boardId ? { ...b, lists: [...b.lists, newList] } : b
+          ),
+        }))
+
+        return { success: true, list: newList }
+      },
+
+      // ─── PBI-010: Đổi tên List ────────────────────────────────────────────────
+      renameList: async (boardId: string, listId: string, newTitle: string) => {
+        const trimmedTitle = newTitle.trim()
+
+        // Edge Case 4: Tên mới chỉ chứa khoảng trắng
+        if (trimmedTitle.length === 0) {
+          return { success: false, error: LIST_ERROR_MESSAGES.RENAME_EMPTY }
+        }
+
+        // Edge Case 5: Tên quá dài
+        if (trimmedTitle.length > LIST_NAME_MAX_LENGTH) {
+          return { success: false, error: LIST_ERROR_MESSAGES.NAME_TOO_LONG(LIST_NAME_MAX_LENGTH) }
+        }
+
+        // Edge Case 6: Lỗi hệ thống khi đổi tên (mô phỏng)
+        if (get().simulateListError) {
+          return { success: false, error: LIST_ERROR_MESSAGES.RENAME_SYSTEM_ERROR }
+        }
+
+        const board = get().getBoardById(boardId)
+        if (!board) return { success: false, error: 'Không tìm thấy bảng.' }
+
+        // Kiểm tra trùng tên với list khác trong cùng board
+        const isDuplicate = board.lists.some(
+          (l) => l.id !== listId && l.title.trim().toLowerCase() === trimmedTitle.toLowerCase()
+        )
+        if (isDuplicate) {
+          return { success: false, error: LIST_ERROR_MESSAGES.DUPLICATE_NAME }
+        }
+
+        await new Promise((resolve) => setTimeout(resolve, 80))
+
+        set((state) => ({
+          boards: state.boards.map((b) =>
+            b.id === boardId
+              ? {
+                  ...b,
+                  lists: b.lists.map((l) =>
+                    l.id === listId ? { ...l, title: trimmedTitle } : l
+                  ),
+                }
+              : b
+          ),
+        }))
+
+        return { success: true }
+      },
+
+      // ─── PBI-010: Xóa List ────────────────────────────────────────────────────
+      deleteList: async (boardId: string, listId: string) => {
+        await new Promise((resolve) => setTimeout(resolve, 80))
+
+        set((state) => ({
+          boards: state.boards.map((b) =>
+            b.id === boardId
+              ? { ...b, lists: b.lists.filter((l) => l.id !== listId) }
+              : b
+          ),
+        }))
+
+        return { success: true }
       },
     }),
     {

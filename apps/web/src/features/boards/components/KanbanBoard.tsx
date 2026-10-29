@@ -2,9 +2,10 @@ import { ArrowLeft, Shield } from 'lucide-react'
 import type { Board } from '../types/board.types'
 import { countCards } from '../utils/boardStats'
 import { KanbanColumn } from './KanbanColumn'
+import { AddListForm } from './AddListForm'
 import { PageHeading } from '../../../shared'
 
-interface KanbanBoardProps {
+export interface KanbanBoardProps {
   board: Board
   onBack: () => void
 }
@@ -48,27 +49,22 @@ export function KanbanBoard({ board, onBack }: KanbanBoardProps) {
         </div>
       </header>
 
-      {board.lists.length === 0 ? (
-        <p
-          className="rounded-xl border border-dashed px-4 py-12 text-center text-sm"
-          style={{
-            borderColor: 'var(--clr-border-subtle)',
-            color: 'var(--clr-text-muted)',
-          }}
-        >
-          Bảng này chưa có danh sách nào.
-        </p>
-      ) : (
-        <div
-          role="region"
-          aria-label={`Các danh sách của bảng ${board.name}`}
-          className="grid grid-cols-[repeat(auto-fill,minmax(17rem,1fr))] gap-6 pb-6"
-        >
-          {board.lists.map((list, index) => (
-            <KanbanColumn key={list.id} list={list} index={index} />
-          ))}
-        </div>
-      )}
+      <div
+        role="region"
+        aria-label={`Các danh sách của bảng ${board.name}`}
+        className="flex items-start gap-4 overflow-x-auto pb-6"
+      >
+        {board.lists.map((list, index) => (
+          <KanbanColumn
+            key={list.id}
+            boardId={board.id}
+            list={list}
+            index={index}
+          />
+        ))}
+
+        <AddListForm boardId={board.id} />
+      </div>
     </div>
   )
 }
