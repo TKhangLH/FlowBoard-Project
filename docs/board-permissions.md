@@ -1,5 +1,44 @@
 # PBI-009 / Issue #45 — Quyền theo từng Board
 
+## Ghi chú tích hợp main f741017 (30/10/2026)
+
+Schema hiện dùng Board–Workspace của main: `boards.workspace_id` bắt buộc và
+tham chiếu `workspaces.id`; `board_members` có khóa chính `(board_id, user_id)`
+và FK tới Board/User. Repository tạo Board và membership `Admin` trong cùng
+transaction. Role Board là `Admin/Member/Observer`; role Workspace
+`OWNER/ADMIN/MEMBER` không thay thế membership Board. Kiểu BoardRole của
+repository được lấy từ contract 009.
+
+`docs/features/phan_quyen.feature` giữ nguyên toàn bộ 8 scenario nghiệp vụ của
+main. 21 trường hợp fixture của 009 được giữ nguyên tại
+`docs/features/phan_quyen_guard.feature`, tránh áp Background nghiệp vụ của main
+vào fixture. Runner `tests/authorization/gherkin.test.mts` chạy feature fixture;
+hai cấu hình Vitest cùng dùng inventory `tests/**/*.test.{ts,mts}`.
+Việc parse được feature main không chứng minh 8 scenario nghiệp vụ đã được
+thực thi: chưa có step implementation cho feature đó. Đổi role, bảo vệ Admin
+tự xóa/hạ quyền và lỗi 404 cho tài nguyên thiếu vẫn là yêu cầu phải hoàn thành;
+không thay chúng bằng hành vi 403 tạm thời của guard. `memberApi.ts` vẫn chỉ
+là ví dụ chưa mount, callback chưa thực hiện CRUD.
+
+**Không chạy SQL 009 cũ để triển khai schema này.**
+`apps/api/db/migrations/001_create_board_membership.sql` tạo `boards` với
+`created_by NOT NULL`, thiếu `workspace_id`, `description` và default UUID;
+`board_members.user_id` thiếu FK. `CREATE TABLE IF NOT EXISTS` không sửa bảng
+đã tồn tại, nên thứ tự chạy có thể giữ lại schema sai hoặc khiến insert Board
+của repository thất bại. File này cũng định nghĩa List/Card tạm thời; reader
+009 dùng `lists.board_id` và `cards.list_id`, nhưng schema Drizzle main chưa
+có hai bảng này. Migration runner hiện dùng `drizzle`/reconciliation, không
+đọc thư mục `db/migrations`; chưa thấy migration Board 008 trong lịch sử
+Drizzle đã kiểm tra. Cần đối chiếu catalog và lịch sử triển khai trong công
+việc DB riêng trước khi thiết kế migration tiến tới. Không sửa SQL, journal,
+snapshot hay chạy migration/db:push trong lần tích hợp này.
+
+Test tích hợp mới dùng Drizzle sinh SQL với client giả để kiểm tra transaction,
+membership và reader/guard. Không mở kết nối DB; chưa chứng minh constraints,
+rollback, migration hay concurrency trên PostgreSQL thật. Test DB chuyên biệt
+không chạy. Các phần bên dưới ghi lại phạm vi/baseline lịch sử của 009, không
+phải mô tả trạng thái main hiện tại.
+
 Người phụ trách: Tâm (policy, contracts, service guard, middleware, unit/fixture test). Thuật: schema/migration Board membership, repository DB thật, API thành viên và tích hợp nghiệp vụ. Ngày: 27/10/2026.
 
 Trạng thái: phần lõi của Tâm đã triển khai, chờ review. **Chưa hoàn thành toàn bộ PBI-009.**

@@ -8,12 +8,12 @@ import { isBoardAction } from '../../src/authorization/policy.js';
 import { BoardAuthorizationError, createBoardAuthorization } from '../../src/authorization/service.js';
 import { fixtureReaders, routeFixture, targetFor } from './fixtures.js';
 
-const featurePath = fileURLToPath(new URL('../../../../docs/features/phan_quyen.feature', import.meta.url));
+const featurePath = fileURLToPath(new URL('../../../../docs/features/phan_quyen_guard.feature', import.meta.url));
 const newId = IdGenerator.incrementing();
 const document = new Parser(new AstBuilder(newId), new GherkinClassicTokenMatcher()).parse(readFileSync(featurePath, 'utf8'));
 const scenarios = compile(document, featurePath, newId);
 
-describe('phan_quyen.feature: every compiled example executes its actual steps using fixtures', () => {
+describe('phan_quyen_guard.feature: every compiled example executes its actual steps using fixtures', () => {
   it('has at least three scenarios and no skipped/pending scenario tags', () => {
     expect(scenarios.length).toBeGreaterThanOrEqual(3);
     for (const scenario of scenarios) {

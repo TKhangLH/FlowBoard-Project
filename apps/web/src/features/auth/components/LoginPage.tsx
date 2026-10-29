@@ -4,6 +4,7 @@ import { useAuthStore } from '../stores/useAuthStore'
 import { LoginForm } from './LoginForm'
 import { SocialLoginButton } from './SocialLoginButton'
 import { AUTH_MESSAGES } from '../constants/auth.constants'
+import { BrandLogo, ThemeToggle } from '../../../shared'
 
 type SuccessSource = 'password' | 'google' | null
 
@@ -33,14 +34,43 @@ export function LoginPage() {
   }
 
   return (
-    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[radial-gradient(ellipse_at_top,rgba(99,102,241,0.18),transparent_55%)] px-4 py-8 sm:py-12">
+    <main
+      className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-8 sm:py-12"
+      style={{ backgroundColor: 'var(--clr-bg)' }}
+    >
+      { }
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            'radial-gradient(ellipse at top, rgba(99,102,241,0.15), transparent 55%)',
+        }}
+        aria-hidden="true"
+      />
+
+      { }
+      <BrandLogo size="sm" className="absolute left-4 top-4 sm:left-6 sm:top-6" />
+
+      { }
+      <div className="absolute right-4 top-4 sm:right-6 sm:top-6">
+        <ThemeToggle />
+      </div>
+
       <section
         aria-labelledby="login-title"
-        className="w-full max-w-md rounded-2xl border border-gray-800 bg-gray-900/70 p-6 shadow-2xl shadow-black/40 backdrop-blur sm:p-8"
+        className="relative w-full max-w-md rounded-2xl p-6 shadow-2xl backdrop-blur sm:p-8"
+        style={{
+          backgroundColor: 'var(--clr-surface-page)',
+          border: '1px solid var(--clr-border)',
+          boxShadow: '0 25px 50px -12px rgba(0,0,0,0.35)',
+        }}
       >
         <header className="mb-6 text-center sm:mb-8">
-          <p className="text-sm font-semibold tracking-wide text-indigo-400">FlowBoard</p>
-          <h1 id="login-title" className="mt-2 text-2xl font-bold text-gray-50 sm:text-3xl">
+          <h1
+            id="login-title"
+            className="text-2xl font-bold sm:text-3xl"
+            style={{ color: 'var(--clr-text)' }}
+          >
             Đăng nhập
           </h1>
         </header>
@@ -51,10 +81,27 @@ export function LoginPage() {
           onFeedbackReset={() => setSuccessSource(null)}
         />
 
-        <div className="my-6 flex items-center gap-3" role="separator" aria-label="hoặc">
-          <span className="h-px flex-1 bg-gray-800" aria-hidden="true" />
-          <span className="text-xs uppercase tracking-wider text-gray-500">hoặc</span>
-          <span className="h-px flex-1 bg-gray-800" aria-hidden="true" />
+        <div
+          className="my-6 flex items-center gap-3"
+          role="separator"
+          aria-label="hoặc"
+        >
+          <span
+            className="h-px flex-1"
+            style={{ backgroundColor: 'var(--clr-border)' }}
+            aria-hidden="true"
+          />
+          <span
+            className="text-xs uppercase tracking-wider"
+            style={{ color: 'var(--clr-text-muted)' }}
+          >
+            hoặc
+          </span>
+          <span
+            className="h-px flex-1"
+            style={{ backgroundColor: 'var(--clr-border)' }}
+            aria-hidden="true"
+          />
         </div>
 
         <div className="space-y-3">
@@ -75,17 +122,28 @@ export function LoginPage() {
           )}
         </div>
 
-        <div className="mt-6 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-sm text-gray-400">
+        <div
+          className="mt-6 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-sm"
+          style={{ color: 'var(--clr-text-muted)' }}
+        >
           <span>Chưa có tài khoản?</span>
           <button
             type="button"
             disabled
             aria-describedby="signup-note"
-            className="cursor-not-allowed font-medium text-gray-500"
+            className="cursor-not-allowed font-medium"
+            style={{ color: 'var(--clr-text-faint)' }}
           >
             Đăng ký
           </button>
-          <span id="signup-note" className="rounded bg-gray-800 px-1.5 py-0.5 text-xs text-gray-400">
+          <span
+            id="signup-note"
+            className="rounded px-1.5 py-0.5 text-xs"
+            style={{
+              backgroundColor: 'var(--clr-surface-badge)',
+              color: 'var(--clr-text-muted)',
+            }}
+          >
             Sắp có
           </span>
         </div>

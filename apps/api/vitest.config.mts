@@ -1,6 +1,2 @@
-import { defineConfig } from 'vitest/config';
-
-export default defineConfig({
-  envDir: false,
-  test: { include: ['tests/authorization/**/*.test.{ts,mts}'], fileParallelism: false },
-});
+// Explicit callers and automatic discovery must use the same test inventory.
+export { default } from './vitest.config.js';

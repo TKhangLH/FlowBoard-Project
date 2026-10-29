@@ -1,4 +1,4 @@
-﻿import { sql } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import { pgTable, uuid, text, integer, timestamp, uniqueIndex, index, check, primaryKey } from 'drizzle-orm/pg-core';
 
 const time = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
@@ -81,30 +81,35 @@ export type User = typeof users.$inferSelect;
 export type Workspace = typeof workspaces.$inferSelect;
 export type WorkspaceMember = typeof workspaceMembers.$inferSelect;
 
-export const boards = pgTable(
-  "boards",
-  {
-    id: uuid("id").defaultRandom().primaryKey(),
-    name: text("name").notNull(),
-    description: text("description"),
-    createdAt: time("created_at").notNull().defaultNow(),
-    updatedAt: time("updated_at").notNull().defaultNow(),
-  }
-);
+// --- PBI-008: Bảng Board và BoardMember (nối thêm, không sửa bảng cũ) ---
+export const boards = pgTable('boards', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  workspaceId: uuid('workspace_id')
+    .references(() => workspaces.id, { onDelete: 'cascade' })
+    .notNull(),
+  name: text('name').notNull(),
+  description: text('description'),
+  createdAt: time('created_at').notNull().defaultNow(),
+  updatedAt: time('updated_at').notNull().defaultNow(),
+}, t => [
+  index('idx_boards_workspace').on(t.workspaceId),
+]);
 
-export const boardMembers = pgTable(
-  "board_members",
-  {
-    boardId: uuid("board_id").references(() => boards.id, { onDelete: "cascade" }).notNull(),
-    userId: uuid("user_id").notNull(),
-    role: text("role").notNull(),
-    createdAt: time("created_at").notNull().defaultNow(),
-  },
-  (t) => [
-    primaryKey({ columns: [t.boardId, t.userId] }),
-    check("board_members_role_valid", sql`${t.role} IN ('Admin', 'Member', 'Observer')`),
-  ]
-);
+export const boardMembers = pgTable('board_members', {
+  boardId: uuid('board_id')
+    .references(() => boards.id, { onDelete: 'cascade' })
+    .notNull(),
+  userId: uuid('user_id')
+    .references(() => users.id, { onDelete: 'cascade' })
+    .notNull(),
+  role: text('role').notNull(),
+  createdAt: time('created_at').notNull().defaultNow(),
+}, t => [
+  primaryKey({ columns: [t.boardId, t.userId] }),
+  index('idx_board_members_board').on(t.boardId),
+  index('idx_board_members_user').on(t.userId),
+  check('board_members_role_valid', sql`${t.role} IN ('Admin', 'Member', 'Observer')`),
+]);
 
 export type Board = typeof boards.$inferSelect;
 export type BoardMember = typeof boardMembers.$inferSelect;

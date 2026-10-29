@@ -1,3 +1,5 @@
+export type BoardRole = 'Admin' | 'Member' | 'Observer'
+
 export interface BoardCardItem {
   id: string
   title: string
@@ -12,5 +14,15 @@ export interface BoardList {
 export interface Board {
   id: string
   name: string
+  workspaceId: string
+  role?: BoardRole
+  description?: string
+  createdAt?: string
   lists: BoardList[]
+}
+
+export interface CreateBoardInput {
+  name: string
+  workspaceId: string
+  description?: string
 }

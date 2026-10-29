@@ -6,6 +6,7 @@ import { readConfig } from './src/config.js';
 import { createDatabase } from './src/db/db.js';
 import { createRepository } from './src/db/repository.js';
 import { createWorkspaceRepository } from './src/repository.js';
+import { createBoardRepository } from './src/boards/board.repository.js';
 import { startAttemptCleanup } from './src/attempt-cleanup.js';
 
 loadEnv({ path: resolve(process.cwd(), '.env') });
@@ -18,7 +19,8 @@ async function start() {
   try {
     const repo = createRepository(pool);
     const workspaceRepo = createWorkspaceRepository(createDatabase(pool));
-    const app = await buildApp({ config, repo, workspaceRepo, logger: true });
+    const boardRepo = createBoardRepository(createDatabase(pool));
+    const app = await buildApp({ config, repo, workspaceRepo, boardRepo, logger: true });
     let cleanup: ReturnType<typeof startAttemptCleanup> | undefined;
     app.addHook('onListen', async () => {
       cleanup = startAttemptCleanup({ repo, config,
