@@ -1,11 +1,18 @@
 import { useEffect, useState } from 'react'
-import { Plus, Briefcase, LogOut, CheckCircle2 } from 'lucide-react'
+import { Plus, Briefcase, LogOut, CheckCircle2, ArrowLeft, Layout } from 'lucide-react'
 import { useAuthStore } from '../../auth'
 import { AppHeader, PageContainer, PageHeading } from '../../../shared'
 import { useWorkspaceStore } from '../stores/useWorkspaceStore'
 import { WorkspaceCard } from '../components/WorkspaceCard'
 import { CreateWorkspaceModal } from '../components/CreateWorkspaceModal'
 import type { Workspace } from '../types/workspace.types'
+import {
+  useBoardStore,
+  BoardGrid,
+  KanbanBoard,
+  CreateBoardModal,
+  type Board,
+} from '../../boards'
 
 export function WorkspacePage() {
   const user = useAuthStore((state) => state.user)
@@ -13,36 +20,80 @@ export function WorkspacePage() {
 
   const workspaces = useWorkspaceStore((state) => state.workspaces)
   const fetchWorkspaces = useWorkspaceStore((state) => state.fetchWorkspaces)
-  const isLoading = useWorkspaceStore((state) => state.isLoading)
-  const errorMessage = useWorkspaceStore((state) => state.errorMessage)
+  const isWorkspaceLoading = useWorkspaceStore((state) => state.isLoading)
+  const workspaceError = useWorkspaceStore((state) => state.errorMessage)
 
-  const [isModalOpen, setIsModalOpen] = useState(false)
+  const [selectedWorkspace, setSelectedWorkspace] = useState<Workspace | null>(null)
+  const currentBoardId = useBoardStore((state) => state.currentBoardId)
+  const setCurrentBoardId = useBoardStore((state) => state.setCurrentBoardId)
+  const getBoardsByWorkspace = useBoardStore((state) => state.getBoardsByWorkspace)
+  const getBoardById = useBoardStore((state) => state.getBoardById)
+  const fetchBoards = useBoardStore((state) => state.fetchBoards)
+  const isBoardLoading = useBoardStore((state) => state.isLoading)
+  const boardError = useBoardStore((state) => state.errorMessage)
+
+  const [isWorkspaceModalOpen, setIsWorkspaceModalOpen] = useState(false)
+  const [isBoardModalOpen, setIsBoardModalOpen] = useState(false)
   const [successBanner, setSuccessBanner] = useState<string | null>(null)
 
   useEffect(() => {
-    fetchWorkspaces()
+    void fetchWorkspaces()
   }, [fetchWorkspaces])
 
-  const handleCreated = (newWorkspace: Workspace) => {
+  useEffect(() => {
+    if (selectedWorkspace) {
+      void fetchBoards(selectedWorkspace.id)
+    }
+  }, [fetchBoards, selectedWorkspace])
+
+  const currentBoard = currentBoardId ? getBoardById(currentBoardId) : null
+  const workspaceBoards: Board[] = selectedWorkspace
+    ? getBoardsByWorkspace(selectedWorkspace.id)
+    : []
+  const containerWidth = currentBoard ? 'fluid' : 'contained'
+
+  const handleWorkspaceCreated = (newWorkspace: Workspace) => {
     setSuccessBanner(
       `Đã tạo thành công Không gian làm việc "${newWorkspace.name}"! Bạn đã được cấp quyền Admin.`
     )
-    setTimeout(() => {
-      setSuccessBanner(null)
-    }, 5000)
+    setTimeout(() => setSuccessBanner(null), 5000)
+  }
+
+  const handleBoardCreated = (newBoard: Board) => {
+    setSuccessBanner(
+      `Đã tạo thành công bảng "${newBoard.name}"! Bạn đã được gán quyền Admin.`
+    )
+    setCurrentBoardId(newBoard.id)
+    setTimeout(() => setSuccessBanner(null), 5000)
+  }
+
+  const selectWorkspace = (workspace: Workspace | null) => {
+    setCurrentBoardId(null)
+    setSelectedWorkspace(workspace)
   }
 
   return (
-    <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--clr-bg)', color: 'var(--clr-text)' }}>
-      {/* Top Navigation Bar */}
-      <AppHeader badge="Workspace">
+    <div
+      className="flex min-h-screen flex-col"
+      style={{ backgroundColor: 'var(--clr-bg)', color: 'var(--clr-text)' }}
+    >
+      <AppHeader
+        badge={
+          currentBoard
+            ? 'Bảng Kanban'
+            : selectedWorkspace
+              ? selectedWorkspace.name
+              : 'Workspace'
+        }
+        width={containerWidth}
+      >
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-2.5">
-            <div className="h-8 w-8 rounded-full bg-indigo-500/20 border border-indigo-500/30 flex items-center justify-center text-xs font-semibold text-indigo-300">
+            <div className="flex h-8 w-8 items-center justify-center rounded-full border border-indigo-500/30 bg-indigo-500/20 text-xs font-semibold text-indigo-300">
               {user?.name ? user.name.charAt(0).toUpperCase() : 'U'}
             </div>
             <span
-              className="hidden sm:inline-block text-sm font-medium"
+              className="hidden text-sm font-medium sm:inline-block"
               style={{ color: 'var(--clr-text-muted)' }}
             >
               {user?.name || user?.email || 'Người dùng'}
@@ -66,114 +117,238 @@ export function WorkspacePage() {
         </div>
       </AppHeader>
 
-      {/* Main Content */}
-      <PageContainer className="flex-1">
-        {/* Success Banner */}
+      <PageContainer width={containerWidth} className="flex-1">
         {successBanner && (
           <div
             role="status"
             className="mb-6 flex items-center gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-950/40 px-4 py-3 text-sm text-emerald-200 shadow-lg shadow-emerald-950/50 animate-fadeIn"
           >
-            <CheckCircle2 className="h-5 w-5 text-emerald-400 shrink-0" aria-hidden="true" />
+            <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-400" aria-hidden="true" />
             <span>{successBanner}</span>
           </div>
         )}
 
-        {/* Page Header */}
-        <div
-          className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-8 border-b"
-          style={{ borderColor: 'var(--clr-border)' }}
-        >
-          <PageHeading
-            title="Không gian làm việc"
-            description="Quản lý và tổ chức các bảng công việc của bạn và đội ngũ"
+        {currentBoard ? (
+          <KanbanBoard
+            board={currentBoard}
+            onBack={() => setCurrentBoardId(null)}
           />
-
-          <button
-            type="button"
-            onClick={() => setIsModalOpen(true)}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-600/25 hover:bg-indigo-500 hover:shadow-indigo-500/35 focus-visible:outline-2 focus-visible:outline-indigo-400 transition-all duration-150 active:scale-95"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            <span>Tạo Workspace</span>
-          </button>
-        </div>
-
-        {/* Workspace List Section */}
-        <div className="mt-8">
-          <div className="flex items-center justify-between mb-4">
-            <h2
-              className="text-sm font-semibold uppercase tracking-wider"
-              style={{ color: 'var(--clr-text-muted)' }}
-            >
-              Danh sách của bạn ({workspaces.length})
-            </h2>
-          </div>
-
-          {errorMessage && (
-            <p role="alert" className="mb-4 rounded-lg border border-red-500/40 bg-red-950/40 px-4 py-3 text-sm text-red-300">
-              {errorMessage}
-            </p>
-          )}
-
-          {isLoading && workspaces.length === 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {[1, 2, 3].map((i) => (
-                <div
-                  key={i}
-                  className="h-44 rounded-xl border p-5 animate-pulse"
-                  style={{
-                    borderColor: 'var(--clr-border)',
-                    backgroundColor: 'var(--clr-surface-column)',
-                  }}
-                />
-              ))}
-            </div>
-          ) : workspaces.length === 0 ? (
-            <div
-              className="flex flex-col items-center justify-center rounded-2xl border border-dashed py-16 px-4 text-center"
-              style={{ borderColor: 'var(--clr-border)' }}
-            >
-              <div
-                className="flex h-12 w-12 items-center justify-center rounded-xl mb-4"
-                style={{
-                  backgroundColor: 'var(--clr-surface-badge)',
-                  color: 'var(--clr-text-muted)',
-                }}
-              >
-                <Briefcase className="h-6 w-6" aria-hidden="true" />
-              </div>
-              <h3 className="text-base font-medium" style={{ color: 'var(--clr-text)' }}>
-                Chưa có Không gian làm việc nào
-              </h3>
-              <p className="mt-1 text-sm max-w-sm" style={{ color: 'var(--clr-text-muted)' }}>
-                Hãy bắt đầu bằng cách tạo Không gian làm việc đầu tiên để cộng tác cùng đồng đội.
-              </p>
+        ) : selectedWorkspace ? (
+          <div>
+            <div className="mb-4">
               <button
                 type="button"
-                onClick={() => setIsModalOpen(true)}
-                className="mt-5 inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500 transition-colors"
+                onClick={() => selectWorkspace(null)}
+                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-indigo-400"
+                style={{ color: 'var(--clr-text-muted)' }}
+                onMouseEnter={(event) => {
+                  event.currentTarget.style.backgroundColor = 'var(--clr-surface-hover)'
+                  event.currentTarget.style.color = 'var(--clr-text)'
+                }}
+                onMouseLeave={(event) => {
+                  event.currentTarget.style.backgroundColor = 'transparent'
+                  event.currentTarget.style.color = 'var(--clr-text-muted)'
+                }}
               >
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                <span>Tạo Workspace đầu tiên</span>
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                <span>Danh sách Không gian làm việc</span>
               </button>
             </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {workspaces.map((ws) => (
-                <WorkspaceCard key={ws.id} workspace={ws} />
-              ))}
-            </div>
-          )}
-        </div>
-      </PageContainer>
 
-      {/* Modal tạo Workspace */}
-      <CreateWorkspaceModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        onCreated={handleCreated}
-      />
+            <div className="flex flex-col gap-4 border-b border-gray-800/80 pb-8 sm:flex-row sm:items-center sm:justify-between">
+              <PageHeading
+                title={selectedWorkspace.name}
+                description={
+                  selectedWorkspace.description ||
+                  'Không gian làm việc tổ chức các bảng dự án và nhiệm vụ của bạn'
+                }
+              />
+              <button
+                type="button"
+                onClick={() => setIsBoardModalOpen(true)}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-600/25 transition-all duration-150 hover:bg-indigo-500 hover:shadow-indigo-500/35 focus-visible:outline-2 focus-visible:outline-indigo-400 active:scale-95"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span>Tạo bảng mới</span>
+              </button>
+            </div>
+
+            <div className="mt-8">
+              <div className="mb-4 flex items-center justify-between">
+                <h2
+                  className="text-sm font-semibold uppercase tracking-wider"
+                  style={{ color: 'var(--clr-text-muted)' }}
+                >
+                  Các bảng công việc ({workspaceBoards.length})
+                </h2>
+              </div>
+
+              {boardError && (
+                <p
+                  role="alert"
+                  className="mb-4 rounded-lg border border-red-500/40 bg-red-950/40 px-4 py-3 text-sm text-red-200"
+                >
+                  {boardError}
+                </p>
+              )}
+
+              {isBoardLoading && workspaceBoards.length === 0 ? (
+                <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+                  {[1, 2, 3].map((index) => (
+                    <div
+                      key={index}
+                      className="h-44 animate-pulse rounded-xl border p-5"
+                      style={{
+                        borderColor: 'var(--clr-border)',
+                        backgroundColor: 'var(--clr-surface-column)',
+                      }}
+                    />
+                  ))}
+                </div>
+              ) : workspaceBoards.length === 0 ? (
+                <div
+                  className="flex flex-col items-center justify-center rounded-2xl border border-dashed px-4 py-16 text-center"
+                  style={{ borderColor: 'var(--clr-border)' }}
+                >
+                  <div
+                    className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl"
+                    style={{
+                      backgroundColor: 'var(--clr-surface-badge)',
+                      color: 'var(--clr-text-muted)',
+                    }}
+                  >
+                    <Layout className="h-6 w-6" aria-hidden="true" />
+                  </div>
+                  <h3 className="text-base font-medium" style={{ color: 'var(--clr-text)' }}>
+                    Chưa có Bảng công việc nào trong Không gian này
+                  </h3>
+                  <p className="mt-1 max-w-sm text-sm" style={{ color: 'var(--clr-text-muted)' }}>
+                    Hãy bắt đầu bằng cách tạo Bảng đầu tiên để quản lý danh sách và thẻ công việc.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setIsBoardModalOpen(true)}
+                    className="mt-5 inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-indigo-500"
+                  >
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    <span>Tạo bảng mới</span>
+                  </button>
+                </div>
+              ) : (
+                <BoardGrid
+                  boards={workspaceBoards}
+                  onSelect={setCurrentBoardId}
+                />
+              )}
+            </div>
+
+            <CreateBoardModal
+              isOpen={isBoardModalOpen}
+              workspaceId={selectedWorkspace.id}
+              workspaceName={selectedWorkspace.name}
+              onClose={() => setIsBoardModalOpen(false)}
+              onCreated={handleBoardCreated}
+            />
+          </div>
+        ) : (
+          <div>
+            <div className="flex flex-col gap-4 border-b border-gray-800/80 pb-8 sm:flex-row sm:items-center sm:justify-between">
+              <PageHeading
+                title="Không gian làm việc"
+                description="Chọn một Không gian làm việc để quản lý các bảng dự án và thành viên"
+              />
+              <button
+                type="button"
+                onClick={() => setIsWorkspaceModalOpen(true)}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-600/25 transition-all duration-150 hover:bg-indigo-500 hover:shadow-indigo-500/35 focus-visible:outline-2 focus-visible:outline-indigo-400 active:scale-95"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span>Tạo Workspace</span>
+              </button>
+            </div>
+
+            <div className="mt-8">
+              <div className="mb-4 flex items-center justify-between">
+                <h2
+                  className="text-sm font-semibold uppercase tracking-wider"
+                  style={{ color: 'var(--clr-text-muted)' }}
+                >
+                  Danh sách của bạn ({workspaces.length})
+                </h2>
+              </div>
+
+              {workspaceError && (
+                <p
+                  role="alert"
+                  className="mb-4 rounded-lg border border-red-500/40 bg-red-950/40 px-4 py-3 text-sm text-red-200"
+                >
+                  {workspaceError}
+                </p>
+              )}
+
+              {isWorkspaceLoading && workspaces.length === 0 ? (
+                <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+                  {[1, 2, 3].map((index) => (
+                    <div
+                      key={index}
+                      className="h-44 animate-pulse rounded-xl border p-5"
+                      style={{
+                        borderColor: 'var(--clr-border)',
+                        backgroundColor: 'var(--clr-surface-column)',
+                      }}
+                    />
+                  ))}
+                </div>
+              ) : workspaces.length === 0 ? (
+                <div
+                  className="flex flex-col items-center justify-center rounded-2xl border border-dashed px-4 py-16 text-center"
+                  style={{ borderColor: 'var(--clr-border)' }}
+                >
+                  <div
+                    className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl"
+                    style={{
+                      backgroundColor: 'var(--clr-surface-badge)',
+                      color: 'var(--clr-text-muted)',
+                    }}
+                  >
+                    <Briefcase className="h-6 w-6" aria-hidden="true" />
+                  </div>
+                  <h3 className="text-base font-medium" style={{ color: 'var(--clr-text)' }}>
+                    Chưa có Không gian làm việc nào
+                  </h3>
+                  <p className="mt-1 max-w-sm text-sm" style={{ color: 'var(--clr-text-muted)' }}>
+                    Hãy bắt đầu bằng cách tạo Không gian làm việc đầu tiên để cộng tác cùng đồng đội.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setIsWorkspaceModalOpen(true)}
+                    className="mt-5 inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-indigo-500"
+                  >
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    <span>Tạo Workspace đầu tiên</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+                  {workspaces.map((workspace) => (
+                    <WorkspaceCard
+                      key={workspace.id}
+                      workspace={workspace}
+                      onSelect={selectWorkspace}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <CreateWorkspaceModal
+              isOpen={isWorkspaceModalOpen}
+              onClose={() => setIsWorkspaceModalOpen(false)}
+              onCreated={handleWorkspaceCreated}
+            />
+          </div>
+        )}
+      </PageContainer>
     </div>
   )
 }

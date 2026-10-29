@@ -8,6 +8,14 @@ Run the API and web app from the repository root with `pnpm dev`. The Vite devel
 
 The API must have its PostgreSQL schema initialized and accept the web origin `http://localhost:5173`. Sign-in uses the API email/password endpoint; Google sign-in is not available yet.
 
+### Chọn mock data hoặc API thật
+
+- **Mock:** chạy `pnpm dev`, rồi mở `http://localhost:5173/?data=mock`. Đăng nhập bằng `demo@flowboard.local` / `demo123`. Auth và Workspace được giả lập trong trình duyệt; dữ liệu tạo mới sẽ mất khi tải lại trang. Board dùng dữ liệu mẫu và được lưu riêng trong local storage. Muốn chỉ chạy FE, không khởi động API, dùng `pnpm --filter web dev`.
+- **API thật:** chạy `pnpm dev`, rồi mở `http://localhost:5173/` (không có `?data=mock`). Frontend gọi API qua `src/api.ts`; Vite chuyển tiếp `/api` đến `http://localhost:3001` theo cấu hình `vite.config.ts`.
+- Chế độ được nhận diện tại `src/dataMode.ts`. Mock API cho Auth/Workspace nằm ở `src/mock/mockApi.ts`; dữ liệu Board mẫu nằm ở `src/features/boards/data/mockBoards.ts`.
+
+Backend hiện chưa có API Board. Vì vậy ở chế độ API thật, danh sách Board không lấy dữ liệu mẫu và thao tác tạo Board báo rõ API chưa được triển khai. Cần bổ sung endpoint Board ở backend và kết nối store Board trước khi dùng Board với dữ liệu thật.
+
 Currently, two official plugins are available:
 
 - [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
