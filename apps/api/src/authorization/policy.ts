@@ -2,7 +2,7 @@ import { BOARD_ACTIONS, BOARD_ROLES, type BoardAction, type BoardRole } from './
 
 const permissions: Readonly<Record<BoardRole, readonly BoardAction[]>> = {
   Admin: BOARD_ACTIONS,
-  // Membership management is provisionally denied for Member, pending lead confirmation.
+  // Official PO feature: Member cannot manage Board membership.
   Member: ['board.read', 'list.read', 'card.read', 'list.create', 'list.update', 'list.delete',
     'card.create', 'card.update', 'card.delete'],
   Observer: ['board.read', 'list.read', 'card.read'],

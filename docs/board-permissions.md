@@ -1,202 +1,195 @@
-# PBI-009 / Issue #45 — Quyền theo từng Board
+# PR #70 — Phân quyền Board theo feature PO
 
-## Ghi chú tích hợp main f741017 (30/10/2026)
+Ngày kiểm tra: 30/10/2026. Nhánh `feature/PBI-009-phan-quyen-be`, HEAD ban đầu
+`7e95950`, working tree ban đầu sạch. Thực hiện theo requested changes được
+cung cấp trong yêu cầu. Không đọc được review GitHub trực tiếp: máy không có
+`gh`, và truy cập trang PR qua công cụ web không tải được nội dung.
 
-Schema hiện dùng Board–Workspace của main: `boards.workspace_id` bắt buộc và
-tham chiếu `workspaces.id`; `board_members` có khóa chính `(board_id, user_id)`
-và FK tới Board/User. Repository tạo Board và membership `Admin` trong cùng
-transaction. Role Board là `Admin/Member/Observer`; role Workspace
-`OWNER/ADMIN/MEMBER` không thay thế membership Board. Kiểu BoardRole của
-repository được lấy từ contract 009.
+Đã kiểm chứng tiếp trên **PostgreSQL disposable local 18.6: 12/12 pass**,
+chỉ với schema auth/Workspace/Board 008; không tạo bảng List/Card. Báo cáo
+chi tiết: [kiểm chứng PostgreSQL PBI-009](pbi009-postgres-verification.md).
+Production mặc định chỉ mount Board/membership; route List/Card bị giới hạn
+trong fixture test chờ nền 010/011.
 
-`docs/features/phan_quyen.feature` giữ nguyên toàn bộ 8 scenario nghiệp vụ của
-main. 21 trường hợp fixture của 009 được giữ nguyên tại
-`docs/features/phan_quyen_guard.feature`, tránh áp Background nghiệp vụ của main
-vào fixture. Runner `tests/authorization/gherkin.test.mts` chạy feature fixture;
-hai cấu hình Vitest cùng dùng inventory `tests/**/*.test.{ts,mts}`.
-Việc parse được feature main không chứng minh 8 scenario nghiệp vụ đã được
-thực thi: chưa có step implementation cho feature đó. Đổi role, bảo vệ Admin
-tự xóa/hạ quyền và lỗi 404 cho tài nguyên thiếu vẫn là yêu cầu phải hoàn thành;
-không thay chúng bằng hành vi 403 tạm thời của guard. `memberApi.ts` vẫn chỉ
-là ví dụ chưa mount, callback chưa thực hiện CRUD.
+## Nguồn yêu cầu và phạm vi
 
-**Không chạy SQL 009 cũ để triển khai schema này.**
-`apps/api/db/migrations/001_create_board_membership.sql` tạo `boards` với
-`created_by NOT NULL`, thiếu `workspace_id`, `description` và default UUID;
-`board_members.user_id` thiếu FK. `CREATE TABLE IF NOT EXISTS` không sửa bảng
-đã tồn tại, nên thứ tự chạy có thể giữ lại schema sai hoặc khiến insert Board
-của repository thất bại. File này cũng định nghĩa List/Card tạm thời; reader
-009 dùng `lists.board_id` và `cards.list_id`, nhưng schema Drizzle main chưa
-có hai bảng này. Migration runner hiện dùng `drizzle`/reconciliation, không
-đọc thư mục `db/migrations`; chưa thấy migration Board 008 trong lịch sử
-Drizzle đã kiểm tra. Cần đối chiếu catalog và lịch sử triển khai trong công
-việc DB riêng trước khi thiết kế migration tiến tới. Không sửa SQL, journal,
-snapshot hay chạy migration/db:push trong lần tích hợp này.
+Nguồn chính thức duy nhất là [phan_quyen.feature](features/phan_quyen.feature)
+của PO trên local `main`, commit `f7410173ec55d6b00999537e42841c0de3513ac4`.
+`origin/main` local cùng commit. File feature giữ nguyên so với `main`;
+không fetch vì yêu cầu cấm Git ghi. Không khẳng định đã xác minh HEAD GitHub.
+Đã xóa feature guard riêng theo yêu cầu lead.
 
-Test tích hợp mới dùng Drizzle sinh SQL với client giả để kiểm tra transaction,
-membership và reader/guard. Không mở kết nối DB; chưa chứng minh constraints,
-rollback, migration hay concurrency trên PostgreSQL thật. Test DB chuyên biệt
-không chạy. Các phần bên dưới ghi lại phạm vi/baseline lịch sử của 009, không
-phải mô tả trạng thái main hiện tại.
+Runner `apps/api/tests/authorization/gherkin.test.mts` đọc trực tiếp feature
+chính thức bằng Cucumber Parser/compile. Chạy 8 scenario, mỗi scenario có đủ
+9 Background step, tổng 157 lượt step (85 scenario step + 9 × 8 Background).
+Không dispatch theo tên scenario. `gherkin.world.ts` ánh xạ từng câu Given,
+When, Then và And; keyword không quyết định việc thực thi, nên cả câu
+`When "Admin User" đang đăng nhập` trong scenario cuối cũng được xử lý.
+Mọi action/suffix/step chưa hỗ trợ đều throw rõ ràng; lỗi ghi tên scenario,
+chỉ số và nội dung step. Không có skip/pending hay kết quả trả sẵn theo scenario.
+Hai test bổ sung kiểm tra inventory/Background và lỗi mapping, tổng 10 test runner.
 
-Người phụ trách: Tâm (policy, contracts, service guard, middleware, unit/fixture test). Thuật: schema/migration Board membership, repository DB thật, API thành viên và tích hợp nghiệp vụ. Ngày: 27/10/2026.
+## Mapping scenario → test/code
 
-Trạng thái: phần lõi của Tâm đã triển khai, chờ review. **Chưa hoàn thành toàn bộ PBI-009.**
+Mỗi hàng chạy trong `gherkin.test.mts` bằng đúng tên scenario PO, qua
+`FeatureWorld.step/action` → API thật trong `memberApi.ts` →
+`createBoardOperations.run` → guard/policy hiện có → **repository fixture có trạng thái**.
+Then kiểm tra HTTP response và trạng thái fixture; bước lỗi kiểm tra dữ liệu
+không đổi. Background chỉ seed dữ liệu tổng hợp, không gọi API tạo Board.
 
-## Baseline và phạm vi
-
-Nhánh `feature/PBI-009-phan-quyen-be` tạo từ `origin/main` tại `c973086` sau fetch và khi working tree sạch. Main hiện chỉ có Fastify `/health`, chưa có auth PBI-006 hoặc nền schema/API Board. Không lấy commit hoặc copy code từ PBI-006/PBI-007. `apps/api/index.ts` và endpoint `/health` giữ nguyên. Các route trong test chỉ là fixture, không được đăng ký trong server thật.
-
-Nguồn: ảnh tiêu chí Issue #45 do Tâm cung cấp, AGENTS.md và PDF “Quy trình Agentic Scrum FlowBoard” (12/10/2026). PDF quy định duyệt kế hoạch trước code, kiểm tra quyền tại service, test ma trận, tối đa 5 vòng tự sửa và review trước nghiệm thu. Các ví dụ mã PBI/công cụ/Git trong PDF không thay thế phạm vi Issue #45 hoặc cho phép tự commit/merge.
-
-Không tìm thấy `phan_quyen.feature` trên baseline đã fetch nên tạo mới tại `docs/features/phan_quyen.feature`. Thiết kế DB gộp trên main từng đề xuất role Workspace; policy này **không** suy quyền Board từ Workspace, người tạo hoặc role chung trên user.
-
-## Ma trận quyền
-
-Role chỉ có ý nghĩa với cặp `(userId, boardId)`. Các action được liệt kê tường minh; action mới mặc định bị từ chối cho đến khi được duyệt và bổ sung policy/test.
-
-| Action | Admin | Member | Observer | Căn cứ |
-| --- | --- | --- | --- | --- |
-| `board.read` | Cho phép | Cho phép | Cho phép | Phạm vi đã chốt |
-| `list.read` | Cho phép | Cho phép | Cho phép | Phạm vi đã chốt |
-| `card.read` | Cho phép | Cho phép | Cho phép | Phạm vi đã chốt |
-| `list.create` | Cho phép | Cho phép | Từ chối | Phạm vi đã chốt |
-| `list.update` | Cho phép | Cho phép | Từ chối | Phạm vi đã chốt |
-| `list.delete` | Cho phép | Cho phép | Từ chối | Phạm vi đã chốt |
-| `card.create` | Cho phép | Cho phép | Từ chối | Phạm vi đã chốt |
-| `card.update` | Cho phép | Cho phép | Từ chối | Phạm vi đã chốt |
-| `card.delete` | Cho phép | Cho phép | Từ chối | Phạm vi đã chốt |
-| `board.delete` | Cho phép | Từ chối | Từ chối | Phạm vi đã chốt |
-| `board.member.add` | Cho phép | Tạm từ chối | Từ chối | Member chờ lead xác nhận |
-| `board.member.remove` | Cho phép | Tạm từ chối | Từ chối | Member chờ lead xác nhận |
-
-Không có membership hoặc role ngoài đúng `Admin`, `Member`, `Observer` thì từ chối. Không tự chuẩn hóa `admin` thành `Admin`. Chưa có action đổi role, chuyển Admin, rời Board hay đổi cài đặt Board. Admin được phép mọi action **trong ma trận này**, không có wildcard cho tính năng tương lai.
-
-Policy cho phép remove member chưa giải quyết nghiệp vụ Admin cuối cùng: chưa có API xóa member thật trong phần này; không được suy ra rằng đã được phép triển khai xóa/hạ quyền Admin cuối cùng.
-
-## Contracts bàn giao Thuật
-
-Nguồn định nghĩa chính thức: `apps/api/src/authorization/contracts.ts`.
-
-```ts
-interface BoardRoleReader {
-  findRole(input: { userId: string; boardId: string }): Promise<{
-    userId: string;
-    boardId: string;
-    role: string;
-  } | null>;
-}
-
-interface BoardResourceReader {
-  findList(listId: string): Promise<{ id: string; boardId: string } | null>;
-  findCard(cardId: string): Promise<{ id: string; listId: string } | null>;
-}
-```
-
-Thuật cần triển khai:
-
-- `findRole`: đọc membership hợp lệ của đúng cả user và Board; không có membership/Board hợp lệ thì trả null. Không fallback sang Workspace role hoặc `created_by`. Reader phải xử lý Board bị xóa/vô hiệu hóa phù hợp schema; không trả membership mồ côi.
-- `findList`: đọc đúng List và Board thực tế của nó. `findCard`: đọc đúng Card và List cha thực tế. Tài nguyên không tồn tại trả null; lỗi DB phải reject, không cấp quyền mặc định.
-- Mọi ID được coi là định danh opaque, không ép UUID tại lõi này. Thuật kiểm tra định dạng input của API bằng quy ước/Zod của module nghiệp vụ.
-- Runtime guard kiểm tra ID được trả về khớp ID đã hỏi và role nằm trong tập hợp hợp lệ. Đây là kiểm tra hợp đồng, không thay thế việc xây reader từ nguồn DB đáng tin cậy.
-
-Thêm các reader qua dependency injection, có thể đóng trên transaction của service. Không có schema, SQL, migration hoặc implementation DB trong phần của Tâm.
-
-## Service guard và phạm vi tài nguyên
-
-`createBoardAuthorization({ roles, resources })` trả:
-
-```ts
-assertAllowed(input: BoardPermissionRequest): Promise<AuthorizedBoard>;
-runAuthorized<T>(input: BoardPermissionRequest,
-  operation: (context: AuthorizedBoard) => Promise<T>): Promise<T>;
-```
-
-`actor` là principal backend đã xác thực, chỉ chứa `userId`; không deserialize actor từ body/header. Các caller không qua HTTP cũng phải cung cấp principal từ cơ chế xác thực đáng tin cậy. Guard chỉ kiểm tra principal được cung cấp, không tự verify JWT hoặc viết lại authentication.
-
-| Action | Target bắt buộc | Cách xác định Board |
+| Scenario PO | API và code nghiệp vụ được thực thi | Bằng chứng / giới hạn |
 | --- | --- | --- |
-| `board.*`, `list.create` | `{ kind: 'board', boardId }` | Board ID là selector, phải lookup membership của chính Board đó |
-| `list.read/update/delete`, `card.create` | `{ kind: 'list', listId, expectedBoardId? }` | Đọc List thật → Board; tạo Card phải kiểm tra List cha |
-| `card.read/update/delete` | `{ kind: 'card', cardId, expectedBoardId? }` | Đọc Card thật → List thật → Board |
+| Admin có toàn quyền quản lý Board và thành viên | POST members → `addMember`; DELETE members → `removeMember`; DELETE Board → `deleteBoard` | Kiểm tra member/role mới, member đã xóa, Board đã xóa trong fixture; SQL từng thao tác được test riêng |
+| Member có quyền tương tác với List và Card nhưng không thể xóa Board hoặc quản lý thành viên | `createList`, `createCard`, `updateCard`, `deleteCard`, `deleteList`; từ chối `deleteBoard`, `addMember`, `changeRole`, `removeMember` | Chuỗi CRUD fixture kiểm tra tên/List cha/mô tả/xóa; 403 và dữ liệu không đổi cho thao tác bị cấm |
+| Observer chỉ có quyền đọc và bị chặn mọi thao tác tạo/sửa/xóa | GET Board → `readBoard`; từ chối tạo List, sửa List/Card, xóa Card, thêm member, xóa Board | Đọc payload Board đúng; tất cả thao tác ghi trong feature trả 403, không đổi fixture |
+| Người dùng không phải thành viên cố gắng truy cập hoặc thao tác | Guest JWT hợp lệ nhưng không có `board_members`; GET Board, tạo List, xóa Board, sửa Card, xóa List | Mọi thao tác trả 403, không suy quyền từ Workspace/actor payload |
+| Thay đổi vai trò của người dùng | PATCH members → `changeRole`; gọi POST lists bằng danh tính vừa đổi role | Đọc role mới; downgrade bị 403, upgrade tạo List thành công; test API bổ sung dùng lại cùng token trước/sau đổi role và xóa membership |
+| Admin cố gắng xóa chính mình hoặc hạ cấp vai trò của chính mình | `removeMember` / `changeRole`, kiểm tra self trước writer trong service | Cả hai trả 403, membership giữ nguyên; test bổ sung cả Observer downgrade và trường hợp có Admin thứ hai |
+| Admin có toàn quyền tương tác với List và Card | `createList`, `createCard`, `updateCard`, `deleteCard`, `deleteList` | Kiểm tra trạng thái fixture qua toàn chuỗi; repository SQL có test riêng cho từng lệnh |
+| Người dùng cố gắng thao tác với tài nguyên không tồn tại | `updateList`, `deleteCard`, `deleteBoard`; service kiểm tra tồn tại trước guard | 404 cho cả ID opaque trong feature; repository test kiểm tra UUID không hợp lệ không đi vào truy vấn UUID-cast |
 
-`board.*` trong bảng chỉ là cách viết gọn cho bốn action Board có trong ma trận, không phải wildcard trong code. Target sai kind bị từ chối. `expectedBoardId` là Board trên route dùng để kiểm tra khớp, không phải nguồn cấp quyền. Không có Board trên route thì vẫn resolve Board thật từ tài nguyên và lookup membership của Board đó.
+## Policy, lựa chọn triển khai và hợp đồng lỗi
 
-`runAuthorized` chỉ gọi callback sau khi guard thành công. Context trả về được freeze, có userId/boardId/role/action do backend resolve. Không nhận role hoặc Board thực tế từ payload người gọi. Trường hợp từ chối/lỗi reader không gọi callback. Lỗi callback nghiệp vụ được truyền tiếp, không giả thành lỗi phân quyền.
+Chỉ có một policy tại `authorization/policy.ts` và một membership Board tại
+`db/schema.ts` (`board_members` của 008). Không fallback role Workspace,
+người tạo hay claim role trong JWT. Admin dùng toàn bộ action đã khai báo;
+Member được đọc và tạo/sửa/xóa List/Card; Observer chỉ được đọc; nonmember
+không được truy cập. Action mới mặc định bị từ chối.
 
-Guard không tự bảo đảm transaction hoặc giữ khóa đến khi callback ghi dữ liệu. Thuật phải phối hợp lookup/kiểm tra/ghi trong transaction với các khóa hoặc điều kiện cập nhật phù hợp, đặc biệt khi đổi membership hoặc chuyển tài nguyên đồng thời. Unit/fixture test chưa chứng minh phần này.
+Các lựa chọn dưới đây giải thích câu chữ mơ hồ, không sửa feature:
 
-## Middleware và tích hợp auth
+- Admin tự xóa hoặc tự hạ xuống Member/Observer: chọn **403**, áp dụng kể cả
+  khi Board có Admin khác. Tự gán lại Admin được phép. Admin đang thao tác có
+  thể đổi/xóa member khác; quy tắc self bảo đảm người đang quản lý vẫn là Admin.
+  User ID được chuẩn hóa chữ thường trước so sánh self vì UUID PostgreSQL không
+  phân biệt hoa/thường; test có cả URL UUID chữ hoa để ngăn bypass.
+- Câu thêm thành viên không nêu role: mặc định **Member**; user đích phải tồn
+  tại. Thêm người đã là member trả 409, không upsert role để tránh đường vòng
+  hạ quyền chính mình. API dùng userId, tên hiển thị trong feature được fixture
+  ánh xạ sang user UUID tổng hợp, không dò người dùng thật theo tên không duy nhất.
+- Đổi role dùng permission assignment Admin-only `board.member.add` hiện có,
+  cùng với lúc gán role ban đầu. `changeRole` là operation riêng, không tạo
+  policy hay bảng membership thứ hai; không mở quyền Member quản lý thành viên.
+- Tài nguyên thiếu trả **404** ở service nghiệp vụ, gồm Board/List/Card,
+  List cha bị thiếu và membership đích cần đổi/xóa. Chọn ưu tiên kiểm tra tồn
+  tại sau authentication, trước authorization; vì thế tài nguyên thiếu trả 404
+  cho cả nonmember đã xác thực. Tài nguyên tồn tại nhưng sai Board trả 403.
+- Guard lõi giữ hành vi fail-closed 403 khi reader thiếu/sai dữ liệu hoặc
+  target sai; các unit test cũ về hợp đồng guard vẫn có ích và không bị sửa.
+  API bổ sung precheck tồn tại trong cùng transaction để đáp ứng 404 của PO.
+- Không có actor/token hợp lệ trả 401; input không hợp lệ trả 400; reader/write
+  lỗi trả 503 qua error handler hiện có. Không trả chi tiết lỗi DB ra response.
+- Từ “toàn quyền” của Admin áp dụng cho thao tác được feature/policy liệt kê;
+  chưa có chuyển quyền sở hữu, rời Board hay wildcard cho tính năng tương lai.
 
-`createBoardPermissionMiddleware` nhận `authorization`, action cố định tại khai báo route, `actorFromRequest` và `targetFromRequest`.
+## API, auth và persistence
 
-Sau khi PBI-006 có trong baseline tích hợp, dùng `app.authenticate` trước middleware; `actorFromRequest` lấy `request.userId` do auth thiết lập, không lấy userId/role từ body/header. `targetFromRequest` lấy ID trên route, rồi service guard tự kiểm tra Board thực tế. Không dùng JWT role tự khai để thay lookup membership.
+`app.ts` mount `registerMemberRoutes` khi có `boardOperationsRepo`;
+`index.ts` cung cấp repository PostgreSQL bằng pool hiện có. Hook dùng
+`app.authenticate`, lấy `request.userId` do bộ xác thực access JWT hiện có
+thiết lập. Không nhận principal từ body/header tự khai. Service luôn kiểm tra
+quyền trước writer, kể cả khi gọi trực tiếp không qua HTTP.
 
-```text
-authentication hiện có
-  → middleware dùng assertAllowed
-  → service dùng assertAllowed/runAuthorized lần nữa
-  → ghi dữ liệu trong transaction nghiệp vụ phù hợp
-```
+`boardListCardFixtures` mặc định không bật; `index.ts` không truyền cờ này.
+Chỉ `gherkin.world.ts` bật fixture khi `NODE_ENV=test`; registrar từ chối
+cờ fixture ở môi trường khác. Các route List/Card trong bảng dưới đây vì vậy
+**chỉ là route fixture cho feature PO**, chưa phải API production đã triển khai.
 
-Middleware không gắn hoặc cache một cờ “đã cấp quyền” để service bỏ kiểm tra. Test có trường hợp middleware thấy Member nhưng service thấy Observer: thao tác ghi không được gọi. Thuật cần gắn kiểm tra tại từng hành động của API nghiệp vụ, không chỉ middleware hoặc UI.
-
-Main hiện chưa có `app.authenticate`/`request.userId`; vì vậy không có adapter auth thật hoặc route nghiệp vụ thật được gắn trong PR phần lõi này.
-
-## Quy ước lỗi
-
-`BoardAuthorizationError` có `statusCode` và message cố định, không chứa lỗi reader thô.
-
-| Trường hợp | Hành vi hiện tại | Trạng thái quyết định |
+| Method | Route | Operation |
 | --- | --- | --- |
-| Không có actor/userId hợp lệ | 401 `Unauthorized` | Đã chốt |
-| Thiếu membership, role/action không hợp lệ, không đủ quyền | 403 `Forbidden` | Đã chốt |
-| List/Card/List cha không tồn tại, target không hợp lệ, sai Board hoặc reader trả sai ID | 403 `Forbidden` | **Đề xuất tạm, chờ lead xác nhận** để tránh tiết lộ tài nguyên; chưa coi là hợp đồng API chính thức |
-| Reader reject/throw | 503 `Authorization unavailable`, không gọi writer | **Đề xuất kỹ thuật, chờ lead review**; không lộ lỗi DB và không chuyển thành allow |
+| GET / DELETE | `/api/boards/:boardId` | Đọc / xóa Board |
+| POST | `/api/boards/:boardId/members` | Thêm thành viên, body userId/role |
+| PATCH / DELETE | `/api/boards/:boardId/members/:userId` | Đổi role / xóa thành viên |
+| POST | `/api/boards/:boardId/lists` | Tạo List, body name |
+| PATCH / DELETE | `/api/boards/:boardId/lists/:listId` | Đổi name / xóa List |
+| POST | `/api/boards/:boardId/lists/:listId/cards` | Tạo Card, body name |
+| PATCH / DELETE | `/api/boards/:boardId/cards/:cardId` | Đổi description / xóa Card |
 
-Fastify mặc định trong route fixture sử dụng `statusCode`; khi tích hợp với error handler của auth/CRUD, Thuật phải giữ đúng status và map response theo hợp đồng lỗi đã được lead duyệt. Không thay đổi error handler hoặc endpoint thật ở bước này.
+POST thành công trả 201, đọc/sửa/xóa trả 200 với `{ data }`. Response thành
+công lấy từ bản ghi repository thực hiện, không có handler `{ ok: true }` giả.
 
-## Kịch bản và cách chạy
+`operations.repository.ts` thực hiện SQL tham số hóa, dùng `boards` và
+`board_members` hiện có, không dựng lại schema Board. Mỗi operation mở một
+transaction trên cùng pg client, khóa dòng Board bằng `FOR UPDATE`, rồi đọc
+tài nguyên/membership, kiểm tra quyền, ghi và COMMIT. Lỗi ROLLBACK và release
+client. Đổi role và thao tác ghi đều phải đi qua điểm khóa này; quyền không
+cache theo JWT. Board read cũng dùng khóa này, chấp nhận tuần tự hóa để giữ
+contract đơn giản. Việc ghi trực tiếp ngoài service không được cơ chế này bao phủ.
 
-`docs/features/phan_quyen.feature` có 9 khối Scenario/Scenario Outline, biên dịch thành 21 trường hợp cụ thể. Tất cả gắn tag `@fixture`:
+Mô hình List/Card chưa duyệt đã chuyển sang
+`tests/authorization/list-card.schema.fixture.ts`, không nằm trong schema
+production hay migration generation. Fixture có FK cascade Board → List → Card,
+cột description; SQL nhánh chưa phát hành ánh xạ API name sang title và giới
+hạn Board cha. Chưa thực thi bất kỳ DDL hay SQL nghiệp vụ List/Card trên DB.
 
-| Nhóm | Số trường hợp | Cách thực thi |
+## Các tầng kiểm thử và kết quả
+
+| Kiểm tra | Kết quả | Ý nghĩa |
 | --- | --- | --- |
-| Admin thêm/xóa member | 2 | Gọi service guard với callback giả |
-| Member tạo/sửa/xóa List/Card | 6 | Gọi service guard trực tiếp |
-| Member xóa Board | 1 | Gọi service trực tiếp, assert writer không chạy |
-| Observer gọi API ghi | 3 | Fastify route fixture, auth fixture, reader giả |
-| Observer đọc | 3 | Gọi service guard trực tiếp |
-| Thiếu membership | 1 | Service + reader giả |
-| Sai Board cho List/Card/List cha | 3 | Fastify route fixture |
-| Role không hợp lệ | 1 | Service + reader giả |
-| Thiếu actor | 1 | Service fixture, trả 401 |
+| `pnpm.cmd --filter @flowboard/api test:gherkin` | 10/10 pass | 8 scenario chính thức + 2 kiểm tra runner; API/auth/service thật, storage fixture |
+| `pnpm.cmd --filter @flowboard/api test:pbi009:local` | 12/12 pass, PostgreSQL 18.6 thật | Cluster mới loopback có guard/marker, không dùng cấu hình DB hiện có; tự dọn sau test |
+| `pnpm.cmd --filter @flowboard/api exec vitest run tests/authorization tests/boards` | 168/168 pass, 11 file | Giữ nguyên guard/Board; thêm guard disposable 9 và production inventory 2; không gồm 12 test DB chạy riêng |
+| `pnpm.cmd test` | 247 pass / 7 fail, tổng 254 | Regression API; 7 lỗi baseline bên dưới, không có lỗi mới |
+| `pnpm.cmd --filter web exec vitest run src` | 8/8 pass | Regression web, chạy riêng vì web chưa khai báo script test |
+| `pnpm.cmd typecheck` | Pass | Script hiện tại chạy API; web được TypeScript kiểm tra trong build |
+| `pnpm.cmd lint` | Pass, 1 warning cũ | `middleware.test.ts:7`, unused `params`; không đổi test để xóa warning |
+| `pnpm.cmd build` | Pass API + web | TypeScript API/web và Vite build |
+| `git diff --check` | Pass | Không lỗi whitespace |
+| `git diff --exit-code main -- docs/features/phan_quyen.feature` | Pass | Feature PO giữ nguyên |
 
-`tests/authorization/gherkin.test.mts` đọc đúng file feature, parse và compile bằng Cucumber Gherkin, rồi chạy từng step của từng trường hợp qua các hàm thật của module phân quyền. Step không có mapping gây fail; không dùng tên scenario để trả sẵn kết quả; không bỏ qua tag pending/skip. Có thêm một test kiểm tra inventory/tag, nên file này báo 22 test gồm 21 trường hợp Gherkin và 1 kiểm tra cấu trúc.
+Guard/middleware test cũ giữ nguyên. Test mới bổ sung kiểm tra 401 trên mọi
+route, JWT không hợp lệ, forged headers/body, input Zod, quyền thay đổi ngay
+với cùng token, self protection, cross-Board, missing membership, duplicate,
+default role và write failure. SQL tests gọi repository sản phẩm qua pg client
+scripted để kiểm tra lệnh/tham số, thứ tự khóa → quyền → ghi, COMMIT/ROLLBACK,
+client release và tránh UUID-cast cho ID opaque. Chúng **không thực thi SQL**.
+Board integration cũ cũng chỉ dùng Drizzle/client giả, không PostgreSQL.
+`pbi009-postgres.test.ts` mới dùng PostgreSQL thật và repository/API thật,
+không thay thế assertion nghiệp vụ bằng kết quả fixture. Test DB chạy riêng,
+không bị âm thầm skip khi thiếu cấu hình: lệnh trực tiếp thiếu launcher fail guard.
 
-Chạy tại root repo (PowerShell có thể dùng `pnpm.cmd`):
+Các lỗi trong fixture mới khi phát triển được sửa ở cách tạo request/dispatch
+SQL giả, giữ nguyên các assertion về HTTP, SQL và rollback. Không sửa test cũ
+hay bỏ expectation để tạo kết quả xanh.
 
-```text
-pnpm --filter @flowboard/api test
-pnpm --filter @flowboard/api test:gherkin
-pnpm --filter @flowboard/api typecheck
-pnpm --filter @flowboard/api lint
-pnpm --filter @flowboard/api build
-git diff --check
-```
+### Bảy lỗi baseline báo riêng
 
-Vitest đặt `envDir: false`, không nạp file `.env`. Không cần DB, tài khoản, JWT secret hoặc thông tin thật. Chỉ thêm dev dependencies Vitest, oxlint, Cucumber Gherkin và Cucumber Messages; không thêm dependency auth/DB.
+Đã tái hiện **trước khi sửa**: 222 pass / 7 fail (229 test). Sau sửa vẫn đúng
+7 lỗi ở `tests/diagnostics.test.ts:58`, không thay file test hay logic logging.
+HTTP vẫn trả 503 generic nhưng log event `request_failed` thiếu `step` và
+`code: '42703'` mà test kỳ vọng:
 
-Kết quả chạy ngày 27/10/2026: **110/110 test pass** (76 service/policy, 12 middleware fixture, 22 Gherkin/inventory); typecheck, lint và build API pass ở vòng kiểm tra đầu tiên. Giới hạn tối đa 5 vòng tự sửa; nếu test sai phải giải thích và chờ người duyệt, không sửa để xanh giả.
+| Case | step kỳ vọng |
+| --- | --- |
+| lockAttempt | `login.lock_attempt` |
+| findUser | `login.find_user` |
+| saveAttempt | `login.save_attempt` |
+| saveLoginState | `login.save_user` |
+| insertRefresh | `login.insert_refresh` |
+| transaction | `login.transaction` |
+| verify | `login.verify_password` |
 
-76 test service gồm 36 ô role × action và các ca principal thiếu, membership/role/action không hợp lệ, ID trả sai, lỗi reader, target sai kind, sai Board, tài nguyên thiếu và lỗi callback. Adapter test kiểm tra giả mạo role/userId/boardId từ body/header, actor thiếu, gọi service lại sau middleware và callback không chạy khi từ chối.
+## Blocker triển khai và giới hạn bằng chứng
 
-**Giới hạn bằng chứng:** mọi reader là spy/fixture; auth là fixture server-side, không verify token; callback không ghi DB; các URL trong test không phải hợp đồng endpoint sản phẩm. Kết quả này chưa chứng minh schema/migration, repository DB, auth thật, API thành viên hoặc CRUD thật. Không có kiểm thử PostgreSQL, migration, QA/Staging hoặc nghiệm thu PBI-009 trong phần này.
+Đã chứng minh CRUD membership, cascade Board → membership, FK/CHECK/PK,
+rollback và cạnh tranh thu hồi quyền/ghi membership trên PostgreSQL disposable
+với schema Board 008 hiện tại. DDL test sinh từ metadata schema, **không chứng
+minh migration/deployment**. Không đọc bí mật, không kết nối Supabase, không
+dùng DATABASE_URL hiện có, không chạy db:push hoặc Git ghi. Tám scenario PO
+vẫn dùng storage fixture; phần List/Card của chúng chưa phải CRUD DB thật.
 
-## Quyết định còn chờ lead và bàn giao
+Schema Board 008 có `workspace_id` bắt buộc và `board_members.user_id` FK
+tới User; SQL 009 cũ tại `db/migrations/001_create_board_membership.sql` lại
+định nghĩa Board với `created_by`, thiếu `workspace_id` và một số cột/default.
+Không chạy SQL cũ để triển khai. Chưa thấy migration Board 008 trong journal
+Drizzle hiện tại; catalog đã kiểm tra chỉ thuộc cluster disposable mới,
+không phải catalog của DB đang triển khai.
 
-- Xác nhận hoặc thay đổi tạm deny Member thêm/xóa member.
-- Chốt quyền đổi role, chuyển Admin, rời Board và bảo vệ Admin cuối cùng trước khi bổ sung các chức năng này; hiện chưa có action/endpoint tương ứng.
-- Chốt 403 hay 404 cho tài nguyên không tồn tại/sai Board, response lỗi chuẩn và 503 cho lỗi reader.
-- Thuật triển khai reader và transaction, rồi gắn service guard vào từng API nghiệp vụ; bổ sung kiểm thử DB/API thật và token auth hiện có sau khi phụ thuộc vào main.
-- Không coi fixture pass là toàn bộ Issue #45 hoàn thành. Còn cần review, tích hợp, kiểm thử thật và quy trình nghiệm thu của nhóm.
+`apps/api/drizzle/reconcile/board-children.sql` là artifact để review cho
+List/Card và cột description, có prerequisite schema Board 008 đã reconcile.
+File chưa đăng ký journal, chưa chạy và không thay thế việc kiểm tra catalog/
+constraints của bảng có sẵn (`IF NOT EXISTS` không sửa schema sai).
+Triển khai thật còn cần đối chiếu catalog/lịch sử, lập migration phù hợp;
+List/Card cần nền schema/migration 010/011 được duyệt rồi mới kiểm chứng
+PostgreSQL/khóa đồng thời cho các thao tác đó và mở route production.
+Không coi test fixture pass là nghiệm thu production toàn bộ PBI-009.

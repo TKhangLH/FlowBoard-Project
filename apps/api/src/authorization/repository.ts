@@ -1,16 +1,11 @@
-/** PBI-009 / Issue #45 — Repository DB thật cho phân quyền Board.
- *
- * Module này triển khai BoardRoleReader và BoardResourceReader dựa trên SQL.
- * Không đọc file .env và không thêm dependency auth/DB (pg/drizzle). Thay vào
- * đó nó yêu cầu một DbClient tối thiểu; đội ngũ thay thế bằng pg Pool khi driver
- * và kết nối PostgreSQL được bổ sung vào main. Xem chi tiết tại
- * docs/board-permissions.md (phần của Thuật, chờ lead review và infra DB).
+/** SQL readers for the existing Board membership and List/Card ownership chain.
+ * operations.repository binds these readers to the same transaction as writes.
+ * Construction does not open a connection or load environment files.
  */
 
 import type { BoardRoleReader, BoardResourceReader } from './contracts.js';
 
-/** Hình thú contract client CSDL cần có. pg Pool.query đã có hình dạng tương
- *  tự ({ rows }); một adapter mỏng sẽ ánh xạ khi tích hợp thật. */
+/** Minimal query contract implemented by pg Pool/PoolClient. */
 export interface DbClient {
   query(sql: string, params?: readonly unknown[]): Promise<{ rows: unknown[] }>;
 }

@@ -10,6 +10,8 @@ import type { Repository, WorkspaceRepository } from './repository.js';
 import type { BoardRepository } from './boards/board.repository.js';
 import { workspaceRoutes } from './routes/workspace.routes.js';
 import { boardRoutes } from './routes/board.routes.js';
+import { registerMemberRoutes } from './authorization/memberApi.js';
+import type { BoardOperationsRepository } from './authorization/operations.js';
 import { createTokens } from './tokens.js';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
@@ -27,6 +29,8 @@ export async function buildApp(options: {
   repo: Repository;
   workspaceRepo?: WorkspaceRepository;
   boardRepo?: BoardRepository;
+  boardOperationsRepo?: BoardOperationsRepository;
+  boardListCardFixtures?: true;
   now?: () => Date;
   passwords?: Passwords;
   logger?: boolean;
@@ -92,6 +96,10 @@ export async function buildApp(options: {
 
   if (options.boardRepo) {
     app.register(boardRoutes, { repo: options.boardRepo, workspaceRepo: options.workspaceRepo! });
+  }
+
+  if (options.boardOperationsRepo) {
+    app.register(registerMemberRoutes, { repo: options.boardOperationsRepo, listCardFixtures: options.boardListCardFixtures });
   }
 
   app.setErrorHandler((error, request, reply) => {

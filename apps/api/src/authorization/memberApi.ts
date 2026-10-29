@@ -1,80 +1,45 @@
-/** PBI-009 / Issue #45 — Tích hợp guard vào service/API thành viên Board.
- *
- * Minh họa cách gắn BoardAuthorization (guard) vào route thật bằng repository
- * DB thật. Các route DUOC ĐỊNH NGHĨA nhung CHƯA ĐĂNG KÝ vao `apps/api/index.ts`
- * (index.ts va /health giu nguyen). Dung khi main da co auth (PBI-006) + ket
- * noi DB, ta goi `registerMemberRoutes` de mount.
- *
- * Trung tam: middleware khong cache quyen; service lai kiem tra quyen mot lan
- * nua truoc khi goi nghiep vu (theo hop cong ban giao).
- */
+import type { FastifyInstance } from 'fastify';
+import type { BoardTarget } from './contracts.js';
+import { createBoardOperations, type BoardOperationsRepository, type Operation, type OperationName } from './operations.js';
 
-import type { FastifyInstance, FastifyRequest } from 'fastify';
-import type { AuthorizedBoard, AuthenticatedActor, BoardAction, BoardTarget } from './contracts.js';
-import { createBoardAuthorization } from './service.js';
-import { createBoardPermissionMiddleware } from './middleware.js';
-import { createDbBoardReaders, type DbClient } from './repository.js';
-
-export function createMemberAuthorization(db: DbClient) {
-  return createBoardAuthorization(createDbBoardReaders(db));
-}
-
-export interface RegisterMemberRoutesOptions {
-  app: FastifyInstance;
-  db: DbClient;
-  /** Principal do auth hien co (PBI-006) tao ra. KHONG doc userId tu body/header. */
-  actorFromRequest: (request: FastifyRequest) => AuthenticatedActor | null | undefined;
-}
-
-export function registerMemberRoutes(options: RegisterMemberRoutesOptions): void {
-  const { app, db, actorFromRequest } = options;
-  const authorization = createMemberAuthorization(db);
-
-  function guard(action: BoardAction, targetFromRequest: (request: FastifyRequest) => BoardTarget) {
-    return createBoardPermissionMiddleware({ authorization, action, actorFromRequest, targetFromRequest });
+/** Mounted by buildApp; authentication is the existing access-token verifier. */
+export async function registerMemberRoutes(app: FastifyInstance, options: { repo: BoardOperationsRepository; listCardFixtures?: true }) {
+  if (options.listCardFixtures && process.env.NODE_ENV !== 'test') {
+    throw new Error('Unreleased List/Card routes are restricted to test fixtures');
   }
-
-  async function run<T>(request: FastifyRequest, action: BoardAction, target: BoardTarget,
-    operation: (context: AuthorizedBoard) => Promise<T>) {
-    const actor = actorFromRequest(request);
-    if (!actor) throw new Error('Unauthorized');
-    return authorization.runAuthorized({ actor, action, target }, operation);
+  const service = createBoardOperations(options.repo);
+  app.addHook('onRequest', app.authenticate);
+  function route(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, type: OperationName, kind: BoardTarget['kind']) {
+    app.route({ method, url, handler: async (request, reply) => {
+      const p = request.params as { boardId: string; listId: string; cardId: string; userId: string };
+      const target: BoardTarget = kind === 'board' ? { kind, boardId: p.boardId }
+        : kind === 'list' ? { kind, listId: p.listId, expectedBoardId: p.boardId }
+        : { kind, cardId: p.cardId, expectedBoardId: p.boardId };
+      let data: unknown = request.body ?? {};
+      if (type === 'removeMember') data = { userId: p.userId };
+      if (type === 'changeRole') {
+        if (!data || typeof data !== 'object' || Array.isArray(data) || 'userId' in data) {
+          return reply.code(400).send({ message: 'Invalid operation data' });
+        }
+        data = { ...data, userId: p.userId };
+      }
+      const result = await service.run({ actor: request.userId ? { userId: request.userId } : null,
+        boardId: p.boardId, target, operation: { type, data } as Operation });
+      return reply.code(type === 'addMember' || type === 'createList' || type === 'createCard' ? 201 : 200).send({ data: result });
+    } });
   }
-
-  function boardIdOf(request: FastifyRequest): string {
-    return (request.params as unknown as { boardId: string }).boardId;
-  }
-  function listIdOf(request: FastifyRequest): string {
-    return (request.params as unknown as { listId: string }).listId;
-  }
-
-  // Vi du: Admin them thanh vien vao Board.
-  app.route({
-    method: 'POST',
-    url: '/boards/:boardId/members',
-    preHandler: [guard('board.member.add', (request) => ({ kind: 'board', boardId: boardIdOf(request) }))],
-    handler: async (request) => run(request, 'board.member.add', { kind: 'board', boardId: boardIdOf(request) },
-      async () => ({ ok: true })),
-  });
-
-  // Vi du: thanh vien tao Card trong List (guard giai quyet List cha -> Board).
-  app.route({
-    method: 'POST',
-    url: '/boards/:boardId/lists/:listId/cards',
-    preHandler: [guard('card.create', (request) => ({
-      kind: 'list', listId: listIdOf(request), expectedBoardId: boardIdOf(request),
-    }))],
-    handler: async (request) => run(request, 'card.create', {
-      kind: 'list', listId: listIdOf(request), expectedBoardId: boardIdOf(request),
-    }, async () => ({ ok: true })),
-  });
-
-  // Vi du: Admin xoa Board.
-  app.route({
-    method: 'DELETE',
-    url: '/boards/:boardId',
-    preHandler: [guard('board.delete', (request) => ({ kind: 'board', boardId: boardIdOf(request) }))],
-    handler: async (request) => run(request, 'board.delete', { kind: 'board', boardId: boardIdOf(request) },
-      async () => ({ ok: true })),
-  });
+  route('GET', '/api/boards/:boardId', 'readBoard', 'board');
+  route('DELETE', '/api/boards/:boardId', 'deleteBoard', 'board');
+  route('POST', '/api/boards/:boardId/members', 'addMember', 'board');
+  route('PATCH', '/api/boards/:boardId/members/:userId', 'changeRole', 'board');
+  route('DELETE', '/api/boards/:boardId/members/:userId', 'removeMember', 'board');
+  // 010/011 schema and migrations are not approved/deployed. Never mount these
+  // from index.ts; official feature steps use explicit, test-only storage fixtures.
+  if (!options.listCardFixtures) return;
+  route('POST', '/api/boards/:boardId/lists', 'createList', 'board');
+  route('PATCH', '/api/boards/:boardId/lists/:listId', 'updateList', 'list');
+  route('DELETE', '/api/boards/:boardId/lists/:listId', 'deleteList', 'list');
+  route('POST', '/api/boards/:boardId/lists/:listId/cards', 'createCard', 'list');
+  route('PATCH', '/api/boards/:boardId/cards/:cardId', 'updateCard', 'card');
+  route('DELETE', '/api/boards/:boardId/cards/:cardId', 'deleteCard', 'card');
 }
