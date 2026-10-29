@@ -1,6 +1,15 @@
 {
   "extends": "./tsconfig.json",
-  "compilerOptions": { "rootDir": "." },
-  "include": ["index.ts", "src/**/*.ts"],
-  "exclude": ["tests", "scripts", "dist"]
+  "compilerOptions": {
+    "rootDir": "."
+  },
+  "include": [
+    "index.ts",
+    "src/**/*.ts"
+  ],
+  "exclude": [
+    "tests",
+    "scripts",
+    "dist"
+  ]
 }

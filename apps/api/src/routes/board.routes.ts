@@ -14,18 +14,18 @@ declare module 'fastify' {
   interface FastifyRequest { userId: string | null }
 }
 
-function workspaceMemberGuard(
+async function workspaceMemberGuard(
   request: FastifyRequest,
   reply: FastifyReply,
   workspaceRepo: WorkspaceRepository,
   workspaceId: string,
-): { userId: string; workspaceId: string } | null {
+): Promise<{ userId: string; workspaceId: string } | null> {
   const userId = request.userId;
   if (!userId) {
     reply.code(401).send({ message: 'Yêu cầu đăng nhập.' });
     return null;
   }
-  const role = workspaceRepo.getMemberRole(workspaceId, userId);
+  const role = await workspaceRepo.getMemberRole(workspaceId, userId);
   if (!role) {
     reply.code(403).send({ message: 'Bạn không phải thành viên của Workspace này.' });
     return null;
@@ -45,7 +45,7 @@ export async function boardRoutes(
   // Tạo board mới trong Workspace (tự động gán người tạo là Admin)
   fastify.post('/api/workspaces/:workspaceId/boards', async (request, reply) => {
     const params = request.params as { workspaceId: string };
-    const member = workspaceMemberGuard(request, reply, workspaceRepo, params.workspaceId);
+    const member = await workspaceMemberGuard(request, reply, workspaceRepo, params.workspaceId);
     if (!member) return;
 
     const parsed = createBoardSchema.safeParse(request.body);
@@ -75,7 +75,7 @@ export async function boardRoutes(
   // Lấy danh sách board của Workspace mà user có quyền xem, mới nhất trước
   fastify.get('/api/workspaces/:workspaceId/boards', async (request, reply) => {
     const params = request.params as { workspaceId: string };
-    const member = workspaceMemberGuard(request, reply, workspaceRepo, params.workspaceId);
+    const member = await workspaceMemberGuard(request, reply, workspaceRepo, params.workspaceId);
     if (!member) return;
 
     try {

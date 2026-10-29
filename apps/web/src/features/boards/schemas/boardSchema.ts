@@ -17,4 +17,3 @@ export const createBoardSchema = z.object({
 })
 
 export type CreateBoardSchemaType = z.infer<typeof createBoardSchema>
-

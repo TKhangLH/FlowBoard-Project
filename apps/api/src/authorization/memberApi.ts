@@ -1,0 +1,45 @@
+import type { FastifyInstance } from 'fastify';
+import type { BoardTarget } from './contracts.js';
+import { createBoardOperations, type BoardOperationsRepository, type Operation, type OperationName } from './operations.js';
+
+/** Mounted by buildApp; authentication is the existing access-token verifier. */
+export async function registerMemberRoutes(app: FastifyInstance, options: { repo: BoardOperationsRepository; listCardFixtures?: true }) {
+  if (options.listCardFixtures && process.env.NODE_ENV !== 'test') {
+    throw new Error('Unreleased List/Card routes are restricted to test fixtures');
+  }
+  const service = createBoardOperations(options.repo);
+  app.addHook('onRequest', app.authenticate);
+  function route(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, type: OperationName, kind: BoardTarget['kind']) {
+    app.route({ method, url, handler: async (request, reply) => {
+      const p = request.params as { boardId: string; listId: string; cardId: string; userId: string };
+      const target: BoardTarget = kind === 'board' ? { kind, boardId: p.boardId }
+        : kind === 'list' ? { kind, listId: p.listId, expectedBoardId: p.boardId }
+        : { kind, cardId: p.cardId, expectedBoardId: p.boardId };
+      let data: unknown = request.body ?? {};
+      if (type === 'removeMember') data = { userId: p.userId };
+      if (type === 'changeRole') {
+        if (!data || typeof data !== 'object' || Array.isArray(data) || 'userId' in data) {
+          return reply.code(400).send({ message: 'Invalid operation data' });
+        }
+        data = { ...data, userId: p.userId };
+      }
+      const result = await service.run({ actor: request.userId ? { userId: request.userId } : null,
+        boardId: p.boardId, target, operation: { type, data } as Operation });
+      return reply.code(type === 'addMember' || type === 'createList' || type === 'createCard' ? 201 : 200).send({ data: result });
+    } });
+  }
+  route('GET', '/api/boards/:boardId', 'readBoard', 'board');
+  route('DELETE', '/api/boards/:boardId', 'deleteBoard', 'board');
+  route('POST', '/api/boards/:boardId/members', 'addMember', 'board');
+  route('PATCH', '/api/boards/:boardId/members/:userId', 'changeRole', 'board');
+  route('DELETE', '/api/boards/:boardId/members/:userId', 'removeMember', 'board');
+  // 010/011 schema and migrations are not approved/deployed. Never mount these
+  // from index.ts; official feature steps use explicit, test-only storage fixtures.
+  if (!options.listCardFixtures) return;
+  route('POST', '/api/boards/:boardId/lists', 'createList', 'board');
+  route('PATCH', '/api/boards/:boardId/lists/:listId', 'updateList', 'list');
+  route('DELETE', '/api/boards/:boardId/lists/:listId', 'deleteList', 'list');
+  route('POST', '/api/boards/:boardId/lists/:listId/cards', 'createCard', 'list');
+  route('PATCH', '/api/boards/:boardId/cards/:cardId', 'updateCard', 'card');
+  route('DELETE', '/api/boards/:boardId/cards/:cardId', 'deleteCard', 'card');
+}
