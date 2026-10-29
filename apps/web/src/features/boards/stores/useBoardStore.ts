@@ -3,6 +3,7 @@ import { persist, createJSONStorage } from 'zustand/middleware'
 import type { Board, CreateBoardInput } from '../types/board.types'
 import { MOCK_BOARDS } from '../data/mockBoards'
 import { BOARD_NAME_MAX_LENGTH, BOARD_ERROR_MESSAGES } from '../constants/board.constants'
+import { isMockMode } from '../../../dataMode'
 
 export interface BoardState {
   boards: Board[]
@@ -56,7 +57,7 @@ const safeStorage = {
 export const useBoardStore = create<BoardState>()(
   persist(
     (set, get) => ({
-      boards: MOCK_BOARDS,
+      boards: isMockMode() ? MOCK_BOARDS : [],
       currentBoardId: null,
       isLoading: false,
       errorMessage: null,
@@ -86,6 +87,12 @@ export const useBoardStore = create<BoardState>()(
         set({ isLoading: true, errorMessage: null })
 
         try {
+          if (!isMockMode()) {
+            const errorMsg = BOARD_ERROR_MESSAGES.API_NOT_AVAILABLE
+            set({ isLoading: false, errorMessage: errorMsg })
+            return { success: false, error: errorMsg }
+          }
+
           // Mô phỏng độ trễ mạng nhẹ (150ms)
           await new Promise((resolve) => setTimeout(resolve, 150))
 
@@ -155,7 +162,7 @@ export const useBoardStore = create<BoardState>()(
       },
     }),
     {
-      name: 'flowboard-boards-storage',
+      name: isMockMode() ? 'flowboard-boards-storage' : 'flowboard-boards-storage-api',
       storage: createJSONStorage(() => safeStorage),
       partialize: (state) => ({ boards: state.boards }),
     }

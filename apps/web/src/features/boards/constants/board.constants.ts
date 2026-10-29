@@ -9,6 +9,6 @@ export const BOARD_ERROR_MESSAGES = {
   EMPTY_NAME: 'Tên bảng không được để trống hoặc chỉ chứa khoảng trắng',
   NAME_TOO_LONG: (max: number = BOARD_NAME_MAX_LENGTH) =>
     `Tên bảng quá dài, tối đa ${max} ký tự`,
+  API_NOT_AVAILABLE: 'API Board chưa được triển khai. Hãy bật chế độ mock để kiểm tra giao diện Board.',
   SYSTEM_ERROR: 'Đã xảy ra lỗi trong quá trình tạo bảng. Vui lòng thử lại sau.',
 } as const
-

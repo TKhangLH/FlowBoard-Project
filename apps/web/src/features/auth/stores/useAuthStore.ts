@@ -3,6 +3,7 @@ import { persist, createJSONStorage } from 'zustand/middleware'
 import type { AuthErrorCode, AuthState, LoginCredentials, User } from '../types/auth.types'
 import { AUTH_ERROR_CODES, AUTH_MESSAGES } from '../constants/auth.constants'
 import { apiRequest, ApiError } from '../../../api'
+import { isMockMode } from '../../../dataMode'
 
 interface LoginResponse {
   user: User
@@ -95,7 +96,7 @@ export const useAuthStore = create<AuthState>()(
       },
     }),
     {
-      name: 'flowboard-auth-storage-v2',
+      name: isMockMode() ? 'flowboard-auth-storage-mock' : 'flowboard-auth-storage-v2',
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
         user: state.user,
