@@ -4,6 +4,8 @@ import type { Board, CreateBoardInput } from '../types/board.types'
 import { MOCK_BOARDS } from '../data/mockBoards'
 import { BOARD_NAME_MAX_LENGTH, BOARD_ERROR_MESSAGES } from '../constants/board.constants'
 import { isMockMode } from '../../../dataMode'
+import { apiRequest, ApiError } from '../../../api'
+import { useAuthStore } from '../../auth/stores/useAuthStore'
 
 export interface BoardState {
   boards: Board[]
@@ -14,6 +16,7 @@ export interface BoardState {
 
   getBoardsByWorkspace: (workspaceId: string) => Board[]
   getBoardById: (id: string) => Board | undefined
+  fetchBoards: (workspaceId: string) => Promise<void>
   setCurrentBoardId: (id: string | null) => void
   setSimulateSystemError: (simulate: boolean) => void
   clearError: () => void
@@ -21,6 +24,36 @@ export interface BoardState {
   createBoard: (
     input: CreateBoardInput
   ) => Promise<{ success: boolean; board?: Board; error?: string }>
+}
+
+interface ApiBoard {
+  id: string
+  workspaceId: string
+  name: string
+  description: string | null
+  createdAt: string
+}
+
+interface BoardListResponse {
+  data: ApiBoard[]
+}
+
+interface CreateBoardResponse {
+  data: ApiBoard
+}
+
+function mapApiBoard(board: ApiBoard): Board {
+  return {
+    ...board,
+    description: board.description ?? '',
+    lists: [],
+  }
+}
+
+function getApiErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) return error.message
+  if (error instanceof TypeError) return 'Không thể kết nối máy chủ. Hãy kiểm tra API đang chạy.'
+  return BOARD_ERROR_MESSAGES.SYSTEM_ERROR
 }
 
 const safeStorage = {
@@ -71,6 +104,44 @@ export const useBoardStore = create<BoardState>()(
         return get().boards.find((b) => b.id === id)
       },
 
+      fetchBoards: async (workspaceId: string) => {
+        if (isMockMode()) {
+          set({ errorMessage: null })
+          return
+        }
+
+        set({ isLoading: true, errorMessage: null })
+        try {
+          const session = useAuthStore.getState()
+          const response = await apiRequest<BoardListResponse>(
+            `/api/workspaces/${encodeURIComponent(workspaceId)}/boards`,
+            {},
+            {
+              accessToken: session.token,
+              onAccessToken: (token) => useAuthStore.setState({ token }),
+              onUnauthorized: () => useAuthStore.setState({
+                user: null,
+                token: null,
+                isAuthenticated: false,
+              }),
+            },
+          )
+          const boards = response.data.map(mapApiBoard)
+          set((state) => ({
+            boards: [
+              ...state.boards.filter((board) => board.workspaceId !== workspaceId),
+              ...boards,
+            ],
+            isLoading: false,
+          }))
+        } catch (error) {
+          set({
+            isLoading: false,
+            errorMessage: getApiErrorMessage(error),
+          })
+        }
+      },
+
       setCurrentBoardId: (id: string | null) => {
         set({ currentBoardId: id, errorMessage: null })
       },
@@ -87,17 +158,7 @@ export const useBoardStore = create<BoardState>()(
         set({ isLoading: true, errorMessage: null })
 
         try {
-          if (!isMockMode()) {
-            const errorMsg = BOARD_ERROR_MESSAGES.API_NOT_AVAILABLE
-            set({ isLoading: false, errorMessage: errorMsg })
-            return { success: false, error: errorMsg }
-          }
-
-          // Mô phỏng độ trễ mạng nhẹ (150ms)
-          await new Promise((resolve) => setTimeout(resolve, 150))
-
-          // Edge Case 4: Xử lý lỗi hệ thống khi tạo Board (ví dụ API trả về lỗi 500)
-          if (get().simulateSystemError) {
+          if (isMockMode() && get().simulateSystemError) {
             const errorMsg = BOARD_ERROR_MESSAGES.SYSTEM_ERROR
             set({ isLoading: false, errorMessage: errorMsg })
             return { success: false, error: errorMsg }
@@ -131,19 +192,48 @@ export const useBoardStore = create<BoardState>()(
             return { success: false, error: errorMsg }
           }
 
-          // Scenario 1: Tạo Board mới thành công liên kết với Workspace & gán quyền Admin
-          const newBoard: Board = {
-            id: `board-${Date.now()}`,
-            name: trimmedName,
-            workspaceId: input.workspaceId,
-            role: 'Admin', // Người dùng tự động được gán quyền Admin của Board này
-            description: input.description?.trim() || '',
-            createdAt: new Date().toISOString(),
-            lists: [
-              { id: `list-todo-${Date.now()}`, title: 'Cần làm', cards: [] },
-              { id: `list-doing-${Date.now()}`, title: 'Đang thực hiện', cards: [] },
-              { id: `list-done-${Date.now()}`, title: 'Hoàn thành', cards: [] },
-            ],
+          let newBoard: Board
+          if (isMockMode()) {
+            await new Promise((resolve) => setTimeout(resolve, 150))
+            newBoard = {
+              id: `board-${Date.now()}`,
+              name: trimmedName,
+              workspaceId: input.workspaceId,
+              role: 'Admin',
+              description: input.description?.trim() || '',
+              createdAt: new Date().toISOString(),
+              lists: [
+                { id: `list-todo-${Date.now()}`, title: 'Cần làm', cards: [] },
+                { id: `list-doing-${Date.now()}`, title: 'Đang thực hiện', cards: [] },
+                { id: `list-done-${Date.now()}`, title: 'Hoàn thành', cards: [] },
+              ],
+            }
+          } else {
+            const session = useAuthStore.getState()
+            const response = await apiRequest<CreateBoardResponse>(
+              `/api/workspaces/${encodeURIComponent(input.workspaceId)}/boards`,
+              {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  name: trimmedName,
+                  description: input.description?.trim() || undefined,
+                }),
+              },
+              {
+                accessToken: session.token,
+                onAccessToken: (token) => useAuthStore.setState({ token }),
+                onUnauthorized: () => useAuthStore.setState({
+                  user: null,
+                  token: null,
+                  isAuthenticated: false,
+                }),
+              },
+            )
+            newBoard = {
+              ...mapApiBoard(response.data),
+              role: 'Admin',
+            }
           }
 
           set((state) => ({
@@ -154,8 +244,8 @@ export const useBoardStore = create<BoardState>()(
           }))
 
           return { success: true, board: newBoard }
-        } catch {
-          const errorMsg = BOARD_ERROR_MESSAGES.SYSTEM_ERROR
+        } catch (error) {
+          const errorMsg = getApiErrorMessage(error)
           set({ isLoading: false, errorMessage: errorMsg })
           return { success: false, error: errorMsg }
         }

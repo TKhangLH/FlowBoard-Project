@@ -1,19 +1,81 @@
 @import "tailwindcss";
 
+
 :root {
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
-  color-scheme: light dark;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen,
+    Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+  color-scheme: dark;
+
+  --clr-bg: #0b0f19;
+  --clr-surface-header: rgba(3, 7, 18, 0.85);
+  --clr-surface-page: #111827;
+  --clr-surface-modal: #111827;
+  --clr-surface-column: #151b24;
+  --clr-surface-card: #1c2430;
+  --clr-surface-hover: #1b2230;
+  --clr-surface-input: rgba(17, 24, 39, 0.7);
+  --clr-surface-badge: #212a38;
+
+  --clr-border: rgba(31, 41, 55, 0.8);
+  --clr-border-medium: #1f2937;
+  --clr-border-subtle: #2a3342;
+  --clr-border-input: #374151;
+  --clr-border-input-hover: #6b7280;
+
+  --clr-text: #f3f4f6;
+  --clr-text-secondary: #e5e7eb;
+  --clr-text-muted: #9ca3af;
+  --clr-text-placeholder: #6b7280;
+  --clr-text-faint: #4b5563;
+
+  --clr-brand-from: #ffffff;
+  --clr-brand-to: #9ca3af;
+
+  --clr-kbd-bg: #1f2937;
 }
 
+/* ── Light theme ── */
+.light {
+  color-scheme: light;
+
+  --clr-bg: #f1f5f9;
+  --clr-surface-header: rgba(255, 255, 255, 0.92);
+  --clr-surface-page: #ffffff;
+  --clr-surface-modal: #ffffff;
+  --clr-surface-column: #f1f5f9;
+  --clr-surface-card: #ffffff;
+  --clr-surface-hover: #e2e8f0;
+  --clr-surface-input: #ffffff;
+  --clr-surface-badge: #e2e8f0;
+
+  --clr-border: #e2e8f0;
+  --clr-border-medium: #e2e8f0;
+  --clr-border-subtle: #cbd5e1;
+  --clr-border-input: #d1d5db;
+  --clr-border-input-hover: #94a3b8;
+
+  --clr-text: #0f172a;
+  --clr-text-secondary: #1e293b;
+  --clr-text-muted: #64748b;
+  --clr-text-placeholder: #94a3b8;
+  --clr-text-faint: #94a3b8;
+
+  --clr-brand-from: #1e293b;
+  --clr-brand-to: #475569;
+
+  --clr-kbd-bg: #e2e8f0;
+}
+
+/* ─── Base ────────────────────────────────────────────────── */
 body {
   margin: 0;
   min-height: 100vh;
-  background-color: #0b0f19;
-  color: #f3f4f6;
+  background-color: var(--clr-bg);
+  color: var(--clr-text);
   -webkit-font-smoothing: antialiased;
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
 
-/* Ẩn con mắt mặc định của trình duyệt (Edge/IE trên Windows) để tránh bị 2 con mắt */
 input::-ms-reveal,
 input::-ms-clear {
   display: none;
