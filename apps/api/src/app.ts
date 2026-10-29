@@ -14,6 +14,7 @@ import { registerMemberRoutes } from './authorization/memberApi.js';
 import type { BoardOperationsRepository } from './authorization/operations.js';
 import { createTokens } from './tokens.js';
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import { safeFailure } from './diagnostics.js';
 
 declare module 'fastify' {
   interface FastifyRequest { userId: string | null }
@@ -115,7 +116,7 @@ export async function buildApp(options: {
     if (status && status >= 400 && status < 500) {
       return reply.code(status).send({ message: 'Yêu cầu không hợp lệ.' });
     }
-    request.log.error({ event: 'request_failed', requestId: request.id }, 'Request failed');
+    request.log.error({ event: 'request_failed', requestId: request.id, ...safeFailure(error) }, 'Request failed');
     return reply.code(503).send({ message: 'Dịch vụ tạm thời không khả dụng. Vui lòng thử lại.' });
   });
   app.setNotFoundHandler((_request, reply) => reply.code(404).send({ message: 'Không tìm thấy API.' }));
