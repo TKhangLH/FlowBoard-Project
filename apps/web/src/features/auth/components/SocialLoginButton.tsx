@@ -13,12 +13,7 @@ export interface SocialLoginButtonProps {
 
 function GoogleIcon() {
   return (
-    <svg
-      className="h-5 w-5 shrink-0"
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-      focusable="false"
-    >
+    <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
       <path
         fill="#4285F4"
         d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47a5.54 5.54 0 0 1-2.4 3.63v3h3.88c2.27-2.09 3.54-5.17 3.54-8.87z"
@@ -55,13 +50,15 @@ export function SocialLoginButton({
       disabled={isDisabled}
       aria-busy={isLoading}
       aria-label={isLoading ? `${label} (đang xử lý)` : label}
-      className="inline-flex w-full items-center justify-center gap-3 rounded-lg border border-gray-700 bg-gray-800/60 px-4 py-2.5 text-sm font-medium text-gray-100 transition-colors hover:border-gray-500 hover:bg-gray-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:border-gray-700 disabled:hover:bg-gray-800/60"
+      className="inline-flex w-full items-center justify-center gap-3 rounded-lg border px-4 py-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 disabled:cursor-not-allowed disabled:opacity-60"
+      style={{
+        backgroundColor: 'var(--clr-surface-badge)',
+        borderColor: 'var(--clr-border-input)',
+        color: 'var(--clr-text)',
+      }}
     >
       {isLoading ? (
-        <LoaderCircle
-          className="h-5 w-5 shrink-0 animate-spin"
-          aria-hidden="true"
-        />
+        <LoaderCircle className="h-5 w-5 shrink-0 animate-spin" aria-hidden="true" />
       ) : (
         (icon ?? <GoogleIcon />)
       )}

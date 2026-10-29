@@ -71,7 +71,7 @@ export function WorkspacePage() {
   const containerWidth = currentBoard ? 'fluid' : 'contained'
 
   return (
-    <div className="min-h-screen bg-[#0b0f19] text-gray-100 flex flex-col">
+    <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--clr-bg)', color: 'var(--clr-text)' }}>
       {/* Top Navigation Bar */}
       <AppHeader
         badge={
@@ -88,14 +88,23 @@ export function WorkspacePage() {
             <div className="h-8 w-8 rounded-full bg-indigo-500/20 border border-indigo-500/30 flex items-center justify-center text-xs font-semibold text-indigo-300">
               {user?.name ? user.name.charAt(0).toUpperCase() : 'U'}
             </div>
-            <span className="hidden sm:inline-block text-sm font-medium text-gray-300">
+            <span
+              className="hidden sm:inline-block text-sm font-medium"
+              style={{ color: 'var(--clr-text-muted)' }}
+            >
               {user?.name || user?.email || 'Người dùng'}
             </span>
           </div>
 
           <button
+            type="button"
             onClick={logout}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-gray-800 bg-gray-900 px-3 py-1.5 text-xs font-medium text-gray-400 hover:bg-gray-800 hover:text-gray-200 transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors"
+            style={{
+              borderColor: 'var(--clr-border)',
+              backgroundColor: 'var(--clr-surface-page)',
+              color: 'var(--clr-text-muted)',
+            }}
             title="Đăng xuất khỏi hệ thống"
           >
             <LogOut className="h-3.5 w-3.5" aria-hidden="true" />

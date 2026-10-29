@@ -39,7 +39,7 @@ export function BoardCard({ board, onSelect }: BoardCardProps) {
           <span>{board.lists.length} danh sách</span>
           <span>{countCards(board)} thẻ</span>
         </span>
-        <span className="inline-flex shrink-0 items-center gap-1 font-medium text-indigo-400 transition-transform group-hover:translate-x-0.5">
+        <span className="inline-flex shrink-0 items-center gap-1 font-medium text-indigo-500 transition-transform group-hover:translate-x-0.5">
           <span>Xem bảng</span>
           <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
         </span>
