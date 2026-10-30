@@ -4,6 +4,7 @@ import { countCards } from '../utils/boardStats'
 import { KanbanColumn } from './KanbanColumn'
 import { AddListForm } from './AddListForm'
 import { PageHeading } from '../../../shared'
+import { canBoard, normalizeBoardRole } from '../../board-permissions'
 
 export interface KanbanBoardProps {
   board: Board
@@ -11,6 +12,12 @@ export interface KanbanBoardProps {
 }
 
 export function KanbanBoard({ board, onBack }: KanbanBoardProps) {
+  const normalizedRole = normalizeBoardRole(board.role)
+  const canCreateList = canBoard(normalizedRole, 'list:create')
+  const canUpdateList = canBoard(normalizedRole, 'list:update')
+  const canDeleteList = canBoard(normalizedRole, 'list:delete')
+  const canCreateCard = canBoard(normalizedRole, 'card:create')
+
   return (
     <div className="min-w-0">
       <header className="mb-5 flex min-w-0 flex-col items-start gap-3">
@@ -43,7 +50,7 @@ export function KanbanBoard({ board, onBack }: KanbanBoardProps) {
           {board.role && (
             <div className="inline-flex items-center gap-1.5 rounded-full border border-indigo-500/30 bg-indigo-500/10 px-3 py-1 text-xs font-semibold text-indigo-300 self-start sm:self-auto">
               <Shield className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Vai trò của bạn: {board.role}</span>
+              <span>{`Vai trò của bạn: ${board.role}`}</span>
             </div>
           )}
         </div>
@@ -52,7 +59,7 @@ export function KanbanBoard({ board, onBack }: KanbanBoardProps) {
       <div
         role="region"
         aria-label={`Các danh sách của bảng ${board.name}`}
-        className="flex items-start gap-4 overflow-x-auto pb-6"
+        className="grid grid-cols-1 items-start gap-4 pb-6 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
       >
         {board.lists.map((list, index) => (
           <KanbanColumn
@@ -60,10 +67,13 @@ export function KanbanBoard({ board, onBack }: KanbanBoardProps) {
             boardId={board.id}
             list={list}
             index={index}
+            canUpdate={canUpdateList}
+            canDelete={canDeleteList}
+            canCreateCard={canCreateCard}
           />
         ))}
 
-        <AddListForm boardId={board.id} />
+        {canCreateList && <AddListForm boardId={board.id} />}
       </div>
     </div>
   )

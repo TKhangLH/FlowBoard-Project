@@ -5,18 +5,34 @@ import { KanbanCard } from './KanbanCard'
 import { AddCardForm } from './AddCardForm'
 import { DeleteListConfirmModal } from './DeleteListConfirmModal'
 import { useBoardStore } from '../stores/useBoardStore'
-import { LIST_ERROR_MESSAGES, LIST_NAME_MAX_LENGTH } from '../constants/board.constants'
+import {
+  LIST_ERROR_MESSAGES,
+  LIST_NAME_MAX_LENGTH,
+  BOARD_ERROR_MESSAGES,
+} from '../constants/board.constants'
 
 export interface KanbanColumnProps {
   boardId: string
   list: BoardList
   /** Vị trí cột, chỉ dùng để chọn màu chấm phân biệt (không mang ý nghĩa trạng thái). */
   index: number
+  isFirst?: boolean
+  isLast?: boolean
+  canUpdate?: boolean
+  canDelete?: boolean
+  canCreateCard?: boolean
 }
 
 const DOT_COLORS = ['bg-indigo-400', 'bg-sky-400', 'bg-amber-400', 'bg-emerald-400', 'bg-rose-400']
 
-export function KanbanColumn({ boardId, list, index }: KanbanColumnProps) {
+export function KanbanColumn({
+  boardId,
+  list,
+  index,
+  canUpdate = true,
+  canDelete = true,
+  canCreateCard = false,
+}: KanbanColumnProps) {
   const headingId = `list-title-${list.id}`
   const dotColor = DOT_COLORS[index % DOT_COLORS.length]
 
@@ -25,18 +41,22 @@ export function KanbanColumn({ boardId, list, index }: KanbanColumnProps) {
   const [renameError, setRenameError] = useState<string | null>(null)
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false)
 
+  const isEditingEffective = isEditing && canUpdate
+  const isDeleteModalOpenEffective = isDeleteModalOpen && canDelete
+
   const inputRef = useRef<HTMLInputElement>(null)
   const renameList = useBoardStore((state) => state.renameList)
   const deleteList = useBoardStore((state) => state.deleteList)
 
   useEffect(() => {
-    if (isEditing) {
+    if (isEditingEffective) {
       inputRef.current?.focus()
       inputRef.current?.select()
     }
-  }, [isEditing])
+  }, [isEditingEffective])
 
   const handleStartEdit = () => {
+    if (!canUpdate) return
     setTitleInput(list.title)
     setRenameError(null)
     setIsEditing(true)
@@ -48,6 +68,13 @@ export function KanbanColumn({ boardId, list, index }: KanbanColumnProps) {
   }
 
   const handleRenameSubmit = async () => {
+    if (!canUpdate) {
+      setTitleInput(list.title)
+      setIsEditing(false)
+      setRenameError(BOARD_ERROR_MESSAGES.FORBIDDEN)
+      return
+    }
+
     const trimmed = titleInput.trim()
 
     // Edge Case 4: Đổi tên thành chỉ khoảng trắng
@@ -96,6 +123,7 @@ export function KanbanColumn({ boardId, list, index }: KanbanColumnProps) {
   }
 
   const handleDeleteClick = () => {
+    if (!canDelete) return
     // Scenario 3: Nếu cột có thẻ thì hiển thị modal cảnh báo, nếu rỗng thì xóa ngay
     if (list.cards.length > 0) {
       setIsDeleteModalOpen(true)
@@ -105,6 +133,10 @@ export function KanbanColumn({ boardId, list, index }: KanbanColumnProps) {
   }
 
   const handleConfirmDelete = async () => {
+    if (!canDelete) {
+      setIsDeleteModalOpen(false)
+      return
+    }
     await deleteList(boardId, list.id)
     setIsDeleteModalOpen(false)
   }
@@ -113,7 +145,7 @@ export function KanbanColumn({ boardId, list, index }: KanbanColumnProps) {
     <>
       <section
         aria-labelledby={headingId}
-        className="flex w-72 shrink-0 flex-col rounded-xl border p-2.5 min-w-0"
+        className="flex min-w-0 w-full flex-col rounded-xl border p-2.5"
         style={{
           backgroundColor: 'var(--clr-surface-column)',
           borderColor: 'var(--clr-border)',
@@ -123,7 +155,7 @@ export function KanbanColumn({ boardId, list, index }: KanbanColumnProps) {
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <span className={`h-2 w-2 shrink-0 rounded-full ${dotColor}`} aria-hidden="true" />
 
-            {isEditing ? (
+            {isEditingEffective ? (
               <div className="flex min-w-0 flex-1 items-center gap-1">
                 <input
                   ref={inputRef}
@@ -166,12 +198,20 @@ export function KanbanColumn({ boardId, list, index }: KanbanColumnProps) {
                   <X className="h-3.5 w-3.5" />
                 </button>
               </div>
-            ) : (
+            ) : canUpdate ? (
               <h2
                 id={headingId}
                 onClick={handleStartEdit}
                 title="Nhấp để đổi tên danh sách"
                 className="group flex min-w-0 cursor-pointer items-center gap-1.5 text-sm font-semibold leading-snug hover:text-indigo-300 [overflow-wrap:anywhere]"
+                style={{ color: 'var(--clr-text)' }}
+              >
+                <span className="truncate">{list.title}</span>
+              </h2>
+            ) : (
+              <h2
+                id={headingId}
+                className="flex min-w-0 items-center gap-1.5 text-sm font-semibold leading-snug [overflow-wrap:anywhere]"
                 style={{ color: 'var(--clr-text)' }}
               >
                 <span className="truncate">{list.title}</span>
@@ -191,15 +231,17 @@ export function KanbanColumn({ boardId, list, index }: KanbanColumnProps) {
               {list.cards.length}
             </span>
 
-            <button
-              type="button"
-              onClick={handleDeleteClick}
-              title="Xóa danh sách"
-              aria-label={`Xóa danh sách ${list.title}`}
-              className="rounded-md p-1 text-slate-400 transition-colors hover:bg-rose-500/10 hover:text-rose-400 focus:outline-none"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-            </button>
+            {canDelete && (
+              <button
+                type="button"
+                onClick={handleDeleteClick}
+                title="Xóa danh sách"
+                aria-label={`Xóa danh sách ${list.title}`}
+                className="rounded-md p-1 text-slate-400 transition-colors hover:bg-rose-500/10 hover:text-rose-400 focus:outline-none"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
         </header>
 
@@ -241,11 +283,11 @@ export function KanbanColumn({ boardId, list, index }: KanbanColumnProps) {
           </ul>
         )}
 
-        <AddCardForm boardId={boardId} listId={list.id} />
+        {canCreateCard && <AddCardForm boardId={boardId} listId={list.id} />}
       </section>
 
       <DeleteListConfirmModal
-        isOpen={isDeleteModalOpen}
+        isOpen={isDeleteModalOpenEffective}
         listTitle={list.title}
         cardCount={list.cards.length}
         onConfirm={handleConfirmDelete}

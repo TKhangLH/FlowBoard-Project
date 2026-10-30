@@ -7,6 +7,7 @@ import type { WorkspaceRepository } from '../../src/repository.js';
 export class FakeBoardRepository implements BoardRepository {
   boards = new Map<string, Board>();
   members = new Map<string, Set<string>>();
+  memberRoles = new Map<string, Map<string, string>>();
   failCreate = false;
   createCallCount = 0;
 
@@ -34,13 +35,19 @@ export class FakeBoardRepository implements BoardRepository {
     this.boards.set(board.id, board);
     if (!this.members.has(board.id)) this.members.set(board.id, new Set());
     this.members.get(board.id)!.add(userId);
+    this.memberRoles.set(board.id, new Map([[userId, 'Admin']]));
     return board;
   }
 
-  async listBoardsByWorkspace(workspaceId: string, userId: string): Promise<Board[]> {
+  async listBoardsByWorkspace(workspaceId: string, userId: string): Promise<(Board & { role: string })[]> {
     return [...this.boards.values()]
       .filter(board => board.workspaceId === workspaceId && this.members.get(board.id)?.has(userId))
-      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .map(board => {
+        const role = this.memberRoles.get(board.id)?.get(userId);
+        if (!role) throw new Error(`Missing fixture role for Board ${board.id}.`);
+        return { ...board, role };
+      });
   }
 }
 

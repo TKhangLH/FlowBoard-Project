@@ -1,0 +1,56 @@
+import type { BoardResourceReader, BoardRoleReader } from '../authorization/contracts.js';
+
+/** Representation, alphabet and production fractional algorithm are still pending.
+ * Keys must be JSON-safe and non-null/non-undefined; null is the empty sentinel.
+ */
+export interface CardKeyAllocator<Key> {
+  isValid(value: unknown): value is Key;
+  /** Negative / zero / positive, finite; must match the DB ordering exactly. */
+  compare(left: Key, right: Key): number;
+  /** null means empty List. Must return a valid key strictly after lastKey. */
+  allocateAfter(lastKey: Key | null): Promise<Key>;
+}
+
+export interface CardRecord<Key> {
+  id: string;
+  listId: string;
+  title: string;
+  position: Key;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** Future HTTP adapter explicitly selects these fields and serializes dates. */
+export interface CardDto<Key> {
+  id: string;
+  listId: string;
+  title: string;
+  position: Key;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CardCreateTransaction<Key> {
+  /** Both readers MUST use this transaction's client, without cached grants. */
+  roles: BoardRoleReader;
+  resources: BoardResourceReader;
+  /** SELECT Board FOR UPDATE, held to commit/rollback; same lock as 009 writers.
+   * false means missing Board. No List lock may be taken before this Board lock.
+   */
+  lockBoard(boardId: string): Promise<boolean>;
+  /** Scoped to both IDs; count and greatest key read AFTER Board lock + guard.
+   * lastKey is null iff count is zero. DB ordering must match allocator.compare.
+   */
+  getCardStats(boardId: string, listId: string): Promise<{ count: number; lastKey: Key | null }>;
+  /** Insert into the revalidated List/Board only. Return the persisted record.
+   * Enforce FK and unique(List, position), never silently overwrite/reorder.
+   */
+  insertCard(input: { boardId: string; listId: string; title: string; position: Key }): Promise<CardRecord<Key>>;
+}
+
+export interface CardCreateRepository<Key> {
+  /** One client/transaction for ALL reads, lock, guard and write; rollback on error.
+   * Resolve only after COMMIT succeeds. No automatic retry with stale reads/keys.
+   */
+  transaction<T>(work: (tx: CardCreateTransaction<Key>) => Promise<T>): Promise<T>;
+}

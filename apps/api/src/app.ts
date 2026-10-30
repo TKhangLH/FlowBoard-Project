@@ -12,6 +12,10 @@ import { workspaceRoutes } from './routes/workspace.routes.js';
 import { boardRoutes } from './routes/board.routes.js';
 import { registerMemberRoutes } from './authorization/memberApi.js';
 import type { BoardOperationsRepository } from './authorization/operations.js';
+import type { CardCreateRepository, CardKeyAllocator } from './cards/card.contracts.js';
+import { createFractionalCardKeyAllocator } from './cards/card.allocator.js';
+import { createCardService } from './cards/card.service.js';
+import { cardRoutes } from './cards/card.routes.js';
 import { createTokens } from './tokens.js';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { safeFailure } from './diagnostics.js';
@@ -31,6 +35,9 @@ export async function buildApp(options: {
   workspaceRepo?: WorkspaceRepository;
   boardRepo?: BoardRepository;
   boardOperationsRepo?: BoardOperationsRepository;
+  cardRepo?: CardCreateRepository<string>;
+  cardAllocator?: CardKeyAllocator<string>;
+  cardService?: ReturnType<typeof createCardService<string>>;
   boardListCardFixtures?: true;
   now?: () => Date;
   passwords?: Passwords;
@@ -101,6 +108,11 @@ export async function buildApp(options: {
 
   if (options.boardOperationsRepo) {
     app.register(registerMemberRoutes, { repo: options.boardOperationsRepo, listCardFixtures: options.boardListCardFixtures });
+  }
+
+  if (options.cardRepo || options.cardService) {
+    const cardService = options.cardService ?? createCardService(options.cardRepo!, options.cardAllocator ?? createFractionalCardKeyAllocator());
+    app.register(cardRoutes, { service: cardService });
   }
 
   app.setErrorHandler((error, request, reply) => {

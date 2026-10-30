@@ -8,6 +8,8 @@ import { createRepository } from './src/db/repository.js';
 import { createWorkspaceRepository } from './src/repository.js';
 import { createBoardRepository } from './src/boards/board.repository.js';
 import { createBoardOperationsRepository } from './src/authorization/operations.repository.js';
+import { createCardPostgresRepository } from './src/cards/card.repository.js';
+import { createFractionalCardKeyAllocator } from './src/cards/card.allocator.js';
 import { startAttemptCleanup } from './src/attempt-cleanup.js';
 
 loadEnv({ path: resolve(process.cwd(), '.env') });
@@ -22,7 +24,9 @@ async function start() {
     const workspaceRepo = createWorkspaceRepository(createDatabase(pool));
     const boardRepo = createBoardRepository(createDatabase(pool));
     const boardOperationsRepo = createBoardOperationsRepository(pool);
-    const app = await buildApp({ config, repo, workspaceRepo, boardRepo, boardOperationsRepo, logger: true });
+    const cardRepo = createCardPostgresRepository(pool);
+    const cardAllocator = createFractionalCardKeyAllocator();
+    const app = await buildApp({ config, repo, workspaceRepo, boardRepo, boardOperationsRepo, cardRepo, cardAllocator, logger: true });
     let cleanup: ReturnType<typeof startAttemptCleanup> | undefined;
     app.addHook('onListen', async () => {
       cleanup = startAttemptCleanup({ repo, config,

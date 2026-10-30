@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
-import { AlertTriangle, Trash2, X } from 'lucide-react'
+import { Trash2, X } from 'lucide-react'
 import { LIST_ERROR_MESSAGES } from '../constants/board.constants'
+import './DeleteListConfirmModal.css'
 
 export interface DeleteListConfirmModalProps {
   isOpen: boolean
@@ -17,102 +18,94 @@ export function DeleteListConfirmModal({
   onConfirm,
   onClose,
 }: DeleteListConfirmModalProps) {
-  const confirmButtonRef = useRef<HTMLButtonElement>(null)
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  const cancelButtonRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
-    if (isOpen) {
-      // Focus nút xác nhận khi modal mở
-      confirmButtonRef.current?.focus()
+    if (!isOpen) return
+    const dialog = dialogRef.current
+    if (!dialog) return
 
-      const handleKeyDown = (e: KeyboardEvent) => {
-        if (e.key === 'Escape') {
-          onClose()
-        }
+    const previousFocus = document.activeElement
+    dialog.showModal()
+    cancelButtonRef.current?.focus()
+
+    return () => {
+      dialog.close()
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
+        previousFocus.focus()
       }
-      window.addEventListener('keydown', handleKeyDown)
-      return () => window.removeEventListener('keydown', handleKeyDown)
     }
-  }, [isOpen, onClose])
+  }, [isOpen])
 
   if (!isOpen) return null
 
   return (
-    <div
+    <dialog
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-labelledby="delete-list-title"
       aria-describedby="delete-list-description"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200"
+      className="delete-list-dialog"
+      onCancel={(event) => {
+        event.preventDefault()
+        onClose()
+      }}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
     >
-      <div
-        className="w-full max-w-md rounded-2xl border p-6 shadow-2xl transition-all"
-        style={{
-          backgroundColor: 'var(--clr-surface-modal)',
-          borderColor: 'var(--clr-border)',
-        }}
-      >
-        <div className="flex items-start justify-between gap-4 mb-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-rose-500/10 text-rose-400">
-              <AlertTriangle className="h-5 w-5" aria-hidden="true" />
-            </div>
-            <div>
-              <h2
-                id="delete-list-title"
-                className="text-base font-semibold leading-6 text-[var(--clr-text)]"
-              >
-                Xác nhận xóa danh sách
-              </h2>
-              <p className="text-xs text-[var(--clr-text-muted)]">
-                Hành động này sẽ xóa danh sách và toàn bộ thẻ bên trong
-              </p>
-            </div>
-          </div>
+      <div className="delete-list-dialog__content">
+        <header className="delete-list-dialog__header">
+          <img
+            src="/error-icon.png"
+            alt=""
+            className="delete-list-dialog__icon"
+            aria-hidden="true"
+          />
+          <h2 id="delete-list-title" className="delete-list-dialog__title">
+            Xác nhận xóa danh sách
+          </h2>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-[var(--clr-text-muted)] hover:bg-[var(--clr-surface-hover)] hover:text-[var(--clr-text)] focus:outline-none"
+            className="delete-list-dialog__close"
             aria-label="Đóng"
           >
-            <X className="h-5 w-5" />
+            <X aria-hidden="true" />
           </button>
-        </div>
+        </header>
 
-        <div className="my-4 rounded-xl border border-rose-500/20 bg-rose-500/5 p-4">
-          <p
-            id="delete-list-description"
-            className="text-sm font-medium text-[var(--clr-text)] leading-relaxed"
-          >
-            {LIST_ERROR_MESSAGES.DELETE_CONFIRMATION}
-          </p>
-          <div className="mt-2 text-xs text-[var(--clr-text-secondary)]">
-            Danh sách: <strong className="text-[var(--clr-text)] font-semibold">{listTitle}</strong> ({cardCount} thẻ)
-          </div>
-        </div>
+        <p className="delete-list-dialog__description">
+          Hành động này sẽ xóa danh sách và toàn bộ thẻ bên trong
+        </p>
+        <p className="delete-list-dialog__target">
+          Danh sách: <strong>{listTitle}</strong> ({cardCount} thẻ)
+        </p>
+        <p id="delete-list-description" className="delete-list-dialog__warning">
+          {LIST_ERROR_MESSAGES.DELETE_CONFIRMATION}
+        </p>
 
-        <div className="mt-6 flex justify-end gap-3">
+        <footer className="delete-list-dialog__actions">
           <button
+            ref={cancelButtonRef}
             type="button"
             onClick={onClose}
-            className="rounded-xl border border-[var(--clr-border-input)] bg-[var(--clr-surface-modal)] px-4 py-2 text-sm font-medium text-[var(--clr-text-secondary)] transition-colors hover:bg-[var(--clr-surface-hover)] hover:text-[var(--clr-text)] focus:outline-none"
+            className="delete-list-dialog__button delete-list-dialog__button--cancel"
           >
             Hủy
           </button>
           <button
-            ref={confirmButtonRef}
             type="button"
             onClick={onConfirm}
-            className="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-rose-500 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:ring-offset-2 focus:ring-offset-slate-900"
+            className="delete-list-dialog__button delete-list-dialog__button--danger"
           >
-            <Trash2 className="h-4 w-4" aria-hidden="true" />
+            <Trash2 aria-hidden="true" />
             Xác nhận xóa
           </button>
-        </div>
+        </footer>
       </div>
-    </div>
+    </dialog>
   )
 }
-

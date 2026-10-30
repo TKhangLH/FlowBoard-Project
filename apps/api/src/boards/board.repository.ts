@@ -4,10 +4,12 @@ import { boards, boardMembers, type Board, type BoardMember } from '../db/schema
 
 export type { BoardRole } from '../authorization/contracts.js';
 
+export type BoardWithRole = Board & { role: string };
+
 export interface BoardRepository {
   findBoardByNameInWorkspace(workspaceId: string, name: string): Promise<Board | null>;
   createBoard(input: { workspaceId: string; name: string; description?: string | null }, userId: string): Promise<Board>;
-  listBoardsByWorkspace(workspaceId: string, userId: string): Promise<Board[]>;
+  listBoardsByWorkspace(workspaceId: string, userId: string): Promise<BoardWithRole[]>;
 }
 
 export function createBoardRepository(db: Database): BoardRepository {
@@ -45,6 +47,7 @@ export function createBoardRepository(db: Database): BoardRepository {
           description: boards.description,
           createdAt: boards.createdAt,
           updatedAt: boards.updatedAt,
+          role: boardMembers.role,
         })
         .from(boards)
         .innerJoin(boardMembers, eq(boardMembers.boardId, boards.id))
