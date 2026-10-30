@@ -14,3 +14,13 @@ export const BOARD_ERROR_MESSAGES = {
   SYSTEM_ERROR: 'Đã xảy ra lỗi trong quá trình tạo bảng. Vui lòng thử lại sau.',
 } as const
 
+export const LIST_ERROR_MESSAGES = {
+  DUPLICATE_NAME: 'Tên danh sách đã tồn tại trong bảng này',
+  MAX_REACHED: 'Bảng đã đạt số lượng danh sách tối đa',
+  EMPTY_NAME: 'Tên danh sách không được để trống hoặc chỉ chứa khoảng trắng',
+  RENAME_EMPTY: 'Tên cột không được để trống hoặc chỉ chứa khoảng trắng',
+  NAME_TOO_LONG: (max: number = LIST_NAME_MAX_LENGTH) =>
+    `Tên danh sách quá dài, tối đa ${max} ký tự`,
+  RENAME_SYSTEM_ERROR: 'Đã xảy ra lỗi trong quá trình đổi tên. Vui lòng thử lại sau.',
+  DELETE_CONFIRMATION: 'Danh sách này đang chứa thẻ. Bạn có chắc chắn muốn xóa toàn bộ không?',
+} as const
