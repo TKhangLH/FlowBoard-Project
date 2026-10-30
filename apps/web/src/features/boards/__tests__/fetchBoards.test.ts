@@ -44,6 +44,7 @@ describe('fetchBoards', () => {
           workspaceId,
           name: 'Board đã cập nhật',
           description: 'Mô tả mới',
+          role: 'Admin',
           createdAt: '2026-10-30T00:00:00.000Z',
         }],
       }), {

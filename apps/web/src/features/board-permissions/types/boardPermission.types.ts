@@ -4,6 +4,7 @@ export type BoardAction =
   | 'board:delete'
   | 'member:add'
   | 'member:remove'
+  | 'member:updateRole'
   | 'list:create'
   | 'list:update'
   | 'list:delete'

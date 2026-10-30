@@ -12,7 +12,14 @@ const CONTENT: BoardAction[] = [
   'card:delete',
 ]
 const EXPECTED: Record<BoardRole, BoardAction[]> = {
-  ADMIN: ['board:view', 'board:delete', 'member:add', 'member:remove', ...CONTENT],
+  ADMIN: [
+    'board:view',
+    'board:delete',
+    'member:add',
+    'member:remove',
+    'member:updateRole',
+    ...CONTENT,
+  ],
   MEMBER: ['board:view', ...CONTENT],
   OBSERVER: ['board:view'],
 }
@@ -27,11 +34,12 @@ describe('canBoard - toàn bộ tổ hợp role/action', () => {
     }
   }
 
-  it('đủ 3 role x 10 action', () => {
+  it('đủ 3 role x 11 action', () => {
     expect(BOARD_ROLES).toHaveLength(3)
-    expect(BOARD_ACTIONS).toHaveLength(10)
+    expect(BOARD_ACTIONS).toHaveLength(11)
   })
 })
+
 
 describe('canBoard - role thiếu hoặc không hợp lệ', () => {
   const invalidRoles: unknown[] = [
@@ -142,3 +150,25 @@ describe('normalizeBoardRole', () => {
   })
 })
 
+describe('action member:updateRole - độc lập theo hợp đồng phân quyền', () => {
+  it('Admin được phép thay đổi vai trò thành viên', () => {
+    expect(canBoard('ADMIN', 'member:updateRole')).toBe(true)
+    expect(canBoard(normalizeBoardRole('Admin'), 'member:updateRole')).toBe(true)
+  })
+
+  it('Member bị từ chối thay đổi vai trò thành viên', () => {
+    expect(canBoard('MEMBER', 'member:updateRole')).toBe(false)
+    expect(canBoard(normalizeBoardRole('Member'), 'member:updateRole')).toBe(false)
+  })
+
+  it('Observer bị từ chối thay đổi vai trò thành viên', () => {
+    expect(canBoard('OBSERVER', 'member:updateRole')).toBe(false)
+    expect(canBoard(normalizeBoardRole('Observer'), 'member:updateRole')).toBe(false)
+  })
+
+  it('Role không hợp lệ / null / undefined / Workspace role bị từ chối', () => {
+    for (const invalid of [null, undefined, '', 'Guest', 'OWNER', 'admin', 123]) {
+      expect(canBoard(normalizeBoardRole(invalid), 'member:updateRole')).toBe(false)
+    }
+  })
+})
