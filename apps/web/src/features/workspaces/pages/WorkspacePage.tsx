@@ -26,8 +26,7 @@ export function WorkspacePage() {
   const [selectedWorkspace, setSelectedWorkspace] = useState<Workspace | null>(null)
   const currentBoardId = useBoardStore((state) => state.currentBoardId)
   const setCurrentBoardId = useBoardStore((state) => state.setCurrentBoardId)
-  const getBoardsByWorkspace = useBoardStore((state) => state.getBoardsByWorkspace)
-  const getBoardById = useBoardStore((state) => state.getBoardById)
+  const boards = useBoardStore((state) => state.boards)
   const fetchBoards = useBoardStore((state) => state.fetchBoards)
   const isBoardLoading = useBoardStore((state) => state.isLoading)
   const boardError = useBoardStore((state) => state.errorMessage)
@@ -46,9 +45,11 @@ export function WorkspacePage() {
     }
   }, [fetchBoards, selectedWorkspace])
 
-  const currentBoard = currentBoardId ? getBoardById(currentBoardId) : null
-  const workspaceBoards: Board[] = selectedWorkspace
-    ? getBoardsByWorkspace(selectedWorkspace.id)
+  const currentBoard = currentBoardId
+    ? boards.find((board) => board.id === currentBoardId) ?? null
+    : null
+  const workspaceBoards = selectedWorkspace
+    ? boards.filter((board) => board.workspaceId === selectedWorkspace.id)
     : []
   const containerWidth = currentBoard ? 'fluid' : 'contained'
 

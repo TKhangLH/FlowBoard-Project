@@ -63,11 +63,12 @@ interface CreateBoardResponse {
   data: ApiBoard
 }
 
-function mapApiBoard(board: ApiBoard): Board {
+function mapApiBoard(board: ApiBoard, existingBoard?: Board): Board {
   return {
     ...board,
     description: board.description ?? '',
-    lists: [],
+    role: existingBoard?.role,
+    lists: existingBoard?.lists ?? [],
   }
 }
 
@@ -148,14 +149,18 @@ export const useBoardStore = create<BoardState>()(
               }),
             },
           )
-          const boards = response.data.map(mapApiBoard)
-          set((state) => ({
-            boards: [
-              ...state.boards.filter((board) => board.workspaceId !== workspaceId),
-              ...boards,
-            ],
-            isLoading: false,
-          }))
+          set((state) => {
+            const existingBoards = new Map(state.boards.map((board) => [board.id, board]))
+            return {
+              boards: [
+                ...state.boards.filter((board) => board.workspaceId !== workspaceId),
+                ...response.data.map((board) =>
+                  mapApiBoard(board, existingBoards.get(board.id))
+                ),
+              ],
+              isLoading: false,
+            }
+          })
         } catch (error) {
           set({
             isLoading: false,
