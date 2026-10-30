@@ -113,3 +113,36 @@ export const boardMembers = pgTable('board_members', {
 
 export type Board = typeof boards.$inferSelect;
 export type BoardMember = typeof boardMembers.$inferSelect;
+
+
+// --- PBI-010 & PBI-011: Bảng List và Card ---
+export const lists = pgTable('lists', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  boardId: uuid('board_id')
+    .references(() => boards.id, { onDelete: 'cascade' })
+    .notNull(),
+  title: text('title').notNull(),
+  position: integer('position').notNull().default(0),
+  createdAt: time('created_at').notNull().defaultNow(),
+  updatedAt: time('updated_at').notNull().defaultNow(),
+}, t => [
+  index('idx_lists_board').on(t.boardId),
+]);
+
+export type List = typeof lists.$inferSelect;
+
+export const cards = pgTable('cards', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  listId: uuid('list_id')
+    .references(() => lists.id, { onDelete: 'cascade' })
+    .notNull(),
+  title: text('title').notNull(),
+  position: text('position').notNull(),
+  createdAt: time('created_at').notNull().defaultNow(),
+  updatedAt: time('updated_at').notNull().defaultNow(),
+}, t => [
+  uniqueIndex('cards_list_id_position_unique').on(t.listId, t.position),
+  index('idx_cards_list_id').on(t.listId),
+]);
+
+export type Card = typeof cards.$inferSelect;

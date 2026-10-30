@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "rootDir": ".", "outDir": ".cache/pbi011-tools" },
+  "include": ["scripts/test-pbi011-local.ts", "tests/card-db-guard.ts", "src/db/safety.ts"],
+  "exclude": ["node_modules", "dist", ".cache"]
+}

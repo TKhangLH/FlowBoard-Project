@@ -1,0 +1,102 @@
+import { randomUUID } from 'node:crypto';
+import type { Pool } from 'pg';
+import { createDbBoardReaders, type DbClient } from '../authorization/repository.js';
+import type { CardCreateRepository, CardCreateTransaction, CardRecord } from './card.contracts.js';
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function createCardPostgresRepository(pool: Pick<Pool, 'connect'>): CardCreateRepository<string> {
+  return {
+    async transaction<T>(work: (tx: CardCreateTransaction<string>) => Promise<T>): Promise<T> {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+
+        const dbClient: DbClient = {
+          query: (sqlText, params) => client.query(sqlText, params as unknown[]),
+        };
+        const readers = createDbBoardReaders(dbClient);
+
+        const tx: CardCreateTransaction<string> = {
+          roles: {
+            findRole: async input => {
+              if (!UUID_REGEX.test(input.userId) || !UUID_REGEX.test(input.boardId)) return null;
+              return readers.roles.findRole(input);
+            },
+          },
+          resources: {
+            findList: async listId => {
+              if (!UUID_REGEX.test(listId)) return null;
+              return readers.resources.findList(listId);
+            },
+            findCard: async cardId => {
+              if (!UUID_REGEX.test(cardId)) return null;
+              return readers.resources.findCard(cardId);
+            },
+          },
+          lockBoard: async (boardId: string): Promise<boolean> => {
+            if (!UUID_REGEX.test(boardId)) return false;
+            const res = await client.query('SELECT id FROM boards WHERE id = $1 FOR UPDATE', [boardId]);
+            return (res.rows?.length ?? 0) > 0;
+          },
+          getCardStats: async (boardId: string, listId: string): Promise<{ count: number; lastKey: string | null }> => {
+            if (!UUID_REGEX.test(boardId) || !UUID_REGEX.test(listId)) {
+              return { count: -1, lastKey: null };
+            }
+            // Lock list row under the Board lock to serialize card mutations and guard against list deletion races
+            const listRow = await client.query('SELECT id FROM lists WHERE id = $1 AND board_id = $2 FOR UPDATE', [listId, boardId]);
+            if ((listRow.rows?.length ?? 0) === 0) {
+              return { count: -1, lastKey: null };
+            }
+            const res = await client.query(
+              `SELECT COUNT(*)::int AS count, MAX(position COLLATE "C") AS last_key
+               FROM cards
+               WHERE list_id = $1`,
+              [listId],
+            );
+            const row = res.rows[0];
+            const count = Number(row?.count ?? 0);
+            const lastKey = (row?.last_key as string | null | undefined) ?? null;
+            return { count, lastKey };
+          },
+          insertCard: async (input: { boardId: string; listId: string; title: string; position: string }): Promise<CardRecord<string>> => {
+            const id = randomUUID();
+            const res = await client.query(
+              `INSERT INTO cards (id, list_id, title, position, created_at, updated_at)
+               SELECT $1, id, $3, $4, NOW(), NOW()
+               FROM lists
+               WHERE id = $2 AND board_id = $5
+               RETURNING id, list_id AS "listId", title, position, created_at AS "createdAt", updated_at AS "updatedAt"`,
+              [id, input.listId, input.title, input.position, input.boardId],
+            );
+            const row = res.rows[0];
+            if (!row) {
+              throw new Error('Insert failed: List does not exist or does not belong to the board');
+            }
+            return {
+              id: row.id,
+              listId: row.listId,
+              title: row.title,
+              position: row.position,
+              createdAt: new Date(row.createdAt),
+              updatedAt: new Date(row.updatedAt),
+            };
+          },
+        };
+
+        const result = await work(tx);
+        await client.query('COMMIT');
+        return result;
+      } catch (error) {
+        try {
+          await client.query('ROLLBACK');
+        } catch {
+          // ignore rollback failure on closed/broken connection
+        }
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+  };
+}

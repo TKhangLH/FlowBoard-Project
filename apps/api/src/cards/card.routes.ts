@@ -1,0 +1,97 @@
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { BoardAuthorizationError } from '../authorization/service.js';
+import type { CardDto } from './card.contracts.js';
+import { cardCreateBodySchema, cardCreateParamsSchema } from './card.schema.js';
+import { CardCreateError, type createCardService } from './card.service.js';
+
+export interface CardRoutesOptions {
+  service: ReturnType<typeof createCardService<string>>;
+}
+
+const emptyQuerySchema = z.object({}).strict();
+
+export async function cardRoutes(app: FastifyInstance, { service }: CardRoutesOptions) {
+  if (!app.hasDecorator('authenticate')) {
+    throw new Error('Card routes require existing authentication decorator');
+  }
+
+  app.addHook('onRequest', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    await app.authenticate(request, reply);
+  });
+
+  app.addHook('preHandler', async request => {
+    if (!request.userId) {
+      throw new BoardAuthorizationError(401);
+    }
+    const queryResult = emptyQuerySchema.safeParse(request.query);
+    if (!queryResult.success) {
+      throw new CardCreateError(400, 'VALIDATION_ERROR', 'Dữ liệu thẻ không hợp lệ.');
+    }
+  });
+
+  app.setErrorHandler((error, _request, reply) => {
+    if (error instanceof CardCreateError) {
+      return reply.code(error.statusCode).send({
+        code: error.code,
+        message: error.message,
+      });
+    }
+
+    if (error instanceof BoardAuthorizationError) {
+      if (error.statusCode === 401) {
+        return reply.code(401).send({ code: 'UNAUTHENTICATED', message: 'Yêu cầu đăng nhập.' });
+      }
+      if (error.statusCode === 403) {
+        return reply.code(403).send({ code: 'FORBIDDEN', message: 'Không đủ quyền thực hiện thao tác.' });
+      }
+      return reply.code(503).send({ code: 'SERVICE_UNAVAILABLE', message: 'Dịch vụ tạm thời không khả dụng.' });
+    }
+
+    const status = (error as { statusCode?: number; status?: number }).statusCode
+      ?? (error as { statusCode?: number; status?: number }).status;
+
+    if (status === 400 || status === 413 || status === 415) {
+      return reply.code(status).send({ code: 'INVALID_REQUEST', message: 'Yêu cầu không hợp lệ.' });
+    }
+
+    return reply.code(500).send({
+      code: 'INTERNAL_ERROR',
+      message: 'Đã xảy ra lỗi trong quá trình tạo thẻ. Vui lòng thử lại sau.',
+    });
+  });
+
+  app.post('/api/boards/:boardId/lists/:listId/cards', async (request, reply) => {
+    const paramsParsed = cardCreateParamsSchema.safeParse(request.params);
+    if (!paramsParsed.success) {
+      throw new CardCreateError(400, 'VALIDATION_ERROR', 'Dữ liệu thẻ không hợp lệ.');
+    }
+
+    const bodyParsed = cardCreateBodySchema.safeParse(request.body);
+    if (!bodyParsed.success) {
+      const customIssue = bodyParsed.error.issues.find(issue => issue.path[0] === 'title' && issue.code === 'custom');
+      throw new CardCreateError(400, 'VALIDATION_ERROR', customIssue?.message ?? 'Dữ liệu thẻ không hợp lệ.');
+    }
+
+    const record = await service.create(
+      { userId: request.userId! },
+      {
+        boardId: paramsParsed.data.boardId,
+        listId: paramsParsed.data.listId,
+        title: bodyParsed.data.title,
+      },
+    );
+
+    const dto: CardDto<string> = {
+      id: record.id,
+      listId: record.listId,
+      title: record.title,
+      position: record.position,
+      createdAt: record.createdAt.toISOString(),
+      updatedAt: record.updatedAt.toISOString(),
+    };
+
+    return reply.code(201).send({ data: dto });
+  });
+}
