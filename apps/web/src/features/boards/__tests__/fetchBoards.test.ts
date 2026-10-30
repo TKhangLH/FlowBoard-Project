@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createElement } from 'react'
 
 vi.mock('../../../dataMode', () => ({ isMockMode: () => false }))
 
+import { renderToString } from 'react-dom/server'
 import { useBoardStore } from '../stores/useBoardStore'
+import { KanbanBoard } from '../components/KanbanBoard'
 
 describe('fetchBoards', () => {
   const workspaceId = 'workspace-1'
@@ -59,6 +62,9 @@ describe('fetchBoards', () => {
     expect(updatedBoard?.name).toBe('Board đã cập nhật')
     expect(updatedBoard?.description).toBe('Mô tả mới')
     expect(updatedBoard?.role).toBe('Admin')
+    expect(
+      renderToString(createElement(KanbanBoard, { board: updatedBoard!, onBack: () => {} })),
+    ).toContain('Thêm danh sách')
     expect(updatedBoard?.lists).toEqual([
       {
         id: 'list-1',

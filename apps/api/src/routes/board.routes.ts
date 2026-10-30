@@ -63,7 +63,10 @@ export async function boardRoutes(
         name: parsed.data.name,
         description: parsed.data.description,
       });
-      return reply.status(201).send({ message: 'Tạo bảng thành công', data: board });
+      return reply.status(201).send({
+        message: 'Tạo bảng thành công',
+        data: { ...board, role: 'Admin' },
+      });
     } catch (err: any) {
       if (err instanceof BoardError) {
         return reply.code(err.statusCode).send({ message: err.message });

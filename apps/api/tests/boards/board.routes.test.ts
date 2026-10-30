@@ -68,7 +68,7 @@ describe('Board routes - PBI-008', () => {
     });
 
     expect(res.statusCode).toBe(201);
-    expect(res.json().data).toMatchObject({ name: 'FlowBoard MVP', workspaceId });
+    expect(res.json().data).toMatchObject({ name: 'FlowBoard MVP', workspaceId, role: 'Admin' });
     expect(boardRepo.createCallCount).toBe(1);
   });
 
@@ -188,7 +188,9 @@ describe('Board routes - PBI-008', () => {
     boardRepo.boards.set(older.id, older);
     boardRepo.boards.set(newer.id, newer);
     boardRepo.members.set(older.id, new Set([user.id]));
+    boardRepo.memberRoles.set(older.id, new Map([[user.id, 'Member']]));
     boardRepo.members.set(newer.id, new Set([user.id]));
+    boardRepo.memberRoles.set(newer.id, new Map([[user.id, 'Observer']]));
 
     const otherUserId = randomUUID();
     boardRepo.boards.set('b-other', { ...older, id: 'b-other', name: 'Không thuộc về user' });
@@ -203,6 +205,7 @@ describe('Board routes - PBI-008', () => {
 
     expect(res.statusCode).toBe(200);
     expect(res.json().data.map((b: { id: string }) => b.id)).toEqual(['b-new', 'b-old']);
+    expect(res.json().data.map((b: { role: string }) => b.role)).toEqual(['Observer', 'Member']);
     expect(res.json().data.map((b: { name: string }) => b.name)).not.toContain('Không thuộc về user');
   });
 });
