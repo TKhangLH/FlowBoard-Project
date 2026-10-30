@@ -110,4 +110,25 @@ export const MOCK_BOARDS: Board[] = [
     createdAt: '2026-10-27T11:00:00.000Z',
     lists: [],
   },
+
+  /* Mock Observer Board */
+  {
+    id: 'board-observer-preview',
+    name: 'Dự án FlowBoard (Chỉ xem)',
+    workspaceId: 'ws-default-1',
+    role: 'Observer',
+    description: 'Bảng mẫu với vai trò Observer phục vụ kiểm thử giao diện phân quyền',
+    createdAt: '2026-10-28T08:00:00.000Z',
+    lists: [
+      {
+        id: 'obs-l1',
+        title: 'Tài liệu tham khảo',
+        cards: [
+          { id: 'obs-c1', title: 'Hướng dẫn sử dụng hệ thống' },
+          { id: 'obs-c2', title: 'Quy trình kiểm thử chất lượng' },
+        ],
+      },
+    ],
+  },
 ]
+

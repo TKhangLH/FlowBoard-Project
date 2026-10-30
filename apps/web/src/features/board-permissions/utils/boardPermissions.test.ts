@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { BOARD_ACTIONS, BOARD_ROLES } from '../constants/boardPermission.constants'
 import type { BoardAction, BoardRole } from '../types/boardPermission.types'
-import { canBoard, parseBoardRole } from './boardPermissions'
+import { canBoard, normalizeBoardRole, parseBoardRole } from './boardPermissions'
 
 const CONTENT: BoardAction[] = [
   'list:create',
@@ -77,3 +77,68 @@ describe('parseBoardRole', () => {
     }
   })
 })
+
+describe('normalizeBoardRole', () => {
+  it('chuẩn hóa đúng 3 role PascalCase từ Backend schema / API contract', () => {
+    expect(normalizeBoardRole('Admin')).toBe('ADMIN')
+    expect(normalizeBoardRole('Member')).toBe('MEMBER')
+    expect(normalizeBoardRole('Observer')).toBe('OBSERVER')
+  })
+
+  it('chấp nhận đúng 3 role UPPERCASE nội bộ', () => {
+    expect(normalizeBoardRole('ADMIN')).toBe('ADMIN')
+    expect(normalizeBoardRole('MEMBER')).toBe('MEMBER')
+    expect(normalizeBoardRole('OBSERVER')).toBe('OBSERVER')
+  })
+
+  it('từ chối nghiêm ngặt vai trò Workspace (không suy Board role từ Workspace role)', () => {
+    expect(normalizeBoardRole('OWNER')).toBeNull()
+    expect(normalizeBoardRole('Owner')).toBeNull()
+    expect(normalizeBoardRole('owner')).toBeNull()
+  })
+
+  it('từ chối vai trò không hỗ trợ hoặc viết thường', () => {
+    expect(normalizeBoardRole('Guest')).toBeNull()
+    expect(normalizeBoardRole('guest')).toBeNull()
+    expect(normalizeBoardRole('admin')).toBeNull()
+    expect(normalizeBoardRole('member')).toBeNull()
+    expect(normalizeBoardRole('observer')).toBeNull()
+    expect(normalizeBoardRole('Admin ')).toBeNull()
+    expect(normalizeBoardRole(' Member')).toBeNull()
+    expect(normalizeBoardRole('')).toBeNull()
+    expect(normalizeBoardRole('   ')).toBeNull()
+  })
+
+  it('từ chối các kiểu dữ liệu phi chuỗi', () => {
+    const invalidTypes: unknown[] = [
+      undefined,
+      null,
+      0,
+      1,
+      true,
+      false,
+      {},
+      [],
+      ['Admin'],
+      { role: 'Admin' },
+    ]
+    for (const val of invalidTypes) {
+      expect(normalizeBoardRole(val)).toBeNull()
+    }
+  })
+
+  it('kết hợp an toàn với canBoard', () => {
+    const adminRole = normalizeBoardRole('Admin')
+    const memberRole = normalizeBoardRole('Member')
+    const observerRole = normalizeBoardRole('Observer')
+    const workspaceOwnerRole = normalizeBoardRole('OWNER')
+
+    expect(canBoard(adminRole, 'board:delete')).toBe(true)
+    expect(canBoard(memberRole, 'board:delete')).toBe(false)
+    expect(canBoard(memberRole, 'list:create')).toBe(true)
+    expect(canBoard(observerRole, 'list:create')).toBe(false)
+    expect(canBoard(observerRole, 'board:view')).toBe(true)
+    expect(canBoard(workspaceOwnerRole, 'board:view')).toBe(false)
+  })
+})
+

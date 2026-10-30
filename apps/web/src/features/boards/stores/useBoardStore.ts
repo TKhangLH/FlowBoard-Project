@@ -51,10 +51,17 @@ function mapApiBoard(board: ApiBoard): Board {
 }
 
 function getApiErrorMessage(error: unknown): string {
-  if (error instanceof ApiError) return error.message
+  if (error instanceof ApiError) {
+    if (error.status === 403) {
+      return BOARD_ERROR_MESSAGES.FORBIDDEN
+    }
+    return error.message
+  }
   if (error instanceof TypeError) return 'Không thể kết nối máy chủ. Hãy kiểm tra API đang chạy.'
   return BOARD_ERROR_MESSAGES.SYSTEM_ERROR
 }
+
+
 
 const safeStorage = {
   getItem: (name: string): string | null => {
