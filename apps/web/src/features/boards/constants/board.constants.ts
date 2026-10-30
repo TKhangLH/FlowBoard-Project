@@ -23,3 +23,13 @@ export const LIST_ERROR_MESSAGES = {
   RENAME_SYSTEM_ERROR: 'Đã xảy ra lỗi trong quá trình đổi tên. Vui lòng thử lại sau.',
   DELETE_CONFIRMATION: 'Danh sách này đang chứa thẻ. Bạn có chắc chắn muốn xóa toàn bộ không?',
 } as const
+
+export const CARD_ERROR_MESSAGES = {
+  EMPTY_TITLE: 'Tiêu đề thẻ không được để trống',
+  WHITESPACE_ONLY_TITLE: 'Tiêu đề thẻ không được để trống hoặc chỉ chứa khoảng trắng',
+  MAX_REACHED: 'Danh sách đã đạt số lượng thẻ tối đa',
+  TITLE_TOO_LONG: (max: number = CARD_TITLE_MAX_LENGTH) =>
+    `Tiêu đề thẻ quá dài, tối đa ${max} ký tự`,
+  SYSTEM_ERROR: 'Đã xảy ra lỗi trong quá trình tạo thẻ. Vui lòng thử lại sau.',
+  API_NOT_AVAILABLE: 'API tạo thẻ chưa được tích hợp.',
+} as const

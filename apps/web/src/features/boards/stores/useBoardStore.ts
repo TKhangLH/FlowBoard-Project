@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
-import type { Board, BoardList, CreateBoardInput } from '../types/board.types'
+import type { Board, BoardCardItem, BoardList, CreateBoardInput } from '../types/board.types'
 import { MOCK_BOARDS } from '../data/mockBoards'
 import {
   BOARD_NAME_MAX_LENGTH,
@@ -8,10 +8,23 @@ import {
   LIST_NAME_MAX_LENGTH,
   MAX_LISTS_PER_BOARD,
   LIST_ERROR_MESSAGES,
+  MAX_CARDS_PER_LIST,
+  CARD_ERROR_MESSAGES,
 } from '../constants/board.constants'
+import { createCardSchema } from '../schemas/cardSchema'
 import { isMockMode } from '../../../dataMode'
 import { apiRequest, ApiError } from '../../../api'
 import { useAuthStore } from '../../auth/stores/useAuthStore'
+
+let cardIdSequence = 0
+
+function createUniqueCardId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `card-${crypto.randomUUID()}`
+  }
+  cardIdSequence += 1
+  return `card-${Date.now()}-${cardIdSequence}`
+}
 
 export interface BoardState {
   boards: Board[]
@@ -20,6 +33,7 @@ export interface BoardState {
   errorMessage: string | null
   simulateSystemError: boolean
   simulateListError: boolean
+  simulateCardError: boolean
 
   getBoardsByWorkspace: (workspaceId: string) => Board[]
   getBoardById: (id: string) => Board | undefined
@@ -27,6 +41,7 @@ export interface BoardState {
   setCurrentBoardId: (id: string | null) => void
   setSimulateSystemError: (simulate: boolean) => void
   setSimulateListError: (simulate: boolean) => void
+  setSimulateCardError: (simulate: boolean) => void
   clearError: () => void
 
   createBoard: (
@@ -45,6 +60,12 @@ export interface BoardState {
   ) => Promise<{ success: boolean; error?: string }>
 
   deleteList: (boardId: string, listId: string) => Promise<{ success: boolean; error?: string }>
+
+  addCard: (
+    boardId: string,
+    listId: string,
+    title: string
+  ) => Promise<{ success: boolean; card?: BoardCardItem; error?: string }>
 }
 
 interface ApiBoard {
@@ -118,6 +139,7 @@ export const useBoardStore = create<BoardState>()(
       errorMessage: null,
       simulateSystemError: false,
       simulateListError: false,
+      simulateCardError: false,
 
       getBoardsByWorkspace: (workspaceId: string) => {
         return get().boards.filter((b) => b.workspaceId === workspaceId)
@@ -179,6 +201,10 @@ export const useBoardStore = create<BoardState>()(
 
       setSimulateListError: (simulate: boolean) => {
         set({ simulateListError: simulate })
+      },
+
+      setSimulateCardError: (simulate: boolean) => {
+        set({ simulateCardError: simulate })
       },
 
       clearError: () => {
@@ -388,6 +414,59 @@ export const useBoardStore = create<BoardState>()(
         }))
 
         return { success: true }
+      },
+
+      // ─── PBI-011: Tạo nhanh Card vào cuối List ────────────────────────────────
+      addCard: async (boardId: string, listId: string, title: string) => {
+        const parsed = createCardSchema.safeParse({ boardId, listId, title })
+        if (!parsed.success) {
+          const errorMsg = parsed.error.issues[0]?.message || CARD_ERROR_MESSAGES.EMPTY_TITLE
+          return { success: false, error: errorMsg }
+        }
+
+        if (!isMockMode()) {
+          return { success: false, error: CARD_ERROR_MESSAGES.API_NOT_AVAILABLE }
+        }
+
+        if (get().simulateCardError) {
+          return { success: false, error: CARD_ERROR_MESSAGES.SYSTEM_ERROR }
+        }
+
+        const board = get().getBoardById(parsed.data.boardId)
+        if (!board) {
+          return { success: false, error: 'Không tìm thấy bảng.' }
+        }
+
+        const list = board.lists.find((l) => l.id === parsed.data.listId)
+        if (!list) {
+          return { success: false, error: 'Không tìm thấy danh sách.' }
+        }
+
+        if (list.cards.length >= MAX_CARDS_PER_LIST) {
+          return { success: false, error: CARD_ERROR_MESSAGES.MAX_REACHED }
+        }
+
+        const newCard: BoardCardItem = {
+          id: createUniqueCardId(),
+          title: parsed.data.title,
+        }
+
+        set((state) => ({
+          boards: state.boards.map((b) =>
+            b.id === parsed.data.boardId
+              ? {
+                  ...b,
+                  lists: b.lists.map((l) =>
+                    l.id === parsed.data.listId
+                      ? { ...l, cards: [...l.cards, newCard] }
+                      : l
+                  ),
+                }
+              : b
+          ),
+        }))
+
+        return { success: true, card: newCard }
       },
     }),
     {

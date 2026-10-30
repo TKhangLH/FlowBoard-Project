@@ -62,11 +62,11 @@ export function DeleteListConfirmModal({
             <div>
               <h2
                 id="delete-list-title"
-                className="text-base font-semibold leading-6 text-slate-100"
+                className="text-base font-semibold leading-6 text-[var(--clr-text)]"
               >
                 Xác nhận xóa danh sách
               </h2>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-[var(--clr-text-muted)]">
                 Hành động này sẽ xóa danh sách và toàn bộ thẻ bên trong
               </p>
             </div>
@@ -74,7 +74,7 @@ export function DeleteListConfirmModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-200 focus:outline-none"
+            className="rounded-lg p-1 text-[var(--clr-text-muted)] hover:bg-[var(--clr-surface-hover)] hover:text-[var(--clr-text)] focus:outline-none"
             aria-label="Đóng"
           >
             <X className="h-5 w-5" />
@@ -84,12 +84,12 @@ export function DeleteListConfirmModal({
         <div className="my-4 rounded-xl border border-rose-500/20 bg-rose-500/5 p-4">
           <p
             id="delete-list-description"
-            className="text-sm font-medium text-rose-200 leading-relaxed"
+            className="text-sm font-medium text-[var(--clr-text)] leading-relaxed"
           >
             {LIST_ERROR_MESSAGES.DELETE_CONFIRMATION}
           </p>
-          <div className="mt-2 text-xs text-slate-300">
-            Danh sách: <strong className="text-white font-semibold">{listTitle}</strong> ({cardCount} thẻ)
+          <div className="mt-2 text-xs text-[var(--clr-text-secondary)]">
+            Danh sách: <strong className="text-[var(--clr-text)] font-semibold">{listTitle}</strong> ({cardCount} thẻ)
           </div>
         </div>
 
@@ -97,7 +97,7 @@ export function DeleteListConfirmModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl border border-slate-700 bg-slate-800/80 px-4 py-2 text-sm font-medium text-slate-300 transition-colors hover:bg-slate-700 hover:text-white focus:outline-none"
+            className="rounded-xl border border-[var(--clr-border-input)] bg-[var(--clr-surface-modal)] px-4 py-2 text-sm font-medium text-[var(--clr-text-secondary)] transition-colors hover:bg-[var(--clr-surface-hover)] hover:text-[var(--clr-text)] focus:outline-none"
           >
             Hủy
           </button>

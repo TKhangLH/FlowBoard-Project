@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react'
 import { Trash2, AlertCircle, X, Check } from 'lucide-react'
 import type { BoardList } from '../types/board.types'
 import { KanbanCard } from './KanbanCard'
+import { AddCardForm } from './AddCardForm'
 import { DeleteListConfirmModal } from './DeleteListConfirmModal'
 import { useBoardStore } from '../stores/useBoardStore'
 import { LIST_ERROR_MESSAGES, LIST_NAME_MAX_LENGTH } from '../constants/board.constants'
@@ -239,6 +240,8 @@ export function KanbanColumn({ boardId, list, index }: KanbanColumnProps) {
             ))}
           </ul>
         )}
+
+        <AddCardForm boardId={boardId} listId={list.id} />
       </section>
 
       <DeleteListConfirmModal
