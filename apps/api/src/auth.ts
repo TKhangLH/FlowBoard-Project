@@ -2,6 +2,7 @@ import type { Config } from './config.js';
 import type { Passwords } from './password.js';
 import type { Repository } from './repository.js';
 import { digest, type Tokens } from './tokens.js';
+import { atStep } from './diagnostics.js';
 
 export const LOGIN_MESSAGE = 'Email hoặc mật khẩu không đúng. Vui lòng thử lại.';
 
@@ -22,9 +23,9 @@ export function createAuth(
 
   return {
     async login(email: string, password: string) {
-      const result = await repo.transaction(async tx => {
-        const attempt = await tx.lockAttempt(digest(email), now());
-        const user = await tx.findUser(email);
+      const result = await atStep('login.transaction', () => repo.transaction(async tx => {
+        const attempt = await atStep('login.lock_attempt', () => tx.lockAttempt(digest(email), now()));
+        const user = await atStep('login.find_user', () => tx.findUser(email));
         const checkedAt = now();
         const lockedUntil = Math.max(
           attempt.lockedUntil?.getTime() ?? 0,
@@ -34,7 +35,7 @@ export function createAuth(
           return new AuthError(429, LOGIN_MESSAGE, Math.ceil((lockedUntil - checkedAt.getTime()) / 1000));
         }
 
-        const matches = await passwords.verify(password, user?.passwordHash ?? null);
+        const matches = await atStep('login.verify_password', () => passwords.verify(password, user?.passwordHash ?? null));
         const time = now();
         const previousFailures = lockedUntil > 0
           ? 0
@@ -44,13 +45,13 @@ export function createAuth(
           ? new Date(time.getTime() + config.lockSeconds * 1000)
           : null;
         attempt.updatedAt = time;
-        await tx.saveAttempt(attempt);
+        await atStep('login.save_attempt', () => tx.saveAttempt(attempt));
 
         if (user) {
           user.failedLoginCount = attempt.failedLoginCount;
           user.lockedUntil = attempt.lockedUntil;
           user.updatedAt = time;
-          await tx.saveLoginState(user);
+          await atStep('login.save_user', () => tx.saveLoginState(user));
         }
 
         if (!matches || !user) {
@@ -61,8 +62,8 @@ export function createAuth(
           );
         }
 
-        const pair = await tokens.issue(user.id);
-        await tx.insertRefresh(pair.record);
+        const pair = await atStep('login.issue_tokens', () => tokens.issue(user.id));
+        await atStep('login.insert_refresh', () => tx.insertRefresh(pair.record));
         return {
           ...pair,
           user: {
@@ -72,7 +73,7 @@ export function createAuth(
             isEmailVerified: user.emailVerifiedAt !== null,
           },
         };
-      });
+      }));
 
       if (result instanceof AuthError) throw result;
       return result;

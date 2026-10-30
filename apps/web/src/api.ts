@@ -1,3 +1,6 @@
+import { isMockMode } from './dataMode'
+import { mockApiRequest } from './mock/mockApi'
+
 export class ApiError extends Error {
   readonly status: number
 
@@ -68,11 +71,8 @@ export async function apiRequest<T>(
     const headers = new Headers(init.headers)
     if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`)
 
-    return fetch(path, {
-      ...init,
-      headers,
-      credentials: 'include',
-    })
+    const requestInit = { ...init, headers, credentials: 'include' as const }
+    return isMockMode() ? mockApiRequest(path, requestInit) : fetch(path, requestInit)
   }
 
   let response = await send(options.accessToken)

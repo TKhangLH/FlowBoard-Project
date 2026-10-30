@@ -8,11 +8,8 @@ import { AUTH_ERROR_CODES, AUTH_MESSAGES } from '../constants/auth.constants'
 type FieldName = 'email' | 'password'
 type FieldErrors = Partial<Record<FieldName, string>>
 
-const inputBaseClass =
-  'block w-full rounded-lg border bg-gray-900/70 px-3 py-2.5 text-sm text-gray-100 placeholder:text-gray-500 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 read-only:opacity-70'
-
 export interface LoginFormProps {
-  /** Hiển thị thông báo thành công của đăng nhập bằng email và mật khẩu (do LoginPage quản lý). */
+  /** thông báo thành công của đăng nhập bằng email v*/
   showSuccess: boolean
   /** Gọi khi login trả về true. */
   onLoginSuccess: () => void
@@ -95,11 +92,20 @@ export function LoginForm({ showSuccess, onLoginSuccess, onFeedbackReset }: Logi
     }
   }
 
+  const inputBase = {
+    backgroundColor: 'var(--clr-surface-input)',
+    color: 'var(--clr-text)',
+  } as const
+
   return (
     <form onSubmit={handleSubmit} noValidate className="space-y-5" aria-label="Đăng nhập">
       {/* Email */}
       <div>
-        <label htmlFor={emailId} className="mb-1.5 block text-sm font-medium text-gray-200">
+        <label
+          htmlFor={emailId}
+          className="mb-1.5 block text-sm font-medium"
+          style={{ color: 'var(--clr-text-secondary)' }}
+        >
           Email
         </label>
         <input
@@ -115,11 +121,14 @@ export function LoginForm({ showSuccess, onLoginSuccess, onFeedbackReset }: Logi
           readOnly={isLoading}
           aria-invalid={Boolean(fieldErrors.email)}
           aria-describedby={fieldErrors.email ? emailErrorId : undefined}
-          className={`${inputBaseClass} ${fieldErrors.email ? 'border-red-500' : 'border-gray-700 hover:border-gray-500'
-            }`}
+          className="block w-full rounded-lg border px-3 py-2.5 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 read-only:opacity-70 placeholder:opacity-60"
+          style={{
+            ...inputBase,
+            borderColor: fieldErrors.email ? '#ef4444' : 'var(--clr-border-input)',
+          }}
         />
         {fieldErrors.email && (
-          <p id={emailErrorId} className="mt-1.5 text-xs text-red-300">
+          <p id={emailErrorId} className="mt-1.5 text-xs text-red-400">
             {fieldErrors.email}
           </p>
         )}
@@ -128,7 +137,11 @@ export function LoginForm({ showSuccess, onLoginSuccess, onFeedbackReset }: Logi
       {/* Mật khẩu */}
       <div>
         <div className="mb-1.5 flex items-center justify-between gap-3">
-          <label htmlFor={passwordId} className="block text-sm font-medium text-gray-200">
+          <label
+            htmlFor={passwordId}
+            className="block text-sm font-medium"
+            style={{ color: 'var(--clr-text-secondary)' }}
+          >
             Mật khẩu
           </label>
           <div className="flex items-center gap-1.5 text-xs">
@@ -136,11 +149,19 @@ export function LoginForm({ showSuccess, onLoginSuccess, onFeedbackReset }: Logi
               type="button"
               disabled
               aria-describedby={forgotNoteId}
-              className="cursor-not-allowed text-gray-500"
+              className="cursor-not-allowed"
+              style={{ color: 'var(--clr-text-faint)' }}
             >
               Quên mật khẩu?
             </button>
-            <span id={forgotNoteId} className="rounded bg-gray-800 px-1.5 py-0.5 text-gray-400">
+            <span
+              id={forgotNoteId}
+              className="rounded px-1.5 py-0.5"
+              style={{
+                backgroundColor: 'var(--clr-surface-badge)',
+                color: 'var(--clr-text-muted)',
+              }}
+            >
               Sắp có
             </span>
           </div>
@@ -158,8 +179,11 @@ export function LoginForm({ showSuccess, onLoginSuccess, onFeedbackReset }: Logi
             readOnly={isLoading}
             aria-invalid={Boolean(fieldErrors.password)}
             aria-describedby={fieldErrors.password ? passwordErrorId : undefined}
-            className={`${inputBaseClass} pr-11 ${fieldErrors.password ? 'border-red-500' : 'border-gray-700 hover:border-gray-500'
-              }`}
+            className="block w-full rounded-lg border px-3 py-2.5 pr-11 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 read-only:opacity-70 placeholder:opacity-60"
+            style={{
+              ...inputBase,
+              borderColor: fieldErrors.password ? '#ef4444' : 'var(--clr-border-input)',
+            }}
           />
           <button
             type="button"
@@ -167,7 +191,8 @@ export function LoginForm({ showSuccess, onLoginSuccess, onFeedbackReset }: Logi
             aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
             aria-pressed={showPassword}
             aria-controls={passwordId}
-            className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-lg text-gray-400 transition-colors hover:text-gray-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-400"
+            className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-lg transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-400"
+            style={{ color: 'var(--clr-text-muted)' }}
           >
             {showPassword ? (
               <Eye className="h-5 w-5" aria-hidden="true" />
@@ -177,7 +202,7 @@ export function LoginForm({ showSuccess, onLoginSuccess, onFeedbackReset }: Logi
           </button>
         </div>
         {fieldErrors.password && (
-          <p id={passwordErrorId} className="mt-1.5 text-xs text-red-300">
+          <p id={passwordErrorId} className="mt-1.5 text-xs text-red-400">
             {fieldErrors.password}
           </p>
         )}
@@ -187,7 +212,7 @@ export function LoginForm({ showSuccess, onLoginSuccess, onFeedbackReset }: Logi
       {errorMessage && (
         <div
           role="alert"
-          className="flex items-start gap-2 rounded-lg border border-red-500/40 bg-red-950/40 px-3 py-2.5 text-sm text-red-200"
+          className="flex items-start gap-2 rounded-lg border border-red-500/40 bg-red-950/40 px-3 py-2.5 text-sm text-red-300"
         >
           <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{errorMessage}</span>
@@ -200,17 +225,21 @@ export function LoginForm({ showSuccess, onLoginSuccess, onFeedbackReset }: Logi
             type="button"
             disabled
             aria-describedby={resendNoteId}
-            className="cursor-not-allowed rounded-lg border border-gray-700 px-3 py-1.5 text-gray-500"
+            className="cursor-not-allowed rounded-lg border px-3 py-1.5"
+            style={{
+              borderColor: 'var(--clr-border-input)',
+              color: 'var(--clr-text-faint)',
+            }}
           >
             Gửi lại email xác minh
           </button>
-          <span id={resendNoteId} className="text-xs text-gray-400">
+          <span id={resendNoteId} className="text-xs" style={{ color: 'var(--clr-text-muted)' }}>
             Chức năng đang được phát triển
           </span>
         </div>
       )}
 
-      {/* Thông báo thành công (dữ liệu giả từ store) */}
+      {/* Thông báo thành công */}
       {showSuccess && !errorMessage && (
         <div
           role="status"

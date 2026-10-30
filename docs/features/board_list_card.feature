@@ -119,33 +119,62 @@ Feature: Quản lý Board, List và Card (Nền tảng tĩnh - Sprint 1)
   # --- PBI-011: QUẢN LÝ CARD (THẺ CÔNG VIỆC) ---
   Scenario: Tạo nhanh thẻ công việc mới vào cuối danh sách
     Given Người dùng đang xem bảng có cột "Backlog"
-    When Người dùng nhấn "Thêm thẻ" ở dưới cùng của cột "Backlog"
+    When Người dùng nhấn nút "Thêm thẻ" ở dưới cùng của cột "Backlog"
     And Nhập tiêu đề thẻ là "Thiết kế giao diện Đăng nhập"
-    And Nhấn Enter
+    And Nhấn phím Enter
     Then Thẻ "Thiết kế giao diện Đăng nhập" được tạo thành công
     And Thẻ tự động xuất hiện ở vị trí cuối cùng trong cột "Backlog"
 
   Scenario: Tạo thẻ thất bại do tiêu đề trống (Validate bằng Zod)
-    Given Người dùng đang mở form "Thêm thẻ" ở cột "Backlog"
-    When Người dùng để trống tiêu đề thẻ
-    And Nhấn Enter hoặc nút "Thêm"
-    Then Hệ thống chặn thao tác gửi API
-    And Hiển thị thông báo lỗi "Tiêu đề thẻ không được để trống"
+    Given Người dùng đang xem bảng có cột "Backlog"
+    When Người dùng nhấn nút "Thêm thẻ" ở dưới cùng của cột "Backlog"
+    And Để trống tiêu đề thẻ
+    And Nhấn phím Enter
+    Then Hệ thống hiển thị thông báo lỗi "Tiêu đề thẻ không được để trống"
+    And Thẻ mới không được tạo trong cột "Backlog"
+
+  # --- Edge Case: Tạo thẻ với tiêu đề chỉ chứa khoảng trắng ---
+  Scenario: Tạo thẻ thất bại khi tiêu đề chỉ chứa khoảng trắng
+    Given Người dùng đang xem bảng có cột "Backlog"
+    When Người dùng nhấn nút "Thêm thẻ" ở dưới cùng của cột "Backlog"
+    And Nhập tiêu đề thẻ là "   " (chỉ khoảng trắng)
+    And Nhấn phím Enter
+    Then Hệ thống hiển thị thông báo lỗi "Tiêu đề thẻ không được để trống hoặc chỉ chứa khoảng trắng"
+    And Thẻ mới không được tạo trong cột "Backlog"
 
   # --- Edge Case: List đạt giới hạn số lượng Card ---
   Scenario: Tạo Card thất bại khi List đã đạt giới hạn số lượng Card
-    Given Người dùng đang xem bảng có cột "Backlog" đã chứa 500 thẻ công việc (giả định giới hạn)
-    When Người dùng nhấn "Thêm thẻ" ở dưới cùng của cột "Backlog"
-    And Nhập tiêu đề thẻ là "Thẻ thứ 501"
-    And Nhấn Enter
+    Given Người dùng đang xem bảng có cột "Backlog" đã chứa [CARD_MAX_LIMIT] thẻ công việc (giả định giới hạn)
+    When Người dùng nhấn nút "Thêm thẻ" ở dưới cùng của cột "Backlog"
+    And Nhập tiêu đề thẻ là "Thẻ thứ [CARD_MAX_LIMIT + 1]"
+    And Nhấn phím Enter
     Then Hệ thống hiển thị thông báo lỗi "Danh sách đã đạt số lượng thẻ tối đa"
-    And Thẻ "Thẻ thứ 501" không được tạo
+    And Thẻ "Thẻ thứ [CARD_MAX_LIMIT + 1]" không được tạo
 
   # --- Edge Case: Tiêu đề thẻ quá dài ---
   Scenario: Tạo thẻ thất bại khi tiêu đề quá dài
     Given Người dùng đang xem bảng có cột "Backlog"
-    When Người dùng nhấn "Thêm thẻ" ở dưới cùng của cột "Backlog"
+    When Người dùng nhấn nút "Thêm thẻ" ở dưới cùng của cột "Backlog"
     And Nhập tiêu đề thẻ là "chuỗi ký tự dài hơn [CARD_TITLE_MAX_LENGTH] ký tự để kiểm tra giới hạn tiêu đề thẻ này"
-    And Nhấn Enter
+    And Nhấn phím Enter
     Then Hệ thống hiển thị thông báo lỗi "Tiêu đề thẻ quá dài, tối đa [CARD_TITLE_MAX_LENGTH] ký tự"
     And Thẻ mới không được tạo
+
+  # --- Edge Case: Xử lý lỗi hệ thống khi tạo thẻ ---
+  Scenario: Xử lý lỗi hệ thống khi tạo thẻ công việc mới
+    Given Người dùng đang xem bảng có cột "Backlog"
+    And Hệ thống đang gặp sự cố khi tạo thẻ công việc (ví dụ: API trả về lỗi 500)
+    When Người dùng nhấn nút "Thêm thẻ" ở dưới cùng của cột "Backlog"
+    And Nhập tiêu đề thẻ là "Thẻ gặp lỗi"
+    And Nhấn phím Enter
+    Then Hệ thống hiển thị thông báo lỗi "Đã xảy ra lỗi trong quá trình tạo thẻ. Vui lòng thử lại sau."
+    And Thẻ "Thẻ gặp lỗi" không được tạo trên giao diện
+
+  # --- Edge Case: Tạo thẻ trong một List rỗng ---
+  Scenario: Tạo thẻ công việc mới vào một List rỗng
+    Given Người dùng đang xem bảng có cột "Inbox" và cột này đang rỗng
+    When Người dùng nhấn nút "Thêm thẻ" ở dưới cùng của cột "Inbox"
+    And Nhập tiêu đề thẻ là "Thẻ đầu tiên"
+    And Nhấn phím Enter
+    Then Thẻ "Thẻ đầu tiên" được tạo thành công
+    And Thẻ tự động xuất hiện ở vị trí đầu tiên (và cuối cùng) trong cột "Inbox"
