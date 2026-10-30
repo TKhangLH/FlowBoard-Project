@@ -1,47 +1,118 @@
-import { randomUUID } from 'node:crypto';
-import { SignJWT, jwtVerify } from 'jose';
-import argon2 from 'argon2';
 import type { Config } from './config.js';
-import { users } from './db/schema.js';
-import { db } from './db/db.js';
-import { eq } from 'drizzle-orm';
+import type { Passwords } from './password.js';
+import type { Repository } from './repository.js';
+import { digest, type Tokens } from './tokens.js';
+import { atStep } from './diagnostics.js';
 
-const key = (secret: string) => new TextEncoder().encode(secret);
+export const LOGIN_MESSAGE = 'Email hoặc mật khẩu không đúng. Vui lòng thử lại.';
 
-export async function hashPassword(password: string) {
-  return argon2.hash(password);
+export class AuthError extends Error {
+  constructor(public status: number, message: string, public retryAfter?: number) {
+    super(message);
+  }
 }
 
-export async function verifyPassword(password: string, hash: string | null) {
-  if (!hash) return false;
-  return argon2.verify(hash, password);
-}
+export function createAuth(
+  repo: Repository,
+  passwords: Passwords,
+  tokens: Tokens,
+  config: Config,
+  now: () => Date,
+) {
+  const denied = () => new AuthError(401, 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.');
 
-export function createAccessToken(config: Config, userId: string, issued: number) {
-  return new SignJWT({})
-    .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
-    .setSubject(userId)
-    .setJti(randomUUID())
-    .setIssuedAt(issued)
-    .setExpirationTime(issued + config.accessTtl)
-    .setIssuer(config.issuer)
-    .setAudience(config.audience)
-    .sign(key(config.jwtSecret));
-}
+  return {
+    async login(email: string, password: string) {
+      const result = await atStep('login.transaction', () => repo.transaction(async tx => {
+        const attempt = await atStep('login.lock_attempt', () => tx.lockAttempt(digest(email), now()));
+        const user = await atStep('login.find_user', () => tx.findUser(email));
+        const checkedAt = now();
+        const lockedUntil = Math.max(
+          attempt.lockedUntil?.getTime() ?? 0,
+          user?.lockedUntil?.getTime() ?? 0,
+        );
+        if (lockedUntil > checkedAt.getTime()) {
+          return new AuthError(429, LOGIN_MESSAGE, Math.ceil((lockedUntil - checkedAt.getTime()) / 1000));
+        }
 
-export async function verifyAccessToken(config: Config, raw: string) {
-  const { payload } = await jwtVerify(raw, key(config.jwtSecret), {
-    algorithms: ['HS256'],
-    issuer: config.issuer,
-    audience: config.audience,
-    requiredClaims: ['sub', 'jti', 'iat', 'exp'],
-  });
-  return payload as { sub: string; jti: string; iat: number; exp: number };
-}
+        const matches = await atStep('login.verify_password', () => passwords.verify(password, user?.passwordHash ?? null));
+        const time = now();
+        const previousFailures = lockedUntil > 0
+          ? 0
+          : Math.max(attempt.failedLoginCount, user?.failedLoginCount ?? 0);
+        attempt.failedLoginCount = matches ? 0 : previousFailures + 1;
+        attempt.lockedUntil = !matches && attempt.failedLoginCount >= config.maxFailures
+          ? new Date(time.getTime() + config.lockSeconds * 1000)
+          : null;
+        attempt.updatedAt = time;
+        await atStep('login.save_attempt', () => tx.saveAttempt(attempt));
 
-export async function authenticateUser(email: string, password: string) {
-  const [user] = await db.select().from(users).where(eq(users.email, email));
-  if (!user) return null;
-  const ok = await verifyPassword(password, user.passwordHash);
-  return ok ? user : null;
+        if (user) {
+          user.failedLoginCount = attempt.failedLoginCount;
+          user.lockedUntil = attempt.lockedUntil;
+          user.updatedAt = time;
+          await atStep('login.save_user', () => tx.saveLoginState(user));
+        }
+
+        if (!matches || !user) {
+          return new AuthError(
+            attempt.lockedUntil ? 429 : 401,
+            LOGIN_MESSAGE,
+            attempt.lockedUntil ? config.lockSeconds : undefined,
+          );
+        }
+
+        const pair = await atStep('login.issue_tokens', () => tokens.issue(user.id));
+        await atStep('login.insert_refresh', () => tx.insertRefresh(pair.record));
+        return {
+          ...pair,
+          user: {
+            id: user.id,
+            email: user.email,
+            name: user.fullName,
+            isEmailVerified: user.emailVerifiedAt !== null,
+          },
+        };
+      }));
+
+      if (result instanceof AuthError) throw result;
+      return result;
+    },
+
+    async refresh(raw: string) {
+      const claims = await tokens.verify(raw, 'refresh').catch(() => { throw denied(); });
+      const result = await repo.transaction(async tx => {
+        if (!await tx.lockUser(claims.sub)) return denied();
+        const record = await tx.findRefresh(claims.jti);
+        const time = now();
+        if (!record || record.userId !== claims.sub || record.tokenHash !== digest(raw)) return denied();
+        if (record.usedAt) {
+          await tx.revokeFamily(record.userId, record.familyId, time);
+          return denied();
+        }
+        if (record.revokedAt || record.expiresAt <= time) return denied();
+
+        const pair = await tokens.issue(record.userId, record.familyId);
+        await tx.useRefresh(record.id, time);
+        await tx.insertRefresh(pair.record);
+        return pair;
+      });
+
+      if (result instanceof AuthError) throw result;
+      return result;
+    },
+
+    async logout(raw?: string) {
+      if (!raw) return;
+      const claims = await tokens.verify(raw, 'refresh').catch(() => null);
+      if (!claims) return;
+      await repo.transaction(async tx => {
+        if (!await tx.lockUser(claims.sub)) return;
+        const record = await tx.findRefresh(claims.jti);
+        if (record && record.userId === claims.sub && record.tokenHash === digest(raw)) {
+          await tx.revokeFamily(record.userId, record.familyId, now());
+        }
+      });
+    },
+  };
 }

@@ -1,28 +1,46 @@
+import pg from 'pg';
+import { config as loadEnv } from 'dotenv';
+import { resolve } from 'node:path';
 import { buildApp } from './src/app.js';
 import { readConfig } from './src/config.js';
-import { workspaceRoutes } from './src/routes/workspace.routes.js';
-import { pool } from './src/db/db.js';
-import { config as dotenvConfig } from 'dotenv';
-import { resolve } from 'path';
+import { createDatabase } from './src/db/db.js';
+import { createRepository } from './src/db/repository.js';
+import { createWorkspaceRepository } from './src/repository.js';
+import { createBoardRepository } from './src/boards/board.repository.js';
+import { createBoardOperationsRepository } from './src/authorization/operations.repository.js';
+import { startAttemptCleanup } from './src/attempt-cleanup.js';
 
-dotenvConfig({ path: resolve(process.cwd(), '.env') });
-dotenvConfig({ path: resolve(process.cwd(), '../../.env') });
+loadEnv({ path: resolve(process.cwd(), '.env') });
+loadEnv({ path: resolve(process.cwd(), '../../.env') });
 
 async function start() {
   const config = readConfig(process.env);
+  const pool = new pg.Pool({ connectionString: config.databaseUrl, connectionTimeoutMillis: 5000 });
   pool.on('error', () => console.error('Database connection failed (details withheld)'));
   try {
-    const app = await buildApp({ config, logger: true });
-    app.register(workspaceRoutes);
-    app.get('/health', async () => ({ status: 'FlowBoard API is running' }));
+    const repo = createRepository(pool);
+    const workspaceRepo = createWorkspaceRepository(createDatabase(pool));
+    const boardRepo = createBoardRepository(createDatabase(pool));
+    const boardOperationsRepo = createBoardOperationsRepository(pool);
+    const app = await buildApp({ config, repo, workspaceRepo, boardRepo, boardOperationsRepo, logger: true });
+    let cleanup: ReturnType<typeof startAttemptCleanup> | undefined;
+    app.addHook('onListen', async () => {
+      cleanup = startAttemptCleanup({ repo, config,
+        onDeleted: count => app.log.info({ event: 'login_attempts_cleanup', deleted: count }, 'Attempt cleanup completed'),
+        onError: failure => app.log.error({ event: 'login_attempts_cleanup_failed', ...failure }, 'Attempt cleanup failed (details withheld)'),
+      });
+    });
+    app.addHook('onClose', async () => { await cleanup?.stop(); await pool.end(); });
+    for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => { void app.close(); });
     await app.listen({ port: config.port, host: '0.0.0.0' });
-    console.log(`Server is running at http://localhost:${config.port}`);
-  } catch {
+  } catch (err) {
     await pool.end();
-    throw new Error('Startup failed (details withheld)');
+    throw err;
   }
 }
-start().catch(() => {
-  console.error('Startup failed: check configuration and services (values withheld)');
+
+start().catch((err) => {
+  console.error(' CHI TIẾT LỖI GỐC KHIẾN SERVER SẬP:');
+  console.error(err);
   process.exitCode = 1;
 });

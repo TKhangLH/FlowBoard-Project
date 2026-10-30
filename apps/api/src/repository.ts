@@ -1,7 +1,8 @@
-<<<<<<< HEAD
-import { and, eq } from 'drizzle-orm';
-import { db } from './db/db.js';
+import { and, eq, sql } from 'drizzle-orm';
+import type { Database } from './db/db.js';
 import {
+  loginAttempts,
+  refreshTokens,
   users,
   workspaces,
   workspaceMembers,
@@ -10,11 +11,13 @@ import {
   type User,
 } from './db/schema.js';
 
+export type { User };
+
 export type Role = 'OWNER' | 'ADMIN' | 'MEMBER';
 
 export interface WorkspaceRepository {
   createWorkspace(input: { name: string; slug: string; description?: string }, ownerId: string): Promise<Workspace>;
-  listWorkspacesByUser(userId: string): Promise<Workspace[]>;
+  listWorkspacesByUser(userId: string): Promise<(Workspace & { role: Role; memberCount: number })[]>;
   getWorkspaceById(workspaceId: string, userId: string): Promise<(Workspace & { role: Role }) | null>;
   updateWorkspace(
     workspaceId: string,
@@ -30,7 +33,7 @@ export interface WorkspaceRepository {
   listMembers(workspaceId: string, invokerId: string): Promise<(WorkspaceMember & { user: Pick<User, 'id' | 'fullName' | 'email'> })[]>;
 }
 
-export function createWorkspaceRepository(): WorkspaceRepository {
+export function createWorkspaceRepository(db: Database): WorkspaceRepository {
   return {
     async createWorkspace(input, ownerId) {
       const workspace = await db.transaction(async tx => {
@@ -55,10 +58,16 @@ export function createWorkspaceRepository(): WorkspaceRepository {
           ownerId: workspaces.ownerId,
           createdAt: workspaces.createdAt,
           updatedAt: workspaces.updatedAt,
+          role: workspaceMembers.role,
+          memberCount: sql<number>`(
+            select count(*)::int from ${workspaceMembers} as members
+            where members.workspace_id = ${workspaces.id}
+          )`,
         })
         .from(workspaces)
         .innerJoin(workspaceMembers, eq(workspaceMembers.workspaceId, workspaces.id))
-        .where(eq(workspaceMembers.userId, userId));
+        .where(eq(workspaceMembers.userId, userId))
+        .then(rows => rows.map(row => ({ ...row, role: row.role as Role })));
     },
 
     async getWorkspaceById(workspaceId, userId) {
@@ -156,13 +165,11 @@ export function createWorkspaceRepository(): WorkspaceRepository {
     },
   };
 }
-=======
-import type { users, refreshTokens, loginAttempts } from './db/schema.js';
 
-export type User = typeof users.$inferSelect;
 export type Refresh = typeof refreshTokens.$inferSelect;
 export type Attempt = typeof loginAttempts.$inferSelect;
-export interface Transaction {
+
+export interface AuthTransaction {
   lockAttempt(identifierHash: string, now: Date): Promise<Attempt>;
   findUser(email: string): Promise<User | undefined>;
   lockUser(id: string): Promise<User | undefined>;
@@ -173,9 +180,11 @@ export interface Transaction {
   useRefresh(id: string, now: Date): Promise<void>;
   revokeFamily(userId: string, familyId: string, now: Date): Promise<void>;
 }
+
 export interface Repository {
-  transaction<T>(work: (tx: Transaction) => Promise<T>): Promise<T>;
+  transaction<T>(work: (tx: AuthTransaction) => Promise<T>): Promise<T>;
   userExists(id: string): Promise<boolean>;
   cleanupAttempts(cutoff: Date, now: Date, limit: number): Promise<number>;
 }
->>>>>>> origin/main
+
+export type Transaction = AuthTransaction;

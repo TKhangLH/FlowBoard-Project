@@ -1,9 +1,11 @@
-import pg from 'pg';
+import type pg from 'pg';
 import { drizzle } from 'drizzle-orm/node-postgres';
+import { config as loadEnv } from 'dotenv';
+import { resolve } from 'node:path';
 
-const pool = new pg.Pool({
-  connectionString: process.env.DATABASE_URL,
-});
+loadEnv({ path: resolve(process.cwd(), '.env') });
+loadEnv({ path: resolve(process.cwd(), '../../.env') });
 
-export { pool };
-export const db = drizzle(pool);
+// The caller owns the configured pool and its shutdown lifecycle.
+export const createDatabase = (pool: pg.Pool) => drizzle(pool);
+export type Database = ReturnType<typeof createDatabase>;

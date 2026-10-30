@@ -1,26 +1,54 @@
 import { sql } from 'drizzle-orm';
-import { pgTable, uuid, text, timestamp, uniqueIndex, index, check, primaryKey } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, text, integer, timestamp, uniqueIndex, index, check, primaryKey } from 'drizzle-orm/pg-core';
 
 const time = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
-
 export const users = pgTable('users', {
-  id: uuid('id').primaryKey(),
+  id: uuid('id').defaultRandom().primaryKey(),
   fullName: text('full_name').notNull(),
   email: text('email').notNull(),
   passwordHash: text('password_hash'),
   emailVerifiedAt: time('email_verified_at'),
+  failedLoginCount: integer('failed_login_count').notNull().default(0),
+  lockedUntil: time('locked_until'),
   createdAt: time('created_at').notNull().defaultNow(),
   updatedAt: time('updated_at').notNull().defaultNow(),
 }, t => [
   uniqueIndex('users_normalized_email_unique').on(sql`lower(btrim(${t.email}))`),
   check('users_name_not_empty', sql`length(btrim(${t.fullName})) > 0`),
   check('users_email_not_empty', sql`length(btrim(${t.email})) > 0`),
+  check('users_failed_count_positive', sql`${t.failedLoginCount} >= 0`),
 ]);
+
+export const refreshTokens = pgTable('refresh_tokens', {
+  id: uuid('id').primaryKey(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  familyId: uuid('family_id').notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  createdAt: time('created_at').notNull(),
+  expiresAt: time('expires_at').notNull(),
+  usedAt: time('used_at'),
+  revokedAt: time('revoked_at'),
+}, t => [
+  index('refresh_user_family_idx').on(t.userId, t.familyId),
+  index('refresh_expiry_idx').on(t.expiresAt),
+  check('refresh_expiry_after_creation', sql`${t.expiresAt} > ${t.createdAt}`),
+]);
+
+
+
+// Persist attempts for unknown emails too: identical 401/429 behavior without fake users.
+export const loginAttempts = pgTable('login_attempts', {
+  identifierHash: text('identifier_hash').primaryKey(),
+  failedLoginCount: integer('failed_login_count').notNull().default(0),
+  lockedUntil: time('locked_until'),
+  updatedAt: time('updated_at').notNull(),
+}, t => [check('attempts_failed_count_positive', sql`${t.failedLoginCount} >= 0`),
+  index('login_attempts_cleanup_idx').on(t.updatedAt, t.identifierHash)]);
 
 export const workspaces = pgTable('workspaces', {
   id: uuid('id').defaultRandom().primaryKey(),
   name: text('name').notNull(),
-  slug: text('slug').notNull().unique(),
+  slug: text('slug').notNull(),
   description: text('description'),
   ownerId: uuid('owner_id')
     .references(() => users.id, { onDelete: 'restrict' })
@@ -28,6 +56,7 @@ export const workspaces = pgTable('workspaces', {
   createdAt: time('created_at').notNull().defaultNow(),
   updatedAt: time('updated_at').notNull().defaultNow(),
 }, t => [
+  uniqueIndex('workspaces_slug_unique').on(t.slug),
   index('idx_workspaces_owner').on(t.ownerId),
 ]);
 
@@ -42,7 +71,7 @@ export const workspaceMembers = pgTable('workspace_members', {
   role: text('role').notNull(),
   joinedAt: time('joined_at').notNull().defaultNow(),
 }, t => [
-  primaryKey({ columns: [t.workspaceId, t.userId] }),
+  uniqueIndex('workspace_members_workspace_id_user_id_pk').on(t.workspaceId, t.userId),
   index('idx_workspace_members_user').on(t.userId),
   index('idx_workspace_members_workspace').on(t.workspaceId),
   check('workspace_members_role_valid', sql`${t.role} IN ('OWNER', 'ADMIN', 'MEMBER')`),
@@ -51,3 +80,36 @@ export const workspaceMembers = pgTable('workspace_members', {
 export type User = typeof users.$inferSelect;
 export type Workspace = typeof workspaces.$inferSelect;
 export type WorkspaceMember = typeof workspaceMembers.$inferSelect;
+
+// --- PBI-008: Bảng Board và BoardMember (nối thêm, không sửa bảng cũ) ---
+export const boards = pgTable('boards', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  workspaceId: uuid('workspace_id')
+    .references(() => workspaces.id, { onDelete: 'cascade' })
+    .notNull(),
+  name: text('name').notNull(),
+  description: text('description'),
+  createdAt: time('created_at').notNull().defaultNow(),
+  updatedAt: time('updated_at').notNull().defaultNow(),
+}, t => [
+  index('idx_boards_workspace').on(t.workspaceId),
+]);
+
+export const boardMembers = pgTable('board_members', {
+  boardId: uuid('board_id')
+    .references(() => boards.id, { onDelete: 'cascade' })
+    .notNull(),
+  userId: uuid('user_id')
+    .references(() => users.id, { onDelete: 'cascade' })
+    .notNull(),
+  role: text('role').notNull(),
+  createdAt: time('created_at').notNull().defaultNow(),
+}, t => [
+  primaryKey({ columns: [t.boardId, t.userId] }),
+  index('idx_board_members_board').on(t.boardId),
+  index('idx_board_members_user').on(t.userId),
+  check('board_members_role_valid', sql`${t.role} IN ('Admin', 'Member', 'Observer')`),
+]);
+
+export type Board = typeof boards.$inferSelect;
+export type BoardMember = typeof boardMembers.$inferSelect;

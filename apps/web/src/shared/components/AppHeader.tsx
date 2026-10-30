@@ -1,0 +1,40 @@
+import type { ReactNode } from 'react'
+import { BrandLogo } from './BrandLogo'
+import { ThemeToggle } from './ThemeToggle'
+import { PAGE_WIDTH_CLASS, PAGE_X_PADDING, type PageWidth } from './pageLayout'
+
+interface AppHeaderProps {
+  badge?: string
+  width?: PageWidth
+  children?: ReactNode
+}
+
+export function AppHeader({ badge, width = 'contained', children }: AppHeaderProps) {
+  return (
+    <header
+      className={`sticky top-0 z-40 border-b backdrop-blur-md`}
+      style={{
+        backgroundColor: 'var(--clr-surface-header)',
+        borderColor: 'var(--clr-border)',
+      }}
+    >
+      <div
+        className={`mx-auto flex h-16 w-full items-center justify-between gap-3 ${PAGE_WIDTH_CLASS[width]} ${PAGE_X_PADDING}`}
+      >
+        <BrandLogo size="md">
+          {badge && (
+            <span className="hidden sm:inline-block ml-2.5 text-xs px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 font-medium">
+              {badge}
+            </span>
+          )}
+        </BrandLogo>
+
+        { }
+        <div className="flex items-center gap-2">
+          {children}
+          <ThemeToggle />
+        </div>
+      </div>
+    </header>
+  )
+}
