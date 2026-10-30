@@ -2,7 +2,7 @@ import { and, desc, eq } from 'drizzle-orm';
 import type { Database } from '../db/db.js';
 import { boards, boardMembers, type Board, type BoardMember } from '../db/schema.js';
 
-export type BoardRole = 'Admin' | 'Member' | 'Observer';
+export type { BoardRole } from '../authorization/contracts.js';
 
 export interface BoardRepository {
   findBoardByNameInWorkspace(workspaceId: string, name: string): Promise<Board | null>;
