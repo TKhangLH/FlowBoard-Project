@@ -2,6 +2,8 @@ import { useState, useRef, useEffect } from 'react'
 import { Plus, X, AlertCircle, Loader2 } from 'lucide-react'
 import { useBoardStore } from '../stores/useBoardStore'
 import { createListSchema } from '../schemas/listSchema'
+import { canBoard, normalizeBoardRole } from '../../board-permissions'
+import { BOARD_ERROR_MESSAGES } from '../constants/board.constants'
 
 export interface AddListFormProps {
   boardId: string
@@ -38,6 +40,12 @@ export function AddListForm({ boardId }: AddListFormProps) {
     if (e) e.preventDefault()
     if (isSubmitting) return
 
+    const board = useBoardStore.getState().getBoardById(boardId)
+    if (board && !canBoard(normalizeBoardRole(board.role), 'list:create')) {
+      setError(BOARD_ERROR_MESSAGES.FORBIDDEN)
+      return
+    }
+
     // 1. Client-side Zod validation
     const validation = createListSchema.safeParse({ boardId, title })
     if (!validation.success) {
@@ -73,7 +81,7 @@ export function AddListForm({ boardId }: AddListFormProps) {
 
   if (!isOpen) {
     return (
-      <div className="w-72 shrink-0">
+      <div className="min-w-0 w-full">
         <button
           type="button"
           onClick={handleOpen}
@@ -101,7 +109,7 @@ export function AddListForm({ boardId }: AddListFormProps) {
 
   return (
     <div
-      className="w-72 shrink-0 rounded-xl border p-3 shadow-md"
+      className="min-w-0 w-full rounded-xl border p-3 shadow-md"
       style={{
         backgroundColor: 'var(--clr-surface-column)',
         borderColor: 'var(--clr-border)',

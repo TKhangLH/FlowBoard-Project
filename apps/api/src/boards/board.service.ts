@@ -1,5 +1,5 @@
 import { BOARD_NAME_MAX_LENGTH } from './board.constants.js';
-import type { BoardRepository } from './board.repository.js';
+import type { BoardRepository, BoardWithRole } from './board.repository.js';
 import type { WorkspaceRepository } from '../repository.js';
 import type { Board } from '../db/schema.js';
 
@@ -19,7 +19,7 @@ export const BOARD_MESSAGE = {
 
 export interface BoardService {
   createBoard(input: { workspaceId: string; userId: string; name: string; description?: string }): Promise<{ board: Board }>;
-  listBoards(input: { workspaceId: string; userId: string }): Promise<Board[]>;
+  listBoards(input: { workspaceId: string; userId: string }): Promise<BoardWithRole[]>;
 }
 
 export function createBoardService(

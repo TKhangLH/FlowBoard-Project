@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
-import type { Board, BoardList, CreateBoardInput } from '../types/board.types'
+import type { Board, BoardList, CreateBoardInput, BoardRole } from '../types/board.types'
 import { MOCK_BOARDS } from '../data/mockBoards'
 import {
   BOARD_NAME_MAX_LENGTH,
@@ -12,6 +12,8 @@ import {
 import { isMockMode } from '../../../dataMode'
 import { apiRequest, ApiError } from '../../../api'
 import { useAuthStore } from '../../auth/stores/useAuthStore'
+import { canBoard, normalizeBoardRole } from '../../board-permissions'
+
 
 export interface BoardState {
   boards: Board[]
@@ -53,6 +55,7 @@ interface ApiBoard {
   name: string
   description: string | null
   createdAt: string
+  role?: string | null
 }
 
 interface BoardListResponse {
@@ -64,19 +67,35 @@ interface CreateBoardResponse {
 }
 
 function mapApiBoard(board: ApiBoard, existingBoard?: Board): Board {
+  const normalized = normalizeBoardRole(board.role)
+  let role: BoardRole | undefined = undefined
+
+  if (normalized === 'ADMIN') role = 'Admin'
+  else if (normalized === 'MEMBER') role = 'Member'
+  else if (normalized === 'OBSERVER') role = 'Observer'
+
   return {
     ...board,
     description: board.description ?? '',
-    role: existingBoard?.role,
+    role,
     lists: existingBoard?.lists ?? [],
   }
 }
 
+let latestWorkspaceRequestId = 0
+
 function getApiErrorMessage(error: unknown): string {
-  if (error instanceof ApiError) return error.message
+  if (error instanceof ApiError) {
+    if (error.status === 403) {
+      return BOARD_ERROR_MESSAGES.FORBIDDEN
+    }
+    return error.message
+  }
   if (error instanceof TypeError) return 'Không thể kết nối máy chủ. Hãy kiểm tra API đang chạy.'
   return BOARD_ERROR_MESSAGES.SYSTEM_ERROR
 }
+
+
 
 const safeStorage = {
   getItem: (name: string): string | null => {
@@ -133,6 +152,7 @@ export const useBoardStore = create<BoardState>()(
           return
         }
 
+        const requestId = ++latestWorkspaceRequestId
         set({ isLoading: true, errorMessage: null })
         try {
           const session = useAuthStore.getState()
@@ -149,24 +169,56 @@ export const useBoardStore = create<BoardState>()(
               }),
             },
           )
+
+          if (requestId !== latestWorkspaceRequestId) {
+            return
+          }
+
           set((state) => {
             const existingBoards = new Map(state.boards.map((board) => [board.id, board]))
+            const newWorkspaceBoards = response.data.map((board) =>
+              mapApiBoard(board, existingBoards.get(board.id))
+            )
+            const remainingOtherBoards = state.boards.filter((board) => board.workspaceId !== workspaceId)
+            const updatedBoards = [...remainingOtherBoards, ...newWorkspaceBoards]
+
+            // Nếu currentBoardId thuộc workspace đang tải nhưng không còn trong danh sách API (bị xóa membership), reset currentBoardId
+            const isCurrentBoardStillAvailable = updatedBoards.some(
+              (b) => b.id === state.currentBoardId
+            )
+
             return {
-              boards: [
-                ...state.boards.filter((board) => board.workspaceId !== workspaceId),
-                ...response.data.map((board) =>
-                  mapApiBoard(board, existingBoards.get(board.id))
-                ),
-              ],
+              boards: updatedBoards,
               isLoading: false,
+              ...(isCurrentBoardStillAvailable ? {} : { currentBoardId: null }),
             }
           })
         } catch (error) {
-          set({
-            isLoading: false,
-            errorMessage: getApiErrorMessage(error),
+          if (requestId !== latestWorkspaceRequestId) {
+            return
+          }
+
+          const isDenied =
+            error instanceof ApiError && (error.status === 403 || error.status === 404)
+          set((state) => {
+            const remainingBoards = isDenied
+              ? state.boards.filter((board) => board.workspaceId !== workspaceId)
+              : state.boards
+
+            const shouldClearCurrentBoard =
+              isDenied &&
+              (state.currentBoardId === null ||
+                !remainingBoards.some((b) => b.id === state.currentBoardId))
+
+            return {
+              boards: remainingBoards,
+              isLoading: false,
+              errorMessage: getApiErrorMessage(error),
+              ...(shouldClearCurrentBoard ? { currentBoardId: null } : {}),
+            }
           })
         }
+
       },
 
       setCurrentBoardId: (id: string | null) => {
@@ -259,10 +311,7 @@ export const useBoardStore = create<BoardState>()(
                 }),
               },
             )
-            newBoard = {
-              ...mapApiBoard(response.data),
-              role: 'Admin',
-            }
+            newBoard = mapApiBoard(response.data)
           }
 
           set((state) => ({
@@ -282,6 +331,14 @@ export const useBoardStore = create<BoardState>()(
 
       // ─── PBI-010: Thêm List ───────────────────────────────────────────────────
       addList: async (boardId: string, title: string) => {
+        const board = get().getBoardById(boardId)
+        if (!board) return { success: false, error: 'Không tìm thấy bảng.' }
+
+        // Kiểm tra quyền hạn: list:create
+        if (!canBoard(normalizeBoardRole(board.role), 'list:create')) {
+          return { success: false, error: BOARD_ERROR_MESSAGES.FORBIDDEN }
+        }
+
         const trimmedTitle = title.trim()
 
         // Edge Case 3: Tên chỉ chứa khoảng trắng
@@ -293,9 +350,6 @@ export const useBoardStore = create<BoardState>()(
         if (trimmedTitle.length > LIST_NAME_MAX_LENGTH) {
           return { success: false, error: LIST_ERROR_MESSAGES.NAME_TOO_LONG(LIST_NAME_MAX_LENGTH) }
         }
-
-        const board = get().getBoardById(boardId)
-        if (!board) return { success: false, error: 'Không tìm thấy bảng.' }
 
         // Edge Case 2: Board đạt giới hạn số lượng List
         if (board.lists.length >= MAX_LISTS_PER_BOARD) {
@@ -329,6 +383,14 @@ export const useBoardStore = create<BoardState>()(
 
       // ─── PBI-010: Đổi tên List ────────────────────────────────────────────────
       renameList: async (boardId: string, listId: string, newTitle: string) => {
+        const board = get().getBoardById(boardId)
+        if (!board) return { success: false, error: 'Không tìm thấy bảng.' }
+
+        // Kiểm tra quyền hạn: list:update
+        if (!canBoard(normalizeBoardRole(board.role), 'list:update')) {
+          return { success: false, error: BOARD_ERROR_MESSAGES.FORBIDDEN }
+        }
+
         const trimmedTitle = newTitle.trim()
 
         // Edge Case 4: Tên mới chỉ chứa khoảng trắng
@@ -345,9 +407,6 @@ export const useBoardStore = create<BoardState>()(
         if (get().simulateListError) {
           return { success: false, error: LIST_ERROR_MESSAGES.RENAME_SYSTEM_ERROR }
         }
-
-        const board = get().getBoardById(boardId)
-        if (!board) return { success: false, error: 'Không tìm thấy bảng.' }
 
         // Kiểm tra trùng tên với list khác trong cùng board
         const isDuplicate = board.lists.some(
@@ -377,6 +436,14 @@ export const useBoardStore = create<BoardState>()(
 
       // ─── PBI-010: Xóa List ────────────────────────────────────────────────────
       deleteList: async (boardId: string, listId: string) => {
+        const board = get().getBoardById(boardId)
+        if (!board) return { success: false, error: 'Không tìm thấy bảng.' }
+
+        // Kiểm tra quyền hạn: list:delete
+        if (!canBoard(normalizeBoardRole(board.role), 'list:delete')) {
+          return { success: false, error: BOARD_ERROR_MESSAGES.FORBIDDEN }
+        }
+
         await new Promise((resolve) => setTimeout(resolve, 80))
 
         set((state) => ({
@@ -389,6 +456,7 @@ export const useBoardStore = create<BoardState>()(
 
         return { success: true }
       },
+
     }),
     {
       name: isMockMode() ? 'flowboard-boards-storage' : 'flowboard-boards-storage-api',

@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { MOCK_BOARDS } from '../data/mockBoards'
+import { useBoardStore } from '../stores/useBoardStore'
+import { isMockMode } from '../../../dataMode'
 import { AppHeader } from '../components/AppHeader'
 import { BoardGrid } from '../components/BoardGrid'
 import { KanbanBoard } from '../components/KanbanBoard'
@@ -7,7 +9,9 @@ import { PageContainer, PageHeading } from '../../../shared'
 
 export function BoardLayoutPreview() {
   const [selectedBoardId, setSelectedBoardId] = useState<string | null>(null)
-  const selectedBoard = MOCK_BOARDS.find((board) => board.id === selectedBoardId) ?? null
+  const storedBoards = useBoardStore((state) => state.boards)
+  const boards = isMockMode() ? storedBoards : MOCK_BOARDS
+  const selectedBoard = boards.find((board) => board.id === selectedBoardId) ?? null
 
   return (
     <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--clr-bg)', color: 'var(--clr-text)' }}>
@@ -24,7 +28,7 @@ export function BoardLayoutPreview() {
               />
             </div>
             <div className="mt-8">
-              <BoardGrid boards={MOCK_BOARDS} onSelect={setSelectedBoardId} />
+              <BoardGrid boards={boards} onSelect={setSelectedBoardId} />
             </div>
           </>
         )}
