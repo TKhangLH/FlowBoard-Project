@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import type { BoardAuthorization, ListAction, ListRecord, ListRepository, ListTransaction } from '../src/repositories/list.repository.js';
 import { createListService } from '../src/services/list.service.js';
-import { listBoardParamsSchema, listParamsSchema, listWriteBodySchema, listDeleteBodySchema } from '../src/schemas/list.schema.js';
+import { listBoardParamsSchema, listParamsSchema, listWriteBodySchema, listDeleteBodySchema } from '../src/services/list.schema.js';
 
 const boardId = randomUUID();
 const otherBoard = randomUUID();

@@ -131,4 +131,3 @@ export const MOCK_BOARDS: Board[] = [
     ],
   },
 ]
-

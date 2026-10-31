@@ -16,6 +16,7 @@ export function KanbanBoard({ board, onBack }: KanbanBoardProps) {
   const canCreateList = canBoard(normalizedRole, 'list:create')
   const canUpdateList = canBoard(normalizedRole, 'list:update')
   const canDeleteList = canBoard(normalizedRole, 'list:delete')
+  const canCreateCard = canBoard(normalizedRole, 'card:create')
 
   return (
     <div className="min-w-0">
@@ -68,6 +69,7 @@ export function KanbanBoard({ board, onBack }: KanbanBoardProps) {
             index={index}
             canUpdate={canUpdateList}
             canDelete={canDeleteList}
+            canCreateCard={canCreateCard}
           />
         ))}
 

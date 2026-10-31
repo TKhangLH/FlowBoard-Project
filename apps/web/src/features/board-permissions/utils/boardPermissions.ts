@@ -31,4 +31,3 @@ export function canBoard(role: unknown, action: BoardAction): boolean {
   if (!parsed) return false
   return BOARD_PERMISSION_MATRIX[parsed].includes(action)
 }
-

@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react'
 import { Trash2, AlertCircle, X, Check } from 'lucide-react'
 import type { BoardList } from '../types/board.types'
 import { KanbanCard } from './KanbanCard'
+import { AddCardForm } from './AddCardForm'
 import { DeleteListConfirmModal } from './DeleteListConfirmModal'
 import { useBoardStore } from '../stores/useBoardStore'
 import {
@@ -19,6 +20,7 @@ export interface KanbanColumnProps {
   isLast?: boolean
   canUpdate?: boolean
   canDelete?: boolean
+  canCreateCard?: boolean
 }
 
 const DOT_COLORS = ['bg-indigo-400', 'bg-sky-400', 'bg-amber-400', 'bg-emerald-400', 'bg-rose-400']
@@ -29,6 +31,7 @@ export function KanbanColumn({
   index,
   canUpdate = true,
   canDelete = true,
+  canCreateCard = false,
 }: KanbanColumnProps) {
   const headingId = `list-title-${list.id}`
   const dotColor = DOT_COLORS[index % DOT_COLORS.length]
@@ -279,6 +282,8 @@ export function KanbanColumn({
             ))}
           </ul>
         )}
+
+        {canCreateCard && <AddCardForm boardId={boardId} listId={list.id} />}
       </section>
 
       <DeleteListConfirmModal

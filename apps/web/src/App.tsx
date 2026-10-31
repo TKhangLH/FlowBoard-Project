@@ -20,7 +20,7 @@ function App() {
         <div
           role="status"
           title="Đăng nhập demo: demo@flowboard.local / demo123"
-          className="fixed right-3 top-3 z-[100] rounded-full border border-amber-400/40 bg-amber-950/90 px-3 py-1 text-xs font-semibold tracking-wide text-amber-200 shadow-lg"
+          className="pointer-events-none fixed bottom-3 right-3 z-[100] rounded-full border border-amber-400/40 bg-amber-950/90 px-3 py-1 text-xs font-semibold tracking-wide text-amber-200 shadow-lg"
         >
           MOCK DATA
         </div>

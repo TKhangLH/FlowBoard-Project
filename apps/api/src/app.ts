@@ -16,6 +16,9 @@ import type { CardCreateRepository, CardKeyAllocator } from './cards/card.contra
 import { createFractionalCardKeyAllocator } from './cards/card.allocator.js';
 import { createCardService } from './cards/card.service.js';
 import { cardRoutes } from './cards/card.routes.js';
+import type { ListRepository, BoardAuthorization } from './repositories/list.repository.js';
+import { createListService } from './services/list.service.js';
+import { listRoutes } from './routes/list.routes.js';
 import { createTokens } from './tokens.js';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { safeFailure } from './diagnostics.js';
@@ -38,6 +41,9 @@ export async function buildApp(options: {
   cardRepo?: CardCreateRepository<string>;
   cardAllocator?: CardKeyAllocator<string>;
   cardService?: ReturnType<typeof createCardService<string>>;
+  listService?: ReturnType<typeof createListService>;
+  listRepo?: ListRepository;
+  boardAuthorization?: BoardAuthorization;
   boardListCardFixtures?: true;
   now?: () => Date;
   passwords?: Passwords;
@@ -113,6 +119,13 @@ export async function buildApp(options: {
   if (options.cardRepo || options.cardService) {
     const cardService = options.cardService ?? createCardService(options.cardRepo!, options.cardAllocator ?? createFractionalCardKeyAllocator());
     app.register(cardRoutes, { service: cardService });
+  }
+
+  if (options.listService) {
+    app.register(listRoutes, { service: options.listService });
+  } else if (options.listRepo && options.boardAuthorization) {
+    const listService = createListService(options.listRepo, options.boardAuthorization);
+    app.register(listRoutes, { service: listService });
   }
 
   app.setErrorHandler((error, request, reply) => {

@@ -7,7 +7,7 @@ import { dirname, join, relative, isAbsolute } from 'node:path';
 import { createServer } from 'node:net';
 import { createRequire } from 'node:module';
 import type { Pool } from 'pg';
-import { requireDisposableBoardDatabase } from '../tests/pbi009-db-guard.js';
+import { requireDisposableBoardDatabase } from '../tests/disposable-db-guard.js';
 
 // No dotenv, DATABASE_URL, inherited PG settings, or existing local cluster.
 // Each run gets a new data directory, random loopback port/database and marker.

@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
-import type { Board, BoardList, CreateBoardInput, BoardRole } from '../types/board.types'
+import type { Board, BoardCardItem, BoardList, CreateBoardInput, BoardRole } from '../types/board.types'
 import { MOCK_BOARDS } from '../data/mockBoards'
 import {
   BOARD_NAME_MAX_LENGTH,
@@ -8,12 +8,25 @@ import {
   LIST_NAME_MAX_LENGTH,
   MAX_LISTS_PER_BOARD,
   LIST_ERROR_MESSAGES,
+  MAX_CARDS_PER_LIST,
+  CARD_ERROR_MESSAGES,
 } from '../constants/board.constants'
+import { createCardSchema } from '../schemas/cardSchema'
 import { isMockMode } from '../../../dataMode'
 import { apiRequest, ApiError } from '../../../api'
 import { useAuthStore } from '../../auth/stores/useAuthStore'
 import { canBoard, normalizeBoardRole } from '../../board-permissions'
 
+
+let cardIdSequence = 0
+
+function createUniqueCardId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `card-${crypto.randomUUID()}`
+  }
+  cardIdSequence += 1
+  return `card-${Date.now()}-${cardIdSequence}`
+}
 
 export interface BoardState {
   boards: Board[]
@@ -22,6 +35,7 @@ export interface BoardState {
   errorMessage: string | null
   simulateSystemError: boolean
   simulateListError: boolean
+  simulateCardError: boolean
 
   getBoardsByWorkspace: (workspaceId: string) => Board[]
   getBoardById: (id: string) => Board | undefined
@@ -29,6 +43,7 @@ export interface BoardState {
   setCurrentBoardId: (id: string | null) => void
   setSimulateSystemError: (simulate: boolean) => void
   setSimulateListError: (simulate: boolean) => void
+  setSimulateCardError: (simulate: boolean) => void
   clearError: () => void
 
   createBoard: (
@@ -47,6 +62,12 @@ export interface BoardState {
   ) => Promise<{ success: boolean; error?: string }>
 
   deleteList: (boardId: string, listId: string) => Promise<{ success: boolean; error?: string }>
+
+  addCard: (
+    boardId: string,
+    listId: string,
+    title: string
+  ) => Promise<{ success: boolean; card?: BoardCardItem; error?: string }>
 }
 
 interface ApiBoard {
@@ -64,6 +85,28 @@ interface BoardListResponse {
 
 interface CreateBoardResponse {
   data: ApiBoard
+}
+
+interface CreateListResponse {
+  data: {
+    id: string
+    boardId: string
+    title: string
+    position: number
+    createdAt: string
+    updatedAt: string
+  }
+}
+
+interface CreateCardResponse {
+  data: {
+    id: string
+    listId: string
+    title: string
+    position: string
+    createdAt: string
+    updatedAt: string
+  }
 }
 
 function mapApiBoard(board: ApiBoard, existingBoard?: Board): Board {
@@ -137,6 +180,7 @@ export const useBoardStore = create<BoardState>()(
       errorMessage: null,
       simulateSystemError: false,
       simulateListError: false,
+      simulateCardError: false,
 
       getBoardsByWorkspace: (workspaceId: string) => {
         return get().boards.filter((b) => b.workspaceId === workspaceId)
@@ -231,6 +275,10 @@ export const useBoardStore = create<BoardState>()(
 
       setSimulateListError: (simulate: boolean) => {
         set({ simulateListError: simulate })
+      },
+
+      setSimulateCardError: (simulate: boolean) => {
+        set({ simulateCardError: simulate })
       },
 
       clearError: () => {
@@ -364,21 +412,60 @@ export const useBoardStore = create<BoardState>()(
           return { success: false, error: LIST_ERROR_MESSAGES.DUPLICATE_NAME }
         }
 
-        await new Promise((resolve) => setTimeout(resolve, 80))
+        if (isMockMode()) {
+          await new Promise((resolve) => setTimeout(resolve, 80))
 
-        const newList: BoardList = {
-          id: `list-${Date.now()}`,
-          title: trimmedTitle,
-          cards: [],
+          const newList: BoardList = {
+            id: `list-${Date.now()}`,
+            title: trimmedTitle,
+            cards: [],
+          }
+
+          set((state) => ({
+            boards: state.boards.map((b) =>
+              b.id === boardId ? { ...b, lists: [...b.lists, newList] } : b
+            ),
+          }))
+
+          return { success: true, list: newList }
         }
 
-        set((state) => ({
-          boards: state.boards.map((b) =>
-            b.id === boardId ? { ...b, lists: [...b.lists, newList] } : b
-          ),
-        }))
+        try {
+          const session = useAuthStore.getState()
+          const response = await apiRequest<CreateListResponse>(
+            `/api/boards/${encodeURIComponent(boardId)}/lists`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ title: trimmedTitle }),
+            },
+            {
+              accessToken: session.token,
+              onAccessToken: (token) => useAuthStore.setState({ token }),
+              onUnauthorized: () => useAuthStore.setState({
+                user: null,
+                token: null,
+                isAuthenticated: false,
+              }),
+            },
+          )
 
-        return { success: true, list: newList }
+          const newList: BoardList = {
+            id: response.data.id,
+            title: response.data.title,
+            cards: [],
+          }
+
+          set((state) => ({
+            boards: state.boards.map((b) =>
+              b.id === boardId ? { ...b, lists: [...b.lists, newList] } : b
+            ),
+          }))
+
+          return { success: true, list: newList }
+        } catch (error) {
+          return { success: false, error: getApiErrorMessage(error) }
+        }
       },
 
       // ─── PBI-010: Đổi tên List ────────────────────────────────────────────────
@@ -416,7 +503,33 @@ export const useBoardStore = create<BoardState>()(
           return { success: false, error: LIST_ERROR_MESSAGES.DUPLICATE_NAME }
         }
 
-        await new Promise((resolve) => setTimeout(resolve, 80))
+        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(listId)
+        if (!isMockMode() && isUuid) {
+          try {
+            const session = useAuthStore.getState()
+            await apiRequest(
+              `/api/boards/${encodeURIComponent(boardId)}/lists/${encodeURIComponent(listId)}`,
+              {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ title: trimmedTitle }),
+              },
+              {
+                accessToken: session.token,
+                onAccessToken: (token) => useAuthStore.setState({ token }),
+                onUnauthorized: () => useAuthStore.setState({
+                  user: null,
+                  token: null,
+                  isAuthenticated: false,
+                }),
+              },
+            )
+          } catch (error) {
+            return { success: false, error: getApiErrorMessage(error) }
+          }
+        } else {
+          await new Promise((resolve) => setTimeout(resolve, 80))
+        }
 
         set((state) => ({
           boards: state.boards.map((b) =>
@@ -444,7 +557,33 @@ export const useBoardStore = create<BoardState>()(
           return { success: false, error: BOARD_ERROR_MESSAGES.FORBIDDEN }
         }
 
-        await new Promise((resolve) => setTimeout(resolve, 80))
+        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(listId)
+        if (!isMockMode() && isUuid) {
+          try {
+            const session = useAuthStore.getState()
+            await apiRequest(
+              `/api/boards/${encodeURIComponent(boardId)}/lists/${encodeURIComponent(listId)}`,
+              {
+                method: 'DELETE',
+              },
+              {
+                accessToken: session.token,
+                onAccessToken: (token) => useAuthStore.setState({ token }),
+                onUnauthorized: () => useAuthStore.setState({
+                  user: null,
+                  token: null,
+                  isAuthenticated: false,
+                }),
+              },
+            )
+          } catch (error) {
+            if (!(error instanceof ApiError && error.status === 404)) {
+              return { success: false, error: getApiErrorMessage(error) }
+            }
+          }
+        } else {
+          await new Promise((resolve) => setTimeout(resolve, 80))
+        }
 
         set((state) => ({
           boards: state.boards.map((b) =>
@@ -457,6 +596,105 @@ export const useBoardStore = create<BoardState>()(
         return { success: true }
       },
 
+      // ─── PBI-011: Tạo nhanh Card vào cuối List ────────────────────────────────
+      addCard: async (boardId: string, listId: string, title: string) => {
+        const parsed = createCardSchema.safeParse({ boardId, listId, title })
+        if (!parsed.success) {
+          const errorMsg = parsed.error.issues[0]?.message || CARD_ERROR_MESSAGES.EMPTY_TITLE
+          return { success: false, error: errorMsg }
+        }
+
+        if (get().simulateCardError) {
+          return { success: false, error: CARD_ERROR_MESSAGES.SYSTEM_ERROR }
+        }
+
+        const board = get().getBoardById(parsed.data.boardId)
+        if (!board) {
+          return { success: false, error: 'Không tìm thấy bảng.' }
+        }
+
+        const list = board.lists.find((l) => l.id === parsed.data.listId)
+        if (!canBoard(normalizeBoardRole(board.role), 'card:create')) {
+          return { success: false, error: BOARD_ERROR_MESSAGES.FORBIDDEN }
+        }
+
+        if (!list) {
+          return { success: false, error: 'Không tìm thấy danh sách.' }
+        }
+
+        if (list.cards.length >= MAX_CARDS_PER_LIST) {
+          return { success: false, error: CARD_ERROR_MESSAGES.MAX_REACHED }
+        }
+
+        if (isMockMode()) {
+          const newCard: BoardCardItem = {
+            id: createUniqueCardId(),
+            title: parsed.data.title,
+          }
+
+          set((state) => ({
+            boards: state.boards.map((b) =>
+              b.id === parsed.data.boardId
+                ? {
+                    ...b,
+                    lists: b.lists.map((l) =>
+                      l.id === parsed.data.listId
+                        ? { ...l, cards: [...l.cards, newCard] }
+                        : l
+                    ),
+                  }
+                : b
+            ),
+          }))
+
+          return { success: true, card: newCard }
+        }
+
+        try {
+          const session = useAuthStore.getState()
+          const response = await apiRequest<CreateCardResponse>(
+            `/api/boards/${encodeURIComponent(parsed.data.boardId)}/lists/${encodeURIComponent(parsed.data.listId)}/cards`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ title: parsed.data.title }),
+            },
+            {
+              accessToken: session.token,
+              onAccessToken: (token) => useAuthStore.setState({ token }),
+              onUnauthorized: () => useAuthStore.setState({
+                user: null,
+                token: null,
+                isAuthenticated: false,
+              }),
+            },
+          )
+
+          const newCard: BoardCardItem = {
+            id: response.data.id,
+            title: response.data.title,
+          }
+
+          set((state) => ({
+            boards: state.boards.map((b) =>
+              b.id === parsed.data.boardId
+                ? {
+                    ...b,
+                    lists: b.lists.map((l) =>
+                      l.id === parsed.data.listId
+                        ? { ...l, cards: [...l.cards, newCard] }
+                        : l
+                    ),
+                  }
+                : b
+            ),
+          }))
+
+          return { success: true, card: newCard }
+        } catch (error) {
+          return { success: false, error: getApiErrorMessage(error) }
+        }
+      },
     }),
     {
       name: isMockMode() ? 'flowboard-boards-storage' : 'flowboard-boards-storage-api',

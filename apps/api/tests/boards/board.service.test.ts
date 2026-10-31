@@ -144,6 +144,9 @@ describe('Board service - Lấy danh sách board', () => {
     boardRepo.members.set(oldBoard.id, new Set([USER_ID]));
     boardRepo.members.set(newBoard.id, new Set([USER_ID]));
     boardRepo.members.set(otherUserBoard.id, new Set([userB]));
+    boardRepo.memberRoles.set(oldBoard.id, new Map([[USER_ID, 'Member']]));
+    boardRepo.memberRoles.set(newBoard.id, new Map([[USER_ID, 'Admin']]));
+    boardRepo.memberRoles.set(otherUserBoard.id, new Map([[userB, 'Admin']]));
 
     const boards = await service.listBoards({ workspaceId: WORKSPACE_ID, userId: USER_ID });
     expect(boards.map(b => b.id)).toEqual(['board-new', 'board-old']);
