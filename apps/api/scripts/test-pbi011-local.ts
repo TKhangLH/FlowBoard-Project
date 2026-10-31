@@ -8,7 +8,7 @@ import { dirname, join, relative, isAbsolute } from 'node:path';
 import { createServer } from 'node:net';
 import { createRequire } from 'node:module';
 import type { Pool } from 'pg';
-import { requireDisposableCardDatabase } from '../tests/card-db-guard.js';
+import { requireDisposableCardDatabase } from '../tests/disposable-db-guard.js';
 
 const exec = promisify(execFile);
 function detectDefaultBin(): string {

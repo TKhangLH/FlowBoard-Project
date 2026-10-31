@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import * as dataMode from '../../../dataMode'
+import * as apiModule from '../../../api'
 import { useBoardStore } from '../stores/useBoardStore'
 import { createCardSchema } from '../schemas/cardSchema'
 import {
@@ -236,14 +237,42 @@ describe('PBI-011: Quản lý Card (Thẻ công việc) - Unit tests theo đặc
     expect(backlogList?.cards).toHaveLength(2)
   })
 
-  it('Trong API mode: trả lỗi API_NOT_AVAILABLE và không tạo Card cục bộ', async () => {
+  it('Trong API mode: gọi API thành công và tạo Card từ phản hồi của máy chủ', async () => {
     vi.spyOn(dataMode, 'isMockMode').mockReturnValue(false)
+    vi.spyOn(apiModule, 'apiRequest').mockResolvedValue({
+      data: {
+        id: 'card-api-1',
+        listId: BACKLOG_LIST_ID,
+        title: 'Thẻ API mode',
+        position: 'a0',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      },
+    })
 
     const store = useBoardStore.getState()
     const result = await store.addCard(TEST_BOARD_ID, BACKLOG_LIST_ID, 'Thẻ API mode')
 
+    expect(result.success).toBe(true)
+    expect(result.card).toEqual({ id: 'card-api-1', title: 'Thẻ API mode' })
+
+    const backlogList = useBoardStore
+      .getState()
+      .getBoardById(TEST_BOARD_ID)
+      ?.lists.find((l) => l.id === BACKLOG_LIST_ID)
+    expect(backlogList?.cards).toHaveLength(3)
+    expect(backlogList?.cards[2]).toEqual({ id: 'card-api-1', title: 'Thẻ API mode' })
+  })
+
+  it('Trong API mode: khi API trả lỗi thì không tạo Card cục bộ', async () => {
+    vi.spyOn(dataMode, 'isMockMode').mockReturnValue(false)
+    vi.spyOn(apiModule, 'apiRequest').mockRejectedValue(new apiModule.ApiError('Lỗi máy chủ', 500))
+
+    const store = useBoardStore.getState()
+    const result = await store.addCard(TEST_BOARD_ID, BACKLOG_LIST_ID, 'Thẻ API mode lỗi')
+
     expect(result.success).toBe(false)
-    expect(result.error).toBe(CARD_ERROR_MESSAGES.API_NOT_AVAILABLE)
+    expect(result.error).toBe('Lỗi máy chủ')
 
     const backlogList = useBoardStore
       .getState()

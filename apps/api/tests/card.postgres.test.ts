@@ -11,7 +11,7 @@ import { createFractionalCardKeyAllocator } from '../src/cards/card.allocator.js
 import { users, workspaces, boards, boardMembers, lists, cards } from '../src/db/schema.js';
 import { createTokens } from '../src/tokens.js';
 import { config } from './helpers.js';
-import { requireDisposableCardDatabase } from './card-db-guard.js';
+import { requireDisposableCardDatabase } from './disposable-db-guard.js';
 
 const quote = (value: string) => `"${value.replaceAll('"', '""')}"`;
 const dialect = new PgDialect();

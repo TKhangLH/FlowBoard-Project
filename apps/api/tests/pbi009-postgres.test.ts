@@ -13,7 +13,7 @@ import { createBoardOperations, type BoardOperationsRepository } from '../src/au
 import { users, workspaces, boards, boardMembers } from '../src/db/schema.js';
 import { createTokens } from '../src/tokens.js';
 import { config, fixtureUser } from './helpers.js';
-import { requireDisposableBoardDatabase } from './pbi009-db-guard.js';
+import { requireDisposableBoardDatabase } from './disposable-db-guard.js';
 
 const quote = (value: string) => `"${value.replaceAll('"', '""')}"`;
 const dialect = new PgDialect();

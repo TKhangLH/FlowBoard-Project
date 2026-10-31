@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderToString } from 'react-dom/server'
 import * as dataMode from '../../../dataMode'
+import * as apiModule from '../../../api'
 import { KanbanBoard } from '../components/KanbanBoard'
-import { BOARD_ERROR_MESSAGES, CARD_ERROR_MESSAGES } from '../constants/board.constants'
+import { BOARD_ERROR_MESSAGES } from '../constants/board.constants'
 import { useBoardStore } from '../stores/useBoardStore'
 import type { Board } from '../types/board.types'
 
@@ -65,14 +66,15 @@ describe('PBI-011 merge with PBI-009: card creation permissions', () => {
     expect(html.includes('Thêm thẻ')).toBe(allowed)
   })
 
-  it('preserves API mode without creating a local card', async () => {
+  it('preserves API mode without creating a local card when API fails', async () => {
     vi.mocked(dataMode.isMockMode).mockReturnValue(false)
+    vi.spyOn(apiModule, 'apiRequest').mockRejectedValue(new apiModule.ApiError('API error', 500))
     const board = boardWithRole('Admin')
     useBoardStore.setState({ boards: [board] })
 
     const result = await useBoardStore.getState().addCard(board.id, board.lists[0].id, 'New card')
 
-    expect(result).toEqual({ success: false, error: CARD_ERROR_MESSAGES.API_NOT_AVAILABLE })
+    expect(result.success).toBe(false)
     expect(useBoardStore.getState().boards[0]).toBe(board)
     expect(useBoardStore.getState().boards[0].lists[0].cards).toHaveLength(0)
   })

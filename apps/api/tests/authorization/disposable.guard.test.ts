@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { requireDisposableBoardDatabase } from '../pbi009-db-guard.js';
+import { requireDisposableBoardDatabase } from '../disposable-db-guard.js';
 
 const runId = 'a'.repeat(32);
 const safe = () => ({ NODE_ENV: 'test', PBI009_ALLOW_DISPOSABLE: 'true', PBI009_DISPOSABLE_ID: runId,

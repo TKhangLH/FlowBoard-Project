@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { BoardAuthorization, ListAction, ListRepository, ListTransaction } from '../repositories/list.repository.js';
-import { createListInputSchema, updateListInputSchema, deleteListInputSchema, LISTS_PER_BOARD_LIMIT } from '../schemas/list.schema.js';
+import { createListInputSchema, updateListInputSchema, deleteListInputSchema, LISTS_PER_BOARD_LIMIT } from './list.schema.js';
 
 export type ListErrorCode = 'VALIDATION_ERROR' | 'UNAUTHENTICATED' | 'BOARD_NOT_FOUND'
   | 'LIST_NOT_FOUND' | 'LIST_TITLE_EXISTS' | 'LIST_LIMIT_REACHED' | 'LIST_NOT_EMPTY'

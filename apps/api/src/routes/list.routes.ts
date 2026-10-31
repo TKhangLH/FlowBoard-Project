@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { listBoardParamsSchema, listParamsSchema, listWriteBodySchema, listDeleteBodySchema } from '../schemas/list.schema.js';
+import { listBoardParamsSchema, listParamsSchema, listWriteBodySchema, listDeleteBodySchema } from '../services/list.schema.js';
 import { ListError, type ListErrorCode, type createListService } from '../services/list.service.js';
 import type { ListRecord } from '../repositories/list.repository.js';
 
