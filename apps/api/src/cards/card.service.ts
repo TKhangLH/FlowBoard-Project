@@ -2,7 +2,8 @@ import { z } from 'zod';
 import type { AuthenticatedActor } from '../authorization/contracts.js';
 import { BoardAuthorizationError, createBoardAuthorization } from '../authorization/service.js';
 import type { CardCreateRepository, CardCreateTransaction, CardKeyAllocator, CardRecord } from './card.contracts.js';
-import { CARD_MAX_LIMIT, cardCreateInputSchema, cardUpdateInputSchema } from './card.schema.js';
+import { CardMoveError, type CardMoveRepository } from './card.contracts.js';
+import { CARD_MAX_LIMIT, cardCreateInputSchema, cardMoveInputSchema, cardUpdateInputSchema } from './card.schema.js';
 
 export type CardErrorCode = 'VALIDATION_ERROR' | 'LIST_NOT_FOUND' | 'BOARD_NOT_FOUND'
   | 'CARD_NOT_FOUND' | 'CARD_LIMIT_REACHED' | 'CARD_ORDER_UNAVAILABLE' | 'INTERNAL_ERROR';
@@ -19,6 +20,7 @@ export const CardError = CardCreateError;
 
 export interface CardTransaction<Key> extends CardCreateTransaction<Key> {
   updateTitle?(cardId: string, title: string): Promise<CardRecord<Key>>;
+  moveCard?(input: { cardId: string; listId: string; position: Key }): Promise<CardRecord<Key>>;
 }
 
 export type CardRepository<Key> = {
@@ -28,9 +30,10 @@ export type CardRepository<Key> = {
 const actorSchema = z.object({ userId: z.string().uuid().transform(value => value.toLowerCase()) }).strict();
 const boardIdSchema = z.string().uuid();
 const orderUnavailable = () => new CardCreateError(503, 'CARD_ORDER_UNAVAILABLE', 'Không thể cấp thứ tự thẻ.');
+const moveOrderUnavailable = () => new CardMoveError(500, 'ORDER_UNAVAILABLE', 'Không thể cấp thứ tự thẻ.');
 
 export function createCardService<Key>(
-  repository: CardCreateRepository<Key> | CardRepository<Key>,
+  repository: CardCreateRepository<Key> | CardRepository<Key> | CardMoveRepository<Key>,
   allocator: CardKeyAllocator<Key>,
 ) {
   async function requireList(tx: CardCreateTransaction<Key>, listId: string) {
@@ -53,7 +56,7 @@ export function createCardService<Key>(
         throw new CardCreateError(400, 'VALIDATION_ERROR', titleIssue?.message ?? 'Dữ liệu thẻ không hợp lệ.');
       }
       const data = parsed.data;
-      return repository.transaction(async tx => {
+      return (repository as CardRepository<Key>).transaction(async tx => {
         const initial = await requireList(tx, data.listId);
         // Only authoritative ownership chooses the lock; URL boardId is a constraint.
         if (!await tx.lockBoard(initial.boardId)) {
@@ -116,6 +119,101 @@ export function createCardService<Key>(
             return tx.updateTitle(data.id, data.title);
           }
           throw new CardCreateError(500, 'INTERNAL_ERROR', 'Không thể cập nhật tiêu đề thẻ.');
+        });
+      });
+    },
+
+    /** Di chuyển thẻ sang danh sách khác hoặc thay đổi thứ tự trong cùng danh sách (PBI-012). */
+    async move(actor: AuthenticatedActor | null | undefined, input: unknown): Promise<CardRecord<Key>> {
+      const identity = actorSchema.safeParse(actor);
+      if (!identity.success) throw new BoardAuthorizationError(401);
+
+      const parsed = cardMoveInputSchema.safeParse(input);
+      if (!parsed.success) {
+        const listIdIssue = parsed.error.issues.find(issue =>
+          issue.path.includes('targetListId') || issue.path.includes('listId'));
+        if (listIdIssue) {
+          throw new CardMoveError(400, 'VALIDATION_ERROR', listIdIssue.message);
+        }
+        const prevNextIssue = parsed.error.issues.find(issue =>
+          issue.path.includes('nextKey') || issue.path.includes('prevKey'));
+        if (prevNextIssue) {
+          throw new CardMoveError(400, 'VALIDATION_ERROR', prevNextIssue.message);
+        }
+        throw new CardMoveError(400, 'VALIDATION_ERROR', 'Dữ liệu di chuyển thẻ không hợp lệ.');
+      }
+
+      const data = parsed.data;
+      const targetListId = data.targetListId ?? data.listId!;
+
+      return (repository as CardRepository<Key>).transaction(async tx => {
+        // 1. Tìm thẻ nguồn
+        const cardResource = await tx.resources.findCard(data.id);
+        if (!cardResource) {
+          throw new CardMoveError(404, 'CARD_NOT_FOUND', 'Không tìm thấy thẻ.');
+        }
+
+        // 2. Lấy boardId từ list hiện tại của thẻ
+        const currentList = await tx.resources.findList(cardResource.listId);
+        if (!currentList || !boardIdSchema.safeParse(currentList.boardId).success) {
+          throw new CardMoveError(404, 'LIST_NOT_FOUND', 'Không tìm thấy danh sách.');
+        }
+        const boardId = currentList.boardId;
+
+        // 3. Khóa board để serialize
+        if (!await tx.lockBoard(boardId)) {
+          throw new CardMoveError(404, 'BOARD_NOT_FOUND', 'Không tìm thấy bảng.');
+        }
+
+        // 4. Phân quyền: chỉ Admin/Member mới được di chuyển thẻ
+        return createBoardAuthorization(tx).runAuthorized({
+          actor: identity.data,
+          action: 'card.move',
+          target: { kind: 'card', cardId: data.id, expectedBoardId: boardId },
+        }, async context => {
+          if (context.boardId !== boardId) throw new BoardAuthorizationError(403);
+
+          // 5. Tìm danh sách đích
+          const targetList = await tx.resources.findList(targetListId);
+          if (!targetList) {
+            throw new CardMoveError(404, 'LIST_NOT_FOUND', 'Không tìm thấy danh sách đích.');
+          }
+
+          // 6. Chặn di chuyển sang board khác
+          if (targetList.boardId !== boardId) {
+            throw new CardMoveError(400, 'CROSS_BOARD_MOVE', 'Không thể di chuyển thẻ sang bảng khác.');
+          }
+
+          // 7. Tính toán position mới
+          let newPosition: Key;
+          if (data.position !== undefined && data.position !== null) {
+            newPosition = data.position as Key;
+            if (!allocator.isValid(newPosition)) throw moveOrderUnavailable();
+          } else {
+            if (!allocator.allocateBetween) {
+              throw moveOrderUnavailable();
+            }
+            const prevKey = (data.prevKey ?? null) as Key | null;
+            const nextKey = (data.nextKey ?? null) as Key | null;
+            if (prevKey !== null && nextKey !== null) {
+              const comp = allocator.compare(prevKey, nextKey);
+              if (comp >= 0) {
+                throw new CardMoveError(400, 'VALIDATION_ERROR', 'prevKey phải nhỏ hơn nextKey');
+              }
+            }
+            try {
+              newPosition = await allocator.allocateBetween(prevKey, nextKey);
+            } catch {
+              throw moveOrderUnavailable();
+            }
+            if (!allocator.isValid(newPosition)) throw moveOrderUnavailable();
+          }
+
+          // 8. Cập nhật thẻ (list_id + position + updated_at)
+          if (!tx.moveCard) {
+            throw new CardMoveError(500, 'INTERNAL_ERROR', 'Không thể di chuyển thẻ.');
+          }
+          return tx.moveCard({ cardId: data.id, listId: targetListId, position: newPosition });
         });
       });
     },

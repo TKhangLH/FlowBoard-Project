@@ -7,7 +7,7 @@ export type BoardRole = typeof BOARD_ROLES[number];
 export const BOARD_ACTIONS = [
   'board.read', 'board.delete', 'board.member.add', 'board.member.remove',
   'list.read', 'list.create', 'list.update', 'list.delete',
-  'card.read', 'card.create', 'card.update', 'card.delete',
+  'card.read', 'card.create', 'card.update', 'card.move', 'card.delete',
 ] as const;
 export type BoardAction = typeof BOARD_ACTIONS[number];
 

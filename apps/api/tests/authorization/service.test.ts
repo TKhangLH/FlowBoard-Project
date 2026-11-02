@@ -10,22 +10,22 @@ const expectedRoles = ['Admin', 'Member', 'Observer'] as const;
 const expectedActions = [
   'board.read', 'board.delete', 'board.member.add', 'board.member.remove',
   'list.read', 'list.create', 'list.update', 'list.delete',
-  'card.read', 'card.create', 'card.update', 'card.delete',
+  'card.read', 'card.create', 'card.move', 'card.update', 'card.delete',
 ] as const;
 const allowed: Record<typeof expectedRoles[number], readonly string[]> = {
   Admin: ['board.read', 'board.delete', 'board.member.add', 'board.member.remove', 'list.read', 'list.create',
-    'list.update', 'list.delete', 'card.read', 'card.create', 'card.update', 'card.delete'],
-  Member: ['board.read', 'list.read', 'card.read', 'list.create', 'list.update', 'list.delete', 'card.create', 'card.update', 'card.delete'],
+    'list.update', 'list.delete', 'card.read', 'card.create', 'card.move', 'card.update', 'card.delete'],
+  Member: ['board.read', 'list.read', 'card.read', 'list.create', 'list.update', 'list.delete', 'card.create', 'card.move', 'card.update', 'card.delete'],
   Observer: ['board.read', 'list.read', 'card.read'],
 };
 const cases = expectedRoles.flatMap(role => expectedActions.map(action => ({ role, action, permitted: allowed[role].includes(action) })));
 
 describe('independent authorization inventory', () => {
-  it('has exactly the 12 expected actions, without missing, extra or duplicate entries', () => {
-    expect(expectedActions).toHaveLength(12);
-    expect(new Set(expectedActions).size).toBe(12);
-    expect(BOARD_ACTIONS).toHaveLength(12);
-    expect(new Set(BOARD_ACTIONS).size).toBe(12);
+  it('has exactly the 13 expected actions, without missing, extra or duplicate entries', () => {
+    expect(expectedActions).toHaveLength(13);
+    expect(new Set(expectedActions).size).toBe(13);
+    expect(BOARD_ACTIONS).toHaveLength(13);
+    expect(new Set(BOARD_ACTIONS).size).toBe(13);
     expect([...BOARD_ACTIONS].sort()).toEqual([...expectedActions].sort());
   });
   it('has exactly the 3 expected roles, without missing, extra or duplicate entries', () => {
@@ -35,12 +35,12 @@ describe('independent authorization inventory', () => {
     expect(new Set(BOARD_ROLES).size).toBe(3);
     expect([...BOARD_ROLES].sort()).toEqual([...expectedRoles].sort());
   });
-  it('defines all 36 distinct role/action expectations independently of implementation constants', () => {
+  it('defines all 39 distinct role/action expectations independently of implementation constants', () => {
     expect(Object.keys(allowed).sort()).toEqual([...expectedRoles].sort());
-    expect(cases).toHaveLength(36);
-    expect(new Set(cases.map(test => `${test.role}:${test.action}`)).size).toBe(36);
+    expect(cases).toHaveLength(39);
+    expect(new Set(cases.map(test => `${test.role}:${test.action}`)).size).toBe(39);
     for (const role of expectedRoles) {
-      expect(cases.filter(test => test.role === role)).toHaveLength(12);
+      expect(cases.filter(test => test.role === role)).toHaveLength(13);
       expect(new Set(allowed[role]).size).toBe(allowed[role].length);
       for (const action of allowed[role]) expect(expectedActions).toContain(action);
     }
