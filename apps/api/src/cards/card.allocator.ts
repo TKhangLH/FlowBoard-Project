@@ -38,6 +38,9 @@ function calculateMidpoint(left: string, right: string): string {
 
   // Case 1: left is a prefix of right (e.g. left = 'a0', right = 'a0V')
   if (l === left.length) {
+    if (l === right.length) {
+      throw new Error(`Key boundary reached: no key exists between '${left}' and '${right}'. Rebalance required.`);
+    }
     const charB = right[l];
     const valB = DIGIT_MAP.get(charB)!;
     if (valB > 1n) {

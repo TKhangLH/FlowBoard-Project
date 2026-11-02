@@ -142,6 +142,11 @@ describe('Fractional Card Key Allocator', () => {
       await expect(allocator.allocateBetween(null, 'a0')).rejects.toThrow('Key boundary reached');
     });
 
+    it('reports the boundary when no key exists between a key and its zero-extension', async () => {
+      await expect(allocator.allocateBetween('a0', 'a00')).rejects.toThrow('Key boundary reached');
+      await expect(allocator.allocateBetween('a00', 'a000')).rejects.toThrow('Key boundary reached');
+    });
+
     it('rejects invalid parameters in allocateBetween', async () => {
       await expect(allocator.allocateBetween('invalid', 'a1')).rejects.toThrow('Invalid prevKey');
       await expect(allocator.allocateBetween('a0', 'invalid')).rejects.toThrow('Invalid nextKey');
