@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { Trash2, AlertCircle, X, Check } from 'lucide-react'
 import type { BoardList } from '../types/board.types'
-import { KanbanCard } from './KanbanCard'
+import { DroppableCardList } from '../dnd/BoardDragDrop'
 import { AddCardForm } from './AddCardForm'
 import { DeleteListConfirmModal } from './DeleteListConfirmModal'
 import { useBoardStore } from '../stores/useBoardStore'
@@ -265,23 +265,7 @@ export function KanbanColumn({
           </div>
         )}
 
-        {list.cards.length === 0 ? (
-          <p
-            className="rounded-lg border border-dashed px-3 py-5 text-center text-sm"
-            style={{
-              borderColor: 'var(--clr-border-subtle)',
-              color: 'var(--clr-text-muted)',
-            }}
-          >
-            Chưa có thẻ nào.
-          </p>
-        ) : (
-          <ul className="space-y-2">
-            {list.cards.map((card) => (
-              <KanbanCard key={card.id} card={card} />
-            ))}
-          </ul>
-        )}
+        <DroppableCardList list={list} />
 
         {canCreateCard && <AddCardForm boardId={boardId} listId={list.id} />}
       </section>
