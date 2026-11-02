@@ -1,25 +1,38 @@
 import { z } from 'zod';
 import type { AuthenticatedActor } from '../authorization/contracts.js';
 import { BoardAuthorizationError, createBoardAuthorization } from '../authorization/service.js';
-import type { CardCreateRepository, CardCreateTransaction, CardKeyAllocator } from './card.contracts.js';
-import { CARD_MAX_LIMIT, cardCreateInputSchema } from './card.schema.js';
+import type { CardCreateRepository, CardCreateTransaction, CardKeyAllocator, CardRecord } from './card.contracts.js';
+import { CARD_MAX_LIMIT, cardCreateInputSchema, cardUpdateInputSchema } from './card.schema.js';
 
-export type CardCreateErrorCode = 'VALIDATION_ERROR' | 'LIST_NOT_FOUND' | 'BOARD_NOT_FOUND'
-  | 'CARD_LIMIT_REACHED' | 'CARD_ORDER_UNAVAILABLE';
+export type CardErrorCode = 'VALIDATION_ERROR' | 'LIST_NOT_FOUND' | 'BOARD_NOT_FOUND'
+  | 'CARD_NOT_FOUND' | 'CARD_LIMIT_REACHED' | 'CARD_ORDER_UNAVAILABLE' | 'INTERNAL_ERROR';
+export type CardCreateErrorCode = CardErrorCode;
 
 export class CardCreateError extends Error {
-  constructor(public readonly statusCode: 400 | 404 | 409 | 503,
-    public readonly code: CardCreateErrorCode, message: string) {
+  constructor(public readonly statusCode: 400 | 404 | 409 | 500 | 503,
+    public readonly code: CardErrorCode, message: string) {
     super(message);
     this.name = 'CardCreateError';
   }
 }
+export const CardError = CardCreateError;
+
+export interface CardTransaction<Key> extends CardCreateTransaction<Key> {
+  updateTitle?(cardId: string, title: string): Promise<CardRecord<Key>>;
+}
+
+export type CardRepository<Key> = {
+  transaction<T>(work: (tx: CardTransaction<Key>) => Promise<T>): Promise<T>;
+};
 
 const actorSchema = z.object({ userId: z.string().uuid().transform(value => value.toLowerCase()) }).strict();
 const boardIdSchema = z.string().uuid();
 const orderUnavailable = () => new CardCreateError(503, 'CARD_ORDER_UNAVAILABLE', 'Không thể cấp thứ tự thẻ.');
 
-export function createCardService<Key>(repository: CardCreateRepository<Key>, allocator: CardKeyAllocator<Key>) {
+export function createCardService<Key>(
+  repository: CardCreateRepository<Key> | CardRepository<Key>,
+  allocator: CardKeyAllocator<Key>,
+) {
   async function requireList(tx: CardCreateTransaction<Key>, listId: string) {
     const list = await tx.resources.findList(listId);
     if (!list) throw new CardCreateError(404, 'LIST_NOT_FOUND', 'Không tìm thấy danh sách.');
@@ -68,6 +81,41 @@ export function createCardService<Key>(repository: CardCreateRepository<Key>, al
             if (!Number.isFinite(comparison) || comparison <= 0) throw orderUnavailable();
           }
           return tx.insertCard({ boardId: context.boardId, listId: data.listId, title: data.title, position });
+        });
+      });
+    },
+
+    async updateTitle(actor: AuthenticatedActor | null | undefined, input: unknown): Promise<CardRecord<Key>> {
+      const identity = actorSchema.safeParse(actor);
+      if (!identity.success) throw new BoardAuthorizationError(401);
+      const parsed = cardUpdateInputSchema.safeParse(input);
+      if (!parsed.success) {
+        const titleIssue = parsed.error.issues.find(issue => issue.path[0] === 'title' && issue.code === 'custom');
+        throw new CardCreateError(400, 'VALIDATION_ERROR', titleIssue?.message ?? 'Dữ liệu thẻ không hợp lệ.');
+      }
+      const data = parsed.data;
+      return (repository as CardRepository<Key>).transaction(async tx => {
+        const cardResource = await tx.resources.findCard(data.id);
+        if (!cardResource) {
+          throw new CardCreateError(404, 'CARD_NOT_FOUND', 'Không tìm thấy thẻ.');
+        }
+        const listResource = await tx.resources.findList(cardResource.listId);
+        if (!listResource || !boardIdSchema.safeParse(listResource.boardId).success) {
+          throw new CardCreateError(404, 'LIST_NOT_FOUND', 'Không tìm thấy danh sách.');
+        }
+        const boardId = listResource.boardId;
+        if (!await tx.lockBoard(boardId)) {
+          throw new CardCreateError(404, 'BOARD_NOT_FOUND', 'Không tìm thấy bảng.');
+        }
+        return createBoardAuthorization(tx).runAuthorized({
+          actor: identity.data,
+          action: 'card.update',
+          target: { kind: 'card', cardId: data.id, expectedBoardId: boardId },
+        }, async () => {
+          if (tx.updateTitle) {
+            return tx.updateTitle(data.id, data.title);
+          }
+          throw new CardCreateError(500, 'INTERNAL_ERROR', 'Không thể cập nhật tiêu đề thẻ.');
         });
       });
     },

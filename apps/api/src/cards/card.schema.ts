@@ -20,3 +20,8 @@ export const cardCreateParamsSchema = z.object({ boardId: uuid, listId: uuid }).
 export const cardCreateBodySchema = z.object({ title: cardTitleSchema }).strict();
 export const cardCreateInputSchema = cardCreateParamsSchema.extend({ title: cardTitleSchema }).strict();
 export type CreateCardInput = z.infer<typeof cardCreateInputSchema>;
+
+export const cardIdParamSchema = z.object({ id: uuid }).strict();
+export const cardUpdateBodySchema = z.object({ title: cardTitleSchema }).strict();
+export const cardUpdateInputSchema = cardIdParamSchema.extend({ title: cardTitleSchema }).strict();
+export type UpdateCardInput = z.infer<typeof cardUpdateInputSchema>;

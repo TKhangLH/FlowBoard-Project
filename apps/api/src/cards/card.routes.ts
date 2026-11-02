@@ -2,7 +2,12 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { BoardAuthorizationError } from '../authorization/service.js';
 import type { CardDto } from './card.contracts.js';
-import { cardCreateBodySchema, cardCreateParamsSchema } from './card.schema.js';
+import {
+  cardCreateBodySchema,
+  cardCreateParamsSchema,
+  cardIdParamSchema,
+  cardUpdateBodySchema,
+} from './card.schema.js';
 import { CardCreateError, type createCardService } from './card.service.js';
 
 export interface CardRoutesOptions {
@@ -31,7 +36,7 @@ export async function cardRoutes(app: FastifyInstance, { service }: CardRoutesOp
     }
   });
 
-  app.setErrorHandler((error, _request, reply) => {
+  app.setErrorHandler((error, request, reply) => {
     if (error instanceof CardCreateError) {
       return reply.code(error.statusCode).send({
         code: error.code,
@@ -58,7 +63,9 @@ export async function cardRoutes(app: FastifyInstance, { service }: CardRoutesOp
 
     return reply.code(500).send({
       code: 'INTERNAL_ERROR',
-      message: 'Đã xảy ra lỗi trong quá trình tạo thẻ. Vui lòng thử lại sau.',
+      message: request.method === 'PATCH'
+        ? 'Đã xảy ra lỗi trong quá trình đổi tên. Vui lòng thử lại sau.'
+        : 'Đã xảy ra lỗi trong quá trình tạo thẻ. Vui lòng thử lại sau.',
     });
   });
 
@@ -93,5 +100,37 @@ export async function cardRoutes(app: FastifyInstance, { service }: CardRoutesOp
     };
 
     return reply.code(201).send({ data: dto });
+  });
+
+  app.patch('/api/cards/:id', async (request, reply) => {
+    const paramsParsed = cardIdParamSchema.safeParse(request.params);
+    if (!paramsParsed.success) {
+      throw new CardCreateError(400, 'VALIDATION_ERROR', 'Dữ liệu thẻ không hợp lệ.');
+    }
+
+    const bodyParsed = cardUpdateBodySchema.safeParse(request.body);
+    if (!bodyParsed.success) {
+      const customIssue = bodyParsed.error.issues.find(issue => issue.path[0] === 'title' && issue.code === 'custom');
+      throw new CardCreateError(400, 'VALIDATION_ERROR', customIssue?.message ?? 'Dữ liệu thẻ không hợp lệ.');
+    }
+
+    const record = await service.updateTitle(
+      { userId: request.userId! },
+      {
+        id: paramsParsed.data.id,
+        title: bodyParsed.data.title,
+      },
+    );
+
+    const dto: CardDto<string> = {
+      id: record.id,
+      listId: record.listId,
+      title: record.title,
+      position: record.position,
+      createdAt: record.createdAt.toISOString(),
+      updatedAt: record.updatedAt.toISOString(),
+    };
+
+    return reply.code(200).send({ data: dto });
   });
 }

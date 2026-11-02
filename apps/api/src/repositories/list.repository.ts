@@ -14,6 +14,7 @@ export interface ListTransaction {
   /** Serialize List mutations for this Board; false means Board does not exist. */
   lockBoard(boardId: string): Promise<boolean>;
   findList(boardId: string, listId: string): Promise<ListRecord | null>;
+  findListById?(listId: string): Promise<ListRecord | null>;
   /** Compare trimmed titles case-sensitively; optionally exclude the renamed List. */
   titleExists(boardId: string, title: string, excludeListId?: string): Promise<boolean>;
   getBoardListStats(boardId: string): Promise<{ count: number; maxPosition: number | null }>;
