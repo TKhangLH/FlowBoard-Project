@@ -1,10 +1,23 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { listBoardParamsSchema, listParamsSchema, listWriteBodySchema, listDeleteBodySchema } from '../services/list.schema.js';
-import { ListError, type ListErrorCode, type createListService } from '../services/list.service.js';
+import {
+  listBoardParamsSchema,
+  listParamsSchema,
+  listWriteBodySchema,
+  listDeleteBodySchema,
+  listInlineEditBodySchema,
+} from '../services/list.schema.js';
+import { ListError, type ListErrorCode } from '../services/list.service.js';
 import type { ListRecord } from '../repositories/list.repository.js';
 
-export interface ListRoutesOptions { service: ReturnType<typeof createListService> }
+export interface ListServiceLike {
+  create(actorId: unknown, input: unknown): Promise<ListRecord>;
+  update(actorId: unknown, input: unknown): Promise<ListRecord>;
+  delete(actorId: unknown, input: unknown): Promise<unknown>;
+  updateTitleById?(actorId: unknown, listId: unknown, title: unknown): Promise<ListRecord>;
+}
+
+export interface ListRoutesOptions { service: ListServiceLike }
 
 // Fixed public messages: never serialize exception messages, SQL or driver details.
 const domainErrors: Record<ListErrorCode, { status: number; message: string }> = {
@@ -40,13 +53,21 @@ export async function listRoutes(app: FastifyInstance, { service }: ListRoutesOp
     if (!request.userId) throw new ListError(401, 'UNAUTHENTICATED', 'Missing actor');
     parse(emptyQuerySchema, request.query);
   });
-  app.setErrorHandler((error, _request, reply) => {
+  app.setErrorHandler((error, request, reply) => {
     if (error instanceof ListError && Object.hasOwn(domainErrors, error.code)) {
       const publicError = domainErrors[error.code];
       const count = error.details?.cardCount;
       const details = error.code === 'LIST_NOT_EMPTY' && typeof count === 'number'
         && Number.isSafeInteger(count) && count >= 0 ? { cardCount: count } : undefined;
-      return reply.code(publicError.status).send({ code: error.code, message: publicError.message,
+      let message = publicError.message;
+      if (request.url.startsWith('/api/lists/')) {
+        if (error.code === 'VALIDATION_ERROR') {
+          message = error.message;
+        } else if (error.code === 'LIST_NOT_FOUND') {
+          message = 'Không tìm thấy danh sách.';
+        }
+      }
+      return reply.code(publicError.status).send({ code: error.code, message,
         ...(details ? { details } : {}) });
     }
     // Temporary error boundary, not a permission decision. No import/copy of PBI-009.
@@ -56,6 +77,12 @@ export async function listRoutes(app: FastifyInstance, { service }: ListRoutesOp
     if (status === 403) return reply.code(403).send({ code: 'FORBIDDEN', message: 'Không đủ quyền thực hiện thao tác.' });
     if (status === 400 || status === 413 || status === 415) {
       return reply.code(status).send({ code: 'INVALID_REQUEST', message: 'Yêu cầu không hợp lệ.' });
+    }
+    if (request.url.startsWith('/api/lists/')) {
+      return reply.code(500).send({
+        code: 'INTERNAL_ERROR',
+        message: 'Đã xảy ra lỗi trong quá trình đổi tên. Vui lòng thử lại sau.',
+      });
     }
     return reply.code(503).send({ code: 'SERVICE_UNAVAILABLE', message: 'Dịch vụ tạm thời không khả dụng.' });
   });
@@ -69,6 +96,22 @@ export async function listRoutes(app: FastifyInstance, { service }: ListRoutesOp
     const params = parse(listParamsSchema, request.params);
     const body = parse(listWriteBodySchema, request.body);
     const result = await service.update(request.userId, { ...body, ...params });
+    return reply.code(200).send({ data: dto(result) });
+  });
+  app.patch('/api/lists/:id', async (request, reply) => {
+    const paramsParsed = z.object({ id: z.string().uuid() }).strict().safeParse(request.params);
+    if (!paramsParsed.success) {
+      throw new ListError(400, 'VALIDATION_ERROR', 'Dữ liệu danh sách không hợp lệ.');
+    }
+    const bodyParsed = listInlineEditBodySchema.safeParse(request.body);
+    if (!bodyParsed.success) {
+      const customIssue = bodyParsed.error.issues.find(i => i.code === 'custom');
+      throw new ListError(400, 'VALIDATION_ERROR', customIssue?.message ?? 'Dữ liệu danh sách không hợp lệ.');
+    }
+    if (!service.updateTitleById) {
+      throw new Error('updateTitleById is not implemented');
+    }
+    const result = await service.updateTitleById(request.userId, paramsParsed.data.id, bodyParsed.data.title);
     return reply.code(200).send({ data: dto(result) });
   });
   app.delete('/api/boards/:boardId/lists/:listId', async (request, reply) => {

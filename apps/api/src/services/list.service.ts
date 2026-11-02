@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import type { BoardAuthorization, ListAction, ListRepository, ListTransaction } from '../repositories/list.repository.js';
-import { createListInputSchema, updateListInputSchema, deleteListInputSchema, LISTS_PER_BOARD_LIMIT } from './list.schema.js';
+import type { BoardAuthorization, ListAction, ListRecord, ListRepository, ListTransaction } from '../repositories/list.repository.js';
+import { createListInputSchema, updateListInputSchema, deleteListInputSchema, listNameSchema, LISTS_PER_BOARD_LIMIT } from './list.schema.js';
 
 export type ListErrorCode = 'VALIDATION_ERROR' | 'UNAUTHENTICATED' | 'BOARD_NOT_FOUND'
   | 'LIST_NOT_FOUND' | 'LIST_TITLE_EXISTS' | 'LIST_LIMIT_REACHED' | 'LIST_NOT_EMPTY'
@@ -75,6 +75,33 @@ export function createListService(repo: ListRepository, authorization: BoardAuth
         await requireList(tx, data.boardId, data.listId);
         await uniqueTitle(tx, data.boardId, data.title, data.listId);
         return tx.updateTitle(data.boardId, data.listId, data.title);
+      });
+    },
+    async updateTitleById(actorId: unknown, listId: unknown, title: unknown) {
+      const userId = actor(actorId);
+      const validListId = z.string().uuid().safeParse(listId);
+      if (!validListId.success) {
+        throw new ListError(400, 'VALIDATION_ERROR', 'Dữ liệu danh sách không hợp lệ.');
+      }
+      const validTitle = listNameSchema.safeParse(title);
+      if (!validTitle.success) {
+        const issue = validTitle.error.issues.find(i => i.code === 'custom');
+        throw new ListError(400, 'VALIDATION_ERROR', issue?.message ?? 'Dữ liệu danh sách không hợp lệ.');
+      }
+      return repo.transaction(async tx => {
+        let list: ListRecord | null = null;
+        if (tx.findListById) {
+          list = await tx.findListById(validListId.data);
+        }
+        if (!list) {
+          throw new ListError(404, 'LIST_NOT_FOUND', 'Không tìm thấy danh sách.');
+        }
+        await authorization.assertPermission(tx, { actorId: userId, boardId: list.boardId, action: 'list.update' });
+        if (!await tx.lockBoard(list.boardId)) {
+          throw new ListError(404, 'BOARD_NOT_FOUND', 'Không tìm thấy bảng.');
+        }
+        await uniqueTitle(tx, list.boardId, validTitle.data, list.id);
+        return tx.updateTitle(list.boardId, list.id, validTitle.data);
       });
     },
     async delete(actorId: unknown, input: unknown) {
