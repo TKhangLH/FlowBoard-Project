@@ -6,9 +6,12 @@ import {
   cardCreateBodySchema,
   cardCreateParamsSchema,
   cardIdParamSchema,
+  cardMoveBodySchema,
+  cardMoveParamsSchema,
   cardUpdateBodySchema,
 } from './card.schema.js';
 import { CardCreateError, type createCardService } from './card.service.js';
+import { CardMoveError } from './card.contracts.js';
 
 export interface CardRoutesOptions {
   service: ReturnType<typeof createCardService<string>>;
@@ -37,6 +40,13 @@ export async function cardRoutes(app: FastifyInstance, { service }: CardRoutesOp
   });
 
   app.setErrorHandler((error, request, reply) => {
+    if (error instanceof CardMoveError) {
+      return reply.code(error.statusCode).send({
+        code: error.code,
+        message: error.message,
+      });
+    }
+
     if (error instanceof CardCreateError) {
       return reply.code(error.statusCode).send({
         code: error.code,
@@ -61,11 +71,15 @@ export async function cardRoutes(app: FastifyInstance, { service }: CardRoutesOp
       return reply.code(status).send({ code: 'INVALID_REQUEST', message: 'Yêu cầu không hợp lệ.' });
     }
 
+    const isMove = request.url.includes('/move');
+    const isPatch = request.method === 'PATCH';
     return reply.code(500).send({
       code: 'INTERNAL_ERROR',
-      message: request.method === 'PATCH'
-        ? 'Đã xảy ra lỗi trong quá trình đổi tên. Vui lòng thử lại sau.'
-        : 'Đã xảy ra lỗi trong quá trình tạo thẻ. Vui lòng thử lại sau.',
+      message: isMove
+        ? 'Đã xảy ra lỗi trong quá trình di chuyển thẻ. Vui lòng thử lại sau.'
+        : (isPatch
+          ? 'Đã xảy ra lỗi trong quá trình đổi tên. Vui lòng thử lại sau.'
+          : 'Đã xảy ra lỗi trong quá trình tạo thẻ. Vui lòng thử lại sau.'),
     });
   });
 
@@ -119,6 +133,47 @@ export async function cardRoutes(app: FastifyInstance, { service }: CardRoutesOp
       {
         id: paramsParsed.data.id,
         title: bodyParsed.data.title,
+      },
+    );
+
+    const dto: CardDto<string> = {
+      id: record.id,
+      listId: record.listId,
+      title: record.title,
+      position: record.position,
+      createdAt: record.createdAt.toISOString(),
+      updatedAt: record.updatedAt.toISOString(),
+    };
+
+    return reply.code(200).send({ data: dto });
+  });
+
+  app.patch('/api/cards/:id/move', async (request, reply) => {
+    const paramsParsed = cardMoveParamsSchema.safeParse(request.params);
+    if (!paramsParsed.success) {
+      throw new CardMoveError(400, 'VALIDATION_ERROR', 'Dữ liệu thẻ không hợp lệ.');
+    }
+
+    const bodyParsed = cardMoveBodySchema.safeParse(request.body);
+    if (!bodyParsed.success) {
+      const listIdIssue = bodyParsed.error.issues.find(issue =>
+        issue.path.includes('targetListId') || issue.path.includes('listId'));
+      if (listIdIssue) {
+        throw new CardMoveError(400, 'VALIDATION_ERROR', listIdIssue.message);
+      }
+      const prevNextIssue = bodyParsed.error.issues.find(issue =>
+        issue.path.includes('nextKey') || issue.path.includes('prevKey'));
+      if (prevNextIssue) {
+        throw new CardMoveError(400, 'VALIDATION_ERROR', prevNextIssue.message);
+      }
+      throw new CardMoveError(400, 'VALIDATION_ERROR', 'Dữ liệu di chuyển thẻ không hợp lệ.');
+    }
+
+    const record = await service.move(
+      { userId: request.userId! },
+      {
+        id: paramsParsed.data.id,
+        ...bodyParsed.data,
       },
     );
 

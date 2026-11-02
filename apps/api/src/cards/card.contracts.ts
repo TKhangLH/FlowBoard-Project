@@ -72,3 +72,36 @@ export interface CardCreateRepository<Key> {
    */
   transaction<T>(work: (tx: CardCreateTransaction<Key>) => Promise<T>): Promise<T>;
 }
+
+/** Error codes cho thao tác di chuyển thẻ (PBI-012). */
+export type CardMoveErrorCode =
+  | 'VALIDATION_ERROR'
+  | 'CARD_NOT_FOUND'
+  | 'LIST_NOT_FOUND'
+  | 'BOARD_NOT_FOUND'
+  | 'CROSS_BOARD_MOVE'
+  | 'ORDER_UNAVAILABLE'
+  | 'INTERNAL_ERROR';
+
+export class CardMoveError extends Error {
+  constructor(
+    public readonly statusCode: 400 | 404 | 500,
+    public readonly code: CardMoveErrorCode,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'CardMoveError';
+  }
+}
+
+/** Transaction capabilities mở rộng cho thao tác di chuyển thẻ. */
+export interface CardMoveTransaction<Key> extends CardCreateTransaction<Key> {
+  /** Cập nhật tiêu đề thẻ (giữ lại cho tương thích với CardTransaction). */
+  updateTitle?(cardId: string, title: string): Promise<CardRecord<Key>>;
+  /** Cập nhật list_id và position của thẻ trong cùng transaction. Trả về record đã persist. */
+  moveCard(input: { cardId: string; listId: string; position: Key }): Promise<CardRecord<Key>>;
+}
+
+export interface CardMoveRepository<Key> {
+  transaction<T>(work: (tx: CardMoveTransaction<Key>) => Promise<T>): Promise<T>;
+}

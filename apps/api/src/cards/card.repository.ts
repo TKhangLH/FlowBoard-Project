@@ -1,16 +1,22 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
 import { createDbBoardReaders, type DbClient } from '../authorization/repository.js';
-import type { CardCreateRepository, CardRecord } from './card.contracts.js';
-import type { CardTransaction } from './card.service.js';
+import type {
+  CardCreateRepository,
+  CardMoveRepository,
+  CardRecord,
+} from './card.contracts.js';
+import type { CardMoveTransaction } from './card.contracts.js';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function createCardPostgresRepository(
   pool: Pick<Pool, 'connect'>,
-): CardCreateRepository<string> & { transaction<T>(work: (tx: CardTransaction<string>) => Promise<T>): Promise<T> } {
+): CardCreateRepository<string> & CardMoveRepository<string> & {
+  transaction<T>(work: (tx: CardMoveTransaction<string>) => Promise<T>): Promise<T>;
+} {
   return {
-    async transaction<T>(work: (tx: CardTransaction<string>) => Promise<T>): Promise<T> {
+    async transaction<T>(work: (tx: CardMoveTransaction<string>) => Promise<T>): Promise<T> {
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
@@ -20,7 +26,7 @@ export function createCardPostgresRepository(
         };
         const readers = createDbBoardReaders(dbClient);
 
-        const tx: CardTransaction<string> = {
+        const tx: CardMoveTransaction<string> = {
           roles: {
             findRole: async input => {
               if (!UUID_REGEX.test(input.userId) || !UUID_REGEX.test(input.boardId)) return null;
@@ -95,6 +101,30 @@ export function createCardPostgresRepository(
                WHERE id = $1
                RETURNING id, list_id AS "listId", title, position, created_at AS "createdAt", updated_at AS "updatedAt"`,
               [cardId, title.trim()],
+            );
+            const row = res.rows[0];
+            if (!row) {
+              throw new Error('Update failed: Card does not exist');
+            }
+            return {
+              id: row.id,
+              listId: row.listId,
+              title: row.title,
+              position: row.position,
+              createdAt: new Date(row.createdAt),
+              updatedAt: new Date(row.updatedAt),
+            };
+          },
+          moveCard: async (input: { cardId: string; listId: string; position: string }): Promise<CardRecord<string>> => {
+            if (!UUID_REGEX.test(input.cardId) || !UUID_REGEX.test(input.listId)) {
+              throw new Error('Invalid card or list ID');
+            }
+            const res = await client.query(
+              `UPDATE cards
+               SET list_id = $2, position = $3, updated_at = NOW()
+               WHERE id = $1
+               RETURNING id, list_id AS "listId", title, position, created_at AS "createdAt", updated_at AS "updatedAt"`,
+              [input.cardId, input.listId, input.position],
             );
             const row = res.rows[0];
             if (!row) {

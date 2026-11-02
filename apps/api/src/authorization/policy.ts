@@ -4,7 +4,7 @@ const permissions: Readonly<Record<BoardRole, readonly BoardAction[]>> = {
   Admin: BOARD_ACTIONS,
   // Official PO feature: Member cannot manage Board membership.
   Member: ['board.read', 'list.read', 'card.read', 'list.create', 'list.update', 'list.delete',
-    'card.create', 'card.update', 'card.delete'],
+    'card.create', 'card.update', 'card.move', 'card.delete'],
   Observer: ['board.read', 'list.read', 'card.read'],
 };
 
