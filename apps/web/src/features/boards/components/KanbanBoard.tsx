@@ -5,6 +5,8 @@ import { KanbanColumn } from './KanbanColumn'
 import { AddListForm } from './AddListForm'
 import { PageHeading } from '../../../shared'
 import { canBoard, normalizeBoardRole } from '../../board-permissions'
+import { BoardDragDrop } from '../dnd/BoardDragDrop'
+import { boardMoveController } from '../dnd/storePort'
 
 export interface KanbanBoardProps {
   board: Board
@@ -19,6 +21,7 @@ export function KanbanBoard({ board, onBack }: KanbanBoardProps) {
   const canCreateCard = canBoard(normalizedRole, 'card:create')
 
   return (
+    <BoardDragDrop board={board} controller={boardMoveController}>
     <div className="min-w-0">
       <header className="mb-5 flex min-w-0 flex-col items-start gap-3">
         <button
@@ -76,5 +79,6 @@ export function KanbanBoard({ board, onBack }: KanbanBoardProps) {
         {canCreateList && <AddListForm boardId={board.id} />}
       </div>
     </div>
+    </BoardDragDrop>
   )
 }
