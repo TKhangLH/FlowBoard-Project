@@ -9,6 +9,24 @@ export interface CardKeyAllocator<Key> {
   compare(left: Key, right: Key): number;
   /** null means empty List. Must return a valid key strictly after lastKey. */
   allocateAfter(lastKey: Key | null): Promise<Key>;
+  /**
+   * Allocates a key strictly between prevKey and nextKey:
+   * - prevKey === null && nextKey === null: returns initial key ('a0')
+   * - prevKey !== null && nextKey === null: returns key strictly after prevKey
+   * - prevKey === null && nextKey !== null: returns key strictly before nextKey
+   * - prevKey !== null && nextKey !== null: returns key strictly between prevKey and nextKey
+   */
+  allocateBetween?(prevKey: Key | null, nextKey: Key | null): Promise<Key>;
+  /**
+   * Rebalances a list of items to clean, well-spaced keys starting from 'a0', 'a1', ...
+   * Used when fractional length grows too long or when boundary is reached.
+   */
+  rebalance?(count: number): Key[];
+}
+
+export interface FractionalCardKeyAllocator<Key> extends CardKeyAllocator<Key> {
+  allocateBetween(prevKey: Key | null, nextKey: Key | null): Promise<Key>;
+  rebalance(count: number): Key[];
 }
 
 export interface CardRecord<Key> {
