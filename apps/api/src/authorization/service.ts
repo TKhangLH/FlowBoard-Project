@@ -15,7 +15,7 @@ const deny = () => new BoardAuthorizationError(403);
 const targetKinds: Readonly<Record<BoardAction, BoardTarget['kind']>> = {
   'board.read': 'board', 'board.delete': 'board', 'board.member.add': 'board', 'board.member.remove': 'board',
   'list.read': 'list', 'list.create': 'board', 'list.update': 'list', 'list.delete': 'list',
-  'card.read': 'card', 'card.create': 'list', 'card.update': 'card', 'card.delete': 'card',
+  'card.read': 'card', 'card.create': 'list', 'card.move': 'card', 'card.update': 'card', 'card.delete': 'card',
 };
 
 export function createBoardAuthorization(readers: { roles: BoardRoleReader; resources: BoardResourceReader }): BoardAuthorization {

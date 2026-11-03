@@ -52,6 +52,25 @@ export function createListPostgresRepository(pool: Pick<Pool, 'connect'>): ListR
               updatedAt: new Date(row.updatedAt),
             };
           },
+          async findListById(listId: string): Promise<ListRecord | null> {
+            if (!UUID_REGEX.test(listId)) return null;
+            const res = await client.query(
+              `SELECT id, board_id AS "boardId", title, position, created_at AS "createdAt", updated_at AS "updatedAt"
+               FROM lists
+               WHERE id = $1`,
+              [listId],
+            );
+            const row = res.rows[0];
+            if (!row) return null;
+            return {
+              id: row.id,
+              boardId: row.boardId,
+              title: row.title,
+              position: Number(row.position),
+              createdAt: new Date(row.createdAt),
+              updatedAt: new Date(row.updatedAt),
+            };
+          },
           async titleExists(boardId: string, title: string, excludeListId?: string): Promise<boolean> {
             if (!UUID_REGEX.test(boardId)) return false;
             const trimmed = title.trim();

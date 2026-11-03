@@ -20,3 +20,66 @@ export const cardCreateParamsSchema = z.object({ boardId: uuid, listId: uuid }).
 export const cardCreateBodySchema = z.object({ title: cardTitleSchema }).strict();
 export const cardCreateInputSchema = cardCreateParamsSchema.extend({ title: cardTitleSchema }).strict();
 export type CreateCardInput = z.infer<typeof cardCreateInputSchema>;
+
+export const cardIdParamSchema = z.object({ id: uuid }).strict();
+export const cardUpdateBodySchema = z.object({ title: cardTitleSchema }).strict();
+export const cardUpdateInputSchema = cardIdParamSchema.extend({ title: cardTitleSchema }).strict();
+export type UpdateCardInput = z.infer<typeof cardUpdateInputSchema>;
+
+export const cardMoveBodySchema = z
+  .object({
+    targetListId: uuid.optional(),
+    listId: uuid.optional(),
+    position: z.string().trim().min(1).nullable().optional(),
+    nextKey: z.string().trim().min(1).nullable().optional(),
+    prevKey: z.string().trim().min(1).nullable().optional(),
+  })
+  .strict()
+  .superRefine((data, ctx) => {
+    const listId = data.targetListId ?? data.listId;
+    if (!listId) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'targetListId hoặc listId là bắt buộc',
+        path: ['targetListId'],
+      });
+    }
+    if (data.prevKey && data.nextKey && data.prevKey === data.nextKey) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'prevKey và nextKey không được trùng nhau',
+        path: ['nextKey'],
+      });
+    }
+  });
+
+export const cardMoveParamsSchema = z.object({ id: uuid }).strict();
+
+export const cardMoveInputSchema = z
+  .object({
+    id: uuid,
+    targetListId: uuid.optional(),
+    listId: uuid.optional(),
+    position: z.string().trim().min(1).nullable().optional(),
+    nextKey: z.string().trim().min(1).nullable().optional(),
+    prevKey: z.string().trim().min(1).nullable().optional(),
+  })
+  .strict()
+  .superRefine((data, ctx) => {
+    const listId = data.targetListId ?? data.listId;
+    if (!listId) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'targetListId hoặc listId là bắt buộc',
+        path: ['targetListId'],
+      });
+    }
+    if (data.prevKey && data.nextKey && data.prevKey === data.nextKey) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'prevKey và nextKey không được trùng nhau',
+        path: ['nextKey'],
+      });
+    }
+  });
+export type MoveCardInput = z.infer<typeof cardMoveInputSchema>;

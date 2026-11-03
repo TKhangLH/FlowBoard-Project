@@ -1,4 +1,4 @@
-import type { CardKeyAllocator } from './card.contracts.js';
+import type { FractionalCardKeyAllocator } from './card.contracts.js';
 
 const BASE62 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
 const BASE = 62n;
@@ -29,7 +29,63 @@ function fromBase62(value: string): bigint {
   return result;
 }
 
-export function createFractionalCardKeyAllocator(): CardKeyAllocator<string> {
+function calculateMidpoint(left: string, right: string): string {
+  let l = 0;
+  while (l < left.length && l < right.length && left[l] === right[l]) {
+    l++;
+  }
+  const prefix = left.slice(0, l);
+
+  // Case 1: left is a prefix of right (e.g. left = 'a0', right = 'a0V')
+  if (l === left.length) {
+    if (l === right.length) {
+      throw new Error(`Key boundary reached: no key exists between '${left}' and '${right}'. Rebalance required.`);
+    }
+    const charB = right[l];
+    const valB = DIGIT_MAP.get(charB)!;
+    if (valB > 1n) {
+      const mid = valB / 2n;
+      return left + BASE62[Number(mid)];
+    }
+    if (valB === 1n) {
+      return left + '0V';
+    }
+    // valB === 0: recurse into next fractional position
+    return calculateMidpoint(left + '0', right);
+  }
+
+  // Case 2: left is not a prefix of right
+  const charA = left[l];
+  const charB = right[l];
+  const valA = DIGIT_MAP.get(charA)!;
+  const valB = DIGIT_MAP.get(charB)!;
+
+  // Subcase 2a: There is at least 1 Base62 digit between charA and charB
+  if (valB - valA > 1n) {
+    const mid = (valA + valB) / 2n;
+    return prefix + BASE62[Number(mid)];
+  }
+
+  // Subcase 2b: Adjacent characters (e.g. '0' and '1', or 'a' and 'b')
+  const prefixWithA = prefix + charA;
+  const remA = left.slice(l + 1);
+
+  if (remA.length === 0) {
+    // left ends at charA (e.g. left = 'a0', right = 'a1')
+    return prefixWithA + 'V';
+  }
+
+  const firstRem = remA[0];
+  const valRem = DIGIT_MAP.get(firstRem)!;
+  if (valRem < 61n) {
+    const midRem = (valRem + 62n) / 2n;
+    return prefixWithA + BASE62[Number(midRem)];
+  }
+
+  return prefixWithA + remA + 'V';
+}
+
+export function createFractionalCardKeyAllocator(): FractionalCardKeyAllocator<string> {
   function isValidKey(value: unknown): value is string {
     if (typeof value !== 'string' || value.length < 2) return false;
     const head = value[0];
@@ -47,9 +103,30 @@ export function createFractionalCardKeyAllocator(): CardKeyAllocator<string> {
     return left < right ? -1 : 1;
   }
 
+  function getNextKey(lastKey: string): string {
+    const head = lastKey[0];
+    const intLength = head.charCodeAt(0) - 97 + 1;
+    const digits = lastKey.slice(1, 1 + intLength);
+    const currentValue = fromBase62(digits);
+    const nextValue = currentValue + 1n;
+    const maxForLength = BASE ** BigInt(intLength);
+
+    if (nextValue < maxForLength) {
+      return head + toBase62(nextValue, intLength);
+    }
+
+    if (head === 'z') {
+      throw new Error('Fractional key space exhausted');
+    }
+    const nextHead = String.fromCharCode(head.charCodeAt(0) + 1);
+    const nextIntLength = intLength + 1;
+    return nextHead + toBase62(maxForLength, nextIntLength);
+  }
+
   return {
     isValid: isValidKey,
     compare: compareKeys,
+
     async allocateAfter(lastKey: string | null): Promise<string> {
       if (lastKey === null) {
         return 'a0';
@@ -57,24 +134,56 @@ export function createFractionalCardKeyAllocator(): CardKeyAllocator<string> {
       if (!isValidKey(lastKey)) {
         throw new Error('Invalid key provided to allocator');
       }
-      const head = lastKey[0];
-      const intLength = head.charCodeAt(0) - 97 + 1;
-      const digits = lastKey.slice(1, 1 + intLength);
-      const currentValue = fromBase62(digits);
-      const nextValue = currentValue + 1n;
-      const maxForLength = BASE ** BigInt(intLength);
+      return getNextKey(lastKey);
+    },
 
-      if (nextValue < maxForLength) {
-        return head + toBase62(nextValue, intLength);
+    async allocateBetween(prevKey: string | null, nextKey: string | null): Promise<string> {
+      if (prevKey !== null && !isValidKey(prevKey)) {
+        throw new Error('Invalid prevKey provided to allocator');
+      }
+      if (nextKey !== null && !isValidKey(nextKey)) {
+        throw new Error('Invalid nextKey provided to allocator');
       }
 
-      // Rollover to the next head bucket
-      if (head === 'z') {
-        throw new Error('Fractional key space exhausted');
+      // Empty list / no boundaries: initial key is 'a0'
+      if (prevKey === null && nextKey === null) {
+        return 'a0';
       }
-      const nextHead = String.fromCharCode(head.charCodeAt(0) + 1);
-      const nextIntLength = intLength + 1;
-      return nextHead + toBase62(maxForLength, nextIntLength);
+
+      // Append to the end: strictly after prevKey
+      if (prevKey !== null && nextKey === null) {
+        return getNextKey(prevKey);
+      }
+
+      // Prepend to the beginning: strictly before nextKey
+      if (prevKey === null && nextKey !== null) {
+        if (nextKey === 'a0') {
+          throw new Error("Key boundary reached: cannot allocate before minimum key 'a0'. Rebalance required.");
+        }
+        return calculateMidpoint('a0', nextKey);
+      }
+
+      // Insert between prevKey and nextKey
+      if (prevKey !== null && nextKey !== null) {
+        if (compareKeys(prevKey, nextKey) >= 0) {
+          throw new Error('prevKey must be strictly less than nextKey');
+        }
+        return calculateMidpoint(prevKey, nextKey);
+      }
+
+      /* c8 ignore next */
+      throw new Error('Unreachable state in allocateBetween');
+    },
+
+    rebalance(count: number): string[] {
+      if (count <= 0) return [];
+      const result: string[] = ['a0'];
+      let current = 'a0';
+      for (let i = 1; i < count; i++) {
+        current = getNextKey(current);
+        result.push(current);
+      }
+      return result;
     },
   };
 }
