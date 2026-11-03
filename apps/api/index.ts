@@ -9,6 +9,7 @@ import { createWorkspaceRepository } from './src/repository.js';
 import { createBoardRepository } from './src/boards/board.repository.js';
 import { createBoardOperationsRepository } from './src/authorization/operations.repository.js';
 import { createCardPostgresRepository } from './src/cards/card.repository.js';
+import { createCardAssigneePostgresRepository } from './src/cards/card.assignees.repository.js';
 import { createFractionalCardKeyAllocator } from './src/cards/card.allocator.js';
 import { createListPostgresRepository, createListBoardAuthorization } from './src/repositories/list.postgres.repository.js';
 import { createListService } from './src/services/list.service.js';
@@ -28,6 +29,7 @@ async function start() {
     const boardOperationsRepo = createBoardOperationsRepository(pool);
     const cardRepo = createCardPostgresRepository(pool);
     const cardAllocator = createFractionalCardKeyAllocator();
+    const cardAssigneeRepo = createCardAssigneePostgresRepository(pool);
     const listRepo = createListPostgresRepository(pool);
     const listAuth = createListBoardAuthorization();
     const listService = createListService(listRepo, listAuth);
@@ -39,6 +41,7 @@ async function start() {
       boardOperationsRepo,
       cardRepo,
       cardAllocator,
+      cardAssigneeRepo,
       listService,
       logger: true,
     });

@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { pgTable, uuid, text, integer, timestamp, uniqueIndex, index, check, primaryKey } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, text, integer, timestamp, uniqueIndex, index, check, primaryKey, foreignKey } from 'drizzle-orm/pg-core';
 
 const time = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
 export const users = pgTable('users', {
@@ -146,3 +146,27 @@ export const cards = pgTable('cards', {
 ]);
 
 export type Card = typeof cards.$inferSelect;
+
+// --- PBI-016: Bảng CardAssignees (gán thành viên vào thẻ) ---
+export const cardAssignees = pgTable('card_assignees', {
+  cardId: uuid('card_id')
+    .references(() => cards.id, { onDelete: 'cascade' })
+    .notNull(),
+  boardId: uuid('board_id')
+    .references(() => boards.id, { onDelete: 'cascade' })
+    .notNull(),
+  userId: uuid('user_id')
+    .references(() => users.id, { onDelete: 'cascade' })
+    .notNull(),
+  assignedAt: time('assigned_at').notNull().defaultNow(),
+}, t => [
+  primaryKey({ columns: [t.cardId, t.userId] }),
+  foreignKey({
+    columns: [t.boardId, t.userId],
+    foreignColumns: [boardMembers.boardId, boardMembers.userId],
+  }).onDelete('cascade'),
+  index('idx_card_assignees_card').on(t.cardId),
+  index('idx_card_assignees_board_user').on(t.boardId, t.userId),
+]);
+
+export type CardAssignee = typeof cardAssignees.$inferSelect;
