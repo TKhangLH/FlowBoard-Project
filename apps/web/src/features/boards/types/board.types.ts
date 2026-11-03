@@ -3,6 +3,7 @@ export type BoardRole = 'Admin' | 'Member' | 'Observer'
 export interface BoardCardItem {
   id: string
   title: string
+  position?: string
 }
 
 export interface BoardList {

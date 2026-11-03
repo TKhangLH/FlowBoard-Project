@@ -68,6 +68,34 @@ export function createCardPostgresRepository(
             const lastKey = (row?.last_key as string | null | undefined) ?? null;
             return { count, lastKey };
           },
+          getOrderedCards: async (boardId: string, listId: string): Promise<CardRecord<string>[]> => {
+            const res = await client.query(
+              `SELECT c.id, c.list_id AS "listId", c.title, c.position,
+                      c.created_at AS "createdAt", c.updated_at AS "updatedAt"
+               FROM cards c
+               INNER JOIN lists l ON l.id = c.list_id
+               WHERE l.board_id = $1 AND l.id = $2
+               ORDER BY c.position COLLATE "C" ASC, c.id ASC
+               FOR UPDATE OF c`,
+              [boardId, listId],
+            );
+            return res.rows.map(row => ({
+              id: row.id, listId: row.listId, title: row.title, position: row.position,
+              createdAt: new Date(row.createdAt), updatedAt: new Date(row.updatedAt),
+            }));
+          },
+          updateCardPositions: async (boardId: string, listId: string, updates: { cardId: string; position: string }[]) => {
+            for (const update of updates) {
+              const res = await client.query(
+                `UPDATE cards SET position = $3, updated_at = NOW()
+                 WHERE id = $1 AND list_id = $2
+                   AND list_id IN (SELECT id FROM lists WHERE board_id = $4)
+                 RETURNING id`,
+                [update.cardId, listId, update.position, boardId],
+              );
+              if (res.rows.length !== 1) throw new Error('Rebalance failed: Card no longer belongs to the target List');
+            }
+          },
           insertCard: async (input: { boardId: string; listId: string; title: string; position: string }): Promise<CardRecord<string>> => {
             const id = randomUUID();
             const res = await client.query(

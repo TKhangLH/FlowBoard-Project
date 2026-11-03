@@ -1,4 +1,5 @@
 import type { FractionalCardKeyAllocator } from './card.contracts.js';
+import { CardKeyBoundaryError } from './card.contracts.js';
 
 const BASE62 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
 const BASE = 62n;
@@ -39,7 +40,7 @@ function calculateMidpoint(left: string, right: string): string {
   // Case 1: left is a prefix of right (e.g. left = 'a0', right = 'a0V')
   if (l === left.length) {
     if (l === right.length) {
-      throw new Error(`Key boundary reached: no key exists between '${left}' and '${right}'. Rebalance required.`);
+      throw new CardKeyBoundaryError(`Key boundary reached: no key exists between '${left}' and '${right}'. Rebalance required.`);
     }
     const charB = right[l];
     const valB = DIGIT_MAP.get(charB)!;
@@ -158,7 +159,7 @@ export function createFractionalCardKeyAllocator(): FractionalCardKeyAllocator<s
       // Prepend to the beginning: strictly before nextKey
       if (prevKey === null && nextKey !== null) {
         if (nextKey === 'a0') {
-          throw new Error("Key boundary reached: cannot allocate before minimum key 'a0'. Rebalance required.");
+          throw new CardKeyBoundaryError("Key boundary reached: cannot allocate before minimum key 'a0'. Rebalance required.");
         }
         return calculateMidpoint('a0', nextKey);
       }

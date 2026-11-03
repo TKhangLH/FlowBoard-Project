@@ -1,8 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { vi } from 'vitest';
-import type { BoardTarget } from '../../src/authorization/contracts.js';
+import type { BoardRole, BoardTarget } from '../../src/authorization/contracts.js';
 import { BoardOperationError, notFound, type BoardOperationsRepository, type BoardOperationStore,
-  type BoardRecord, type ListRecord, type CardRecord, type Operation } from '../../src/authorization/operations.js';
+  type BoardRecord, type BoardSnapshotRecord, type ListRecord, type CardRecord, type Operation } from '../../src/authorization/operations.js';
+import { createFractionalCardKeyAllocator } from '../../src/cards/card.allocator.js';
+
+const fixtureAllocator = createFractionalCardKeyAllocator();
 
 /** Behavioral storage fixture. No SQL engine, FK enforcement or real row locks. */
 export class MemoryBoardOperations implements BoardOperationsRepository {
@@ -20,6 +23,43 @@ export class MemoryBoardOperations implements BoardOperationsRepository {
     findList: vi.fn(async (id: string) => this.lists.get(id) ?? null),
     findCard: vi.fn(async (id: string) => this.cards.get(id) ?? null),
   };
+  readBoardSnapshot = vi.fn(async (boardId: string, role: BoardRole): Promise<BoardSnapshotRecord> => {
+    const board = this.boards.get(boardId);
+    if (!board) throw notFound();
+    const boardLists = [...this.lists.values()]
+      .filter(list => list.boardId === boardId)
+      .map((list, idx) => ({
+        id: list.id,
+        title: list.name,
+        position: typeof list.position === 'number' ? list.position : idx,
+      }))
+      .sort((a, b) => a.position - b.position);
+
+    const listsWithCards = boardLists.map(list => {
+      const listCards = [...this.cards.values()]
+        .filter(card => card.listId === list.id)
+        .map((card, idx) => ({
+          id: card.id,
+          title: card.name,
+          position: typeof card.position === 'string' && card.position.length > 0 ? card.position : `a${idx}`,
+        }))
+        .sort((left, right) => {
+          const cmp = fixtureAllocator.compare(left.position, right.position);
+          return cmp !== 0 ? cmp : left.id.localeCompare(right.id);
+        });
+      return {
+        ...list,
+        cards: listCards,
+      };
+    });
+
+    return {
+      id: board.id,
+      name: board.name,
+      role,
+      lists: listsWithCards,
+    };
+  });
   execute = vi.fn(async (boardId: string, target: BoardTarget, operation: Operation): Promise<unknown> => {
     if (this.failWrite) throw new Error('Synthetic write failure');
     switch (operation.type) {
@@ -74,7 +114,8 @@ export class MemoryBoardOperations implements BoardOperationsRepository {
   async transaction<T>(_boardId: string, work: (store: BoardOperationStore) => Promise<T>): Promise<T> {
     const before = this.snapshot();
     try { return await work({ roles: this.roles, resources: this.resources,
-      findBoard: async id => this.boards.get(id) ?? null, execute: this.execute }); }
+      findBoard: async id => this.boards.get(id) ?? null, execute: this.execute,
+      readBoardSnapshot: this.readBoardSnapshot }); }
     catch (error) { Object.assign(this, before); throw error; }
   }
 }

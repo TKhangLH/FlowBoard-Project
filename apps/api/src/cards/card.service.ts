@@ -2,7 +2,8 @@ import { z } from 'zod';
 import type { AuthenticatedActor } from '../authorization/contracts.js';
 import { BoardAuthorizationError, createBoardAuthorization } from '../authorization/service.js';
 import type { CardCreateRepository, CardCreateTransaction, CardKeyAllocator, CardRecord } from './card.contracts.js';
-import { CardMoveError, type CardMoveRepository } from './card.contracts.js';
+import { CardKeyBoundaryError, CardMoveError, type CardMoveRepository, type CardMoveTransaction } from './card.contracts.js';
+import { rebalanceMove } from './card.rebalance.js';
 import { CARD_MAX_LIMIT, cardCreateInputSchema, cardMoveInputSchema, cardUpdateInputSchema } from './card.schema.js';
 
 export type CardErrorCode = 'VALIDATION_ERROR' | 'LIST_NOT_FOUND' | 'BOARD_NOT_FOUND'
@@ -18,7 +19,8 @@ export class CardCreateError extends Error {
 }
 export const CardError = CardCreateError;
 
-export interface CardTransaction<Key> extends CardCreateTransaction<Key> {
+export interface CardTransaction<Key> extends CardCreateTransaction<Key>,
+  Pick<CardMoveTransaction<Key>, 'getOrderedCards' | 'updateCardPositions'> {
   updateTitle?(cardId: string, title: string): Promise<CardRecord<Key>>;
   moveCard?(input: { cardId: string; listId: string; position: Key }): Promise<CardRecord<Key>>;
 }
@@ -203,8 +205,11 @@ export function createCardService<Key>(
             }
             try {
               newPosition = await allocator.allocateBetween(prevKey, nextKey);
-            } catch {
-              throw moveOrderUnavailable();
+            } catch (error) {
+              if (!(error instanceof CardKeyBoundaryError)) throw moveOrderUnavailable();
+              newPosition = await rebalanceMove(tx, allocator, {
+                boardId, listId: targetListId, cardId: data.id, prevKey, nextKey,
+              });
             }
             if (!allocator.isValid(newPosition)) throw moveOrderUnavailable();
           }

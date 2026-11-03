@@ -23,7 +23,12 @@ export async function registerMemberRoutes(app: FastifyInstance, options: { repo
         }
         data = { ...data, userId: p.userId };
       }
-      const result = await service.run({ actor: request.userId ? { userId: request.userId } : null,
+      const actor = request.userId ? { userId: request.userId } : null;
+      if (type === 'readBoard') {
+        const result = await service.readBoard({ actor, boardId: p.boardId });
+        return reply.code(200).send({ data: result });
+      }
+      const result = await service.run({ actor,
         boardId: p.boardId, target, operation: { type, data } as Operation });
       return reply.code(type === 'addMember' || type === 'createList' || type === 'createCard' ? 201 : 200).send({ data: result });
     } });

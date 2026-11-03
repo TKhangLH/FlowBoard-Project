@@ -673,6 +673,7 @@ export const useBoardStore = create<BoardState>()(
           const newCard: BoardCardItem = {
             id: response.data.id,
             title: response.data.title,
+            position: response.data.position,
           }
 
           set((state) => ({

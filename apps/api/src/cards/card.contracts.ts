@@ -1,5 +1,13 @@
 import type { BoardResourceReader, BoardRoleReader } from '../authorization/contracts.js';
 
+/** A valid ordering request has no representable key until the List is rebalanced. */
+export class CardKeyBoundaryError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'CardKeyBoundaryError';
+  }
+}
+
 /** Representation, alphabet and production fractional algorithm are still pending.
  * Keys must be JSON-safe and non-null/non-undefined; null is the empty sentinel.
  */
@@ -96,6 +104,10 @@ export class CardMoveError extends Error {
 
 /** Transaction capabilities mở rộng cho thao tác di chuyển thẻ. */
 export interface CardMoveTransaction<Key> extends CardCreateTransaction<Key> {
+  /** Scoped ordered read after acquiring the Board lock and authorization. */
+  getOrderedCards?(boardId: string, listId: string): Promise<CardRecord<Key>[]>;
+  /** Updates only the selected List's existing Cards, using this transaction. */
+  updateCardPositions?(boardId: string, listId: string, updates: { cardId: string; position: Key }[]): Promise<void>;
   /** Cập nhật tiêu đề thẻ (giữ lại cho tương thích với CardTransaction). */
   updateTitle?(cardId: string, title: string): Promise<CardRecord<Key>>;
   /** Cập nhật list_id và position của thẻ trong cùng transaction. Trả về record đã persist. */

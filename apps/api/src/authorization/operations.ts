@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { AuthenticatedActor, BoardAction, BoardResourceReader, BoardRoleReader, BoardTarget } from './contracts.js';
+import type { AuthenticatedActor, BoardAction, BoardResourceReader, BoardRole, BoardRoleReader, BoardTarget } from './contracts.js';
 import { BOARD_ROLES } from './contracts.js';
 import { createBoardAuthorization } from './service.js';
 
@@ -20,13 +20,25 @@ export const operationSchemas = {
 export type OperationName = keyof typeof operationSchemas;
 export type Operation = { [K in OperationName]: { type: K; data: z.infer<typeof operationSchemas[K]> } }[OperationName];
 export type BoardRecord = { id: string; name: string };
-export type ListRecord = { id: string; boardId: string; name: string };
-export type CardRecord = { id: string; listId: string; name: string; description: string | null };
+export type ListRecord = { id: string; boardId: string; name: string; position?: number };
+export type CardRecord = { id: string; listId: string; name: string; description: string | null; position?: string };
+export type BoardSnapshotCardRecord = { id: string; title: string; position: string };
+export type BoardSnapshotListRecord = { id: string; title: string; position: number; cards: BoardSnapshotCardRecord[] };
+export type BoardSnapshotRecord = {
+  id: string;
+  name: string;
+  workspaceId?: string;
+  description?: string | null;
+  createdAt?: string;
+  role: BoardRole;
+  lists: BoardSnapshotListRecord[];
+};
 export interface BoardOperationStore {
   roles: BoardRoleReader;
   resources: BoardResourceReader;
   findBoard(boardId: string): Promise<BoardRecord | null>;
   execute(boardId: string, target: BoardTarget, operation: Operation): Promise<unknown>;
+  readBoardSnapshot?(boardId: string, role: BoardRole): Promise<BoardSnapshotRecord>;
 }
 export interface BoardOperationsRepository {
   /** Serialize operations and membership changes using the same Board row lock. */
@@ -46,6 +58,29 @@ const actions: Record<OperationName, BoardAction> = {
 };
 export function createBoardOperations(repository: BoardOperationsRepository) {
   return {
+    async readBoard(input: { actor: AuthenticatedActor | null; boardId: string }): Promise<BoardSnapshotRecord> {
+      if (!input.actor?.userId) throw Object.assign(new Error('Unauthorized'), { statusCode: 401 });
+      const actor = input.actor;
+      const target: BoardTarget = { kind: 'board', boardId: input.boardId };
+      return repository.transaction(input.boardId, async store => {
+        const board = await store.findBoard(input.boardId);
+        if (!board) throw notFound();
+        return createBoardAuthorization(store).runAuthorized({ actor, action: 'board.read', target }, async context => {
+          if (context.boardId !== input.boardId) throw new BoardOperationError(403, 'Forbidden');
+          if (store.readBoardSnapshot) {
+            return store.readBoardSnapshot(context.boardId, context.role);
+          }
+          const raw = await store.execute(context.boardId, target, { type: 'readBoard', data: {} });
+          const base = (raw && typeof raw === 'object' ? raw : board) as BoardRecord;
+          return {
+            id: base.id,
+            name: base.name,
+            role: context.role,
+            lists: [],
+          };
+        });
+      });
+    },
     async run(input: { actor: AuthenticatedActor | null; boardId: string; target: BoardTarget; operation: Operation }) {
       if (!input.actor?.userId) throw Object.assign(new Error('Unauthorized'), { statusCode: 401 });
       const actor = input.actor;
