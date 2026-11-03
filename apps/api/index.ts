@@ -8,10 +8,12 @@ import { createRepository } from './src/db/repository.js';
 import { createWorkspaceRepository } from './src/repository.js';
 import { createBoardRepository } from './src/boards/board.repository.js';
 import { createBoardOperationsRepository } from './src/authorization/operations.repository.js';
+import { createDbBoardReaders } from './src/authorization/repository.js';
 import { createCardPostgresRepository } from './src/cards/card.repository.js';
 import { createFractionalCardKeyAllocator } from './src/cards/card.allocator.js';
 import { createListPostgresRepository, createListBoardAuthorization } from './src/repositories/list.postgres.repository.js';
 import { createListService } from './src/services/list.service.js';
+import { createLabelRepository } from './src/labels/label.repository.js';
 import { startAttemptCleanup } from './src/attempt-cleanup.js';
 
 loadEnv({ path: resolve(process.cwd(), '.env') });
@@ -26,11 +28,13 @@ async function start() {
     const workspaceRepo = createWorkspaceRepository(createDatabase(pool));
     const boardRepo = createBoardRepository(createDatabase(pool));
     const boardOperationsRepo = createBoardOperationsRepository(pool);
+    const dbReaders = createDbBoardReaders(pool);
     const cardRepo = createCardPostgresRepository(pool);
     const cardAllocator = createFractionalCardKeyAllocator();
     const listRepo = createListPostgresRepository(pool);
     const listAuth = createListBoardAuthorization();
     const listService = createListService(listRepo, listAuth);
+    const labelRepo = createLabelRepository(createDatabase(pool));
     const app = await buildApp({
       config,
       repo,
@@ -40,6 +44,8 @@ async function start() {
       cardRepo,
       cardAllocator,
       listService,
+      labelRepo,
+      boardRoleReader: dbReaders.roles,
       logger: true,
     });
     let cleanup: ReturnType<typeof startAttemptCleanup> | undefined;
@@ -58,8 +64,7 @@ async function start() {
   }
 }
 
-start().catch((err) => {
-  console.error(' CHI TIẾT LỖI GỐC KHIẾN SERVER SẬP:');
+start().catch(err => {
   console.error(err);
-  process.exitCode = 1;
+  process.exit(1);
 });

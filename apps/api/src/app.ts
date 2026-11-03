@@ -19,6 +19,10 @@ import { cardRoutes } from './cards/card.routes.js';
 import type { ListRepository, BoardAuthorization } from './repositories/list.repository.js';
 import { createListService } from './services/list.service.js';
 import { listRoutes } from './routes/list.routes.js';
+import type { LabelRepository } from './labels/label.contracts.js';
+import { createLabelService } from './labels/label.service.js';
+import { labelRoutes } from './labels/label.routes.js';
+import type { BoardRoleReader } from './authorization/contracts.js';
 import { createTokens } from './tokens.js';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { safeFailure } from './diagnostics.js';
@@ -45,6 +49,9 @@ export async function buildApp(options: {
   listRepo?: ListRepository;
   boardAuthorization?: BoardAuthorization;
   boardListCardFixtures?: true;
+  labelRepo?: LabelRepository;
+  labelService?: ReturnType<typeof createLabelService>;
+  boardRoleReader?: BoardRoleReader;
   now?: () => Date;
   passwords?: Passwords;
   logger?: boolean;
@@ -126,6 +133,13 @@ export async function buildApp(options: {
   } else if (options.listRepo && options.boardAuthorization) {
     const listService = createListService(options.listRepo, options.boardAuthorization);
     app.register(listRoutes, { service: listService });
+  }
+
+  if (options.labelService) {
+    app.register(labelRoutes, { service: options.labelService });
+  } else if (options.labelRepo && options.boardRoleReader) {
+    const labelService = createLabelService(options.labelRepo, options.boardRoleReader);
+    app.register(labelRoutes, { service: labelService });
   }
 
   app.setErrorHandler((error, request, reply) => {
