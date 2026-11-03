@@ -3,7 +3,14 @@ import type { AuthenticatedActor } from '../authorization/contracts.js';
 import { BoardAuthorizationError, createBoardAuthorization } from '../authorization/service.js';
 import type { CardCreateRepository, CardCreateTransaction, CardKeyAllocator, CardRecord } from './card.contracts.js';
 import { CardMoveError, type CardMoveRepository } from './card.contracts.js';
-import { CARD_MAX_LIMIT, cardCreateInputSchema, cardMoveInputSchema, cardUpdateInputSchema } from './card.schema.js';
+import {
+  CARD_MAX_LIMIT,
+  cardCreateInputSchema,
+  cardDueDateBodySchema,
+  cardIdParamSchema,
+  cardMoveInputSchema,
+  cardUpdateInputSchema,
+} from './card.schema.js';
 
 export type CardErrorCode = 'VALIDATION_ERROR' | 'LIST_NOT_FOUND' | 'BOARD_NOT_FOUND'
   | 'CARD_NOT_FOUND' | 'CARD_LIMIT_REACHED' | 'CARD_ORDER_UNAVAILABLE' | 'INTERNAL_ERROR';
@@ -21,6 +28,7 @@ export const CardError = CardCreateError;
 export interface CardTransaction<Key> extends CardCreateTransaction<Key> {
   updateTitle?(cardId: string, title: string): Promise<CardRecord<Key>>;
   moveCard?(input: { cardId: string; listId: string; position: Key }): Promise<CardRecord<Key>>;
+  updateDueDate?(cardId: string, dueDate: Date | null): Promise<CardRecord<Key>>;
 }
 
 export type CardRepository<Key> = {
@@ -31,6 +39,19 @@ const actorSchema = z.object({ userId: z.string().uuid().transform(value => valu
 const boardIdSchema = z.string().uuid();
 const orderUnavailable = () => new CardCreateError(503, 'CARD_ORDER_UNAVAILABLE', 'Không thể cấp thứ tự thẻ.');
 const moveOrderUnavailable = () => new CardMoveError(500, 'ORDER_UNAVAILABLE', 'Không thể cấp thứ tự thẻ.');
+
+export function isCardOverdue(
+  dueDate: Date | string | null | undefined,
+  listTitle: string | null | undefined,
+  now = new Date(),
+): boolean {
+  if (!dueDate) return false;
+  const d = typeof dueDate === 'string' ? new Date(dueDate) : dueDate;
+  if (isNaN(d.getTime())) return false;
+  const title = (listTitle ?? '').trim().toLowerCase();
+  const isDone = title === 'done' || title === 'hoàn thành';
+  return d.getTime() < now.getTime() && !isDone;
+}
 
 export function createCardService<Key>(
   repository: CardCreateRepository<Key> | CardRepository<Key> | CardMoveRepository<Key>,
@@ -119,6 +140,67 @@ export function createCardService<Key>(
             return tx.updateTitle(data.id, data.title);
           }
           throw new CardCreateError(500, 'INTERNAL_ERROR', 'Không thể cập nhật tiêu đề thẻ.');
+        });
+      });
+    },
+
+    /** Cập nhật hoặc xóa hạn chót (Due date) của thẻ (PBI-017). */
+    async updateDueDate(
+      actor: AuthenticatedActor | null | undefined,
+      cardId: string,
+      dueDateInput: string | null,
+    ): Promise<CardRecord<Key> & { isOverdue?: boolean }> {
+      const identity = actorSchema.safeParse(actor);
+      if (!identity.success) throw new BoardAuthorizationError(401);
+
+      const parsedCardId = cardIdParamSchema.safeParse({ id: cardId });
+      if (!parsedCardId.success) {
+        throw new CardCreateError(400, 'VALIDATION_ERROR', 'Mã thẻ không hợp lệ.');
+      }
+
+      const parsedBody = cardDueDateBodySchema.safeParse({ dueDate: dueDateInput });
+      if (!parsedBody.success) {
+        const customIssue = parsedBody.error.issues.find(issue => issue.path.includes('dueDate'));
+        throw new CardCreateError(400, 'VALIDATION_ERROR', customIssue?.message ?? 'Định dạng ngày giờ không hợp lệ.');
+      }
+
+      const dueDate = parsedBody.data.dueDate !== null ? new Date(parsedBody.data.dueDate) : null;
+
+      return (repository as CardRepository<Key>).transaction(async tx => {
+        const cardResource = await tx.resources.findCard(parsedCardId.data.id);
+        if (!cardResource) {
+          throw new CardCreateError(404, 'CARD_NOT_FOUND', 'Không tìm thấy thẻ.');
+        }
+
+        const listResource = await tx.resources.findList(cardResource.listId);
+        if (!listResource || !boardIdSchema.safeParse(listResource.boardId).success) {
+          throw new CardCreateError(404, 'LIST_NOT_FOUND', 'Không tìm thấy danh sách.');
+        }
+
+        const boardId = listResource.boardId;
+        if (!await tx.lockBoard(boardId)) {
+          throw new CardCreateError(404, 'BOARD_NOT_FOUND', 'Không tìm thấy bảng.');
+        }
+
+        return createBoardAuthorization(tx).runAuthorized({
+          actor: identity.data,
+          action: 'card.update',
+          target: { kind: 'card', cardId: parsedCardId.data.id, expectedBoardId: boardId },
+        }, async () => {
+          if (!tx.updateDueDate) {
+            throw new CardCreateError(500, 'INTERNAL_ERROR', 'Không thể cập nhật hạn chót thẻ.');
+          }
+
+          const updated = await tx.updateDueDate(parsedCardId.data.id, dueDate);
+          const rawTitle = (updated as { listTitle?: string }).listTitle ?? (listResource as { title?: string }).title ?? '';
+          const listTitle = rawTitle.trim().toLowerCase();
+          const isDone = listTitle === 'done' || listTitle === 'hoàn thành';
+          const isOverdue = Boolean(dueDate && dueDate.getTime() < Date.now() && !isDone);
+
+          return {
+            ...updated,
+            isOverdue,
+          };
         });
       });
     },
