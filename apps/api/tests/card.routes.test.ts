@@ -120,7 +120,7 @@ describe('Card HTTP Routes and Error Mapping', () => {
     });
     expect(response.statusCode).toBe(400);
     const body = response.json();
-    expect(body.message).toBe(expectedMessage);
+    expect(body.error.message).toBe(expectedMessage);
   });
 
   it('rejects extra body fields or query params with 400', async () => {
@@ -151,7 +151,7 @@ describe('Card HTTP Routes and Error Mapping', () => {
       payload: { title: 'Observer write' },
     });
     expect(response.statusCode).toBe(403);
-    expect(response.json().message).toBe('Không đủ quyền thực hiện thao tác.');
+    expect(response.json().error.message).toBe('Không đủ quyền thực hiện thao tác.');
   });
 
   it('returns 404 when list does not exist', async () => {
@@ -165,7 +165,7 @@ describe('Card HTTP Routes and Error Mapping', () => {
       payload: { title: 'Missing list' },
     });
     expect(response.statusCode).toBe(404);
-    expect(response.json().message).toBe('Không tìm thấy danh sách.');
+    expect(response.json().error.message).toBe('Không tìm thấy danh sách.');
   });
 
   it('returns 404 when board does not exist', async () => {
@@ -179,7 +179,7 @@ describe('Card HTTP Routes and Error Mapping', () => {
       payload: { title: 'Missing board' },
     });
     expect(response.statusCode).toBe(404);
-    expect(response.json().message).toBe('Không tìm thấy bảng.');
+    expect(response.json().error.message).toBe('Không tìm thấy bảng.');
   });
 
   it('returns 409 when column reaches CARD_MAX_LIMIT (500)', async () => {
@@ -193,7 +193,7 @@ describe('Card HTTP Routes and Error Mapping', () => {
       payload: { title: 'Card 501' },
     });
     expect(response.statusCode).toBe(409);
-    expect(response.json().message).toBe('Danh sách đã đạt số lượng thẻ tối đa');
+    expect(response.json().error.message).toBe('Danh sách đã đạt số lượng thẻ tối đa');
   });
 
   it('sanitizes unexpected internal errors and returns 500 with Gherkin message', async () => {
@@ -209,6 +209,6 @@ describe('Card HTTP Routes and Error Mapping', () => {
       payload: { title: 'Error card' },
     });
     expect(response.statusCode).toBe(500);
-    expect(response.json().message).toBe('Đã xảy ra lỗi trong quá trình tạo thẻ. Vui lòng thử lại sau.');
+    expect(response.json().error.message).toBe('Đã xảy ra lỗi trong quá trình tạo thẻ. Vui lòng thử lại sau.');
   });
 });

@@ -122,6 +122,8 @@ function mapApiBoard(board: ApiBoard, existingBoard?: Board): Board {
     description: board.description ?? '',
     role,
     lists: existingBoard?.lists ?? [],
+    labels: existingBoard?.labels,
+    labelsUnsaved: existingBoard?.labelsUnsaved,
   }
 }
 

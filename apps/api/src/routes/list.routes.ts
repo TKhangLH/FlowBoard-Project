@@ -118,6 +118,6 @@ export async function listRoutes(app: FastifyInstance, { service }: ListRoutesOp
     const params = parse(listParamsSchema, request.params);
     const body = parse(listDeleteBodySchema, request.body === undefined ? {} : request.body);
     await service.delete(request.userId, { ...body, ...params });
-    return reply.code(204).send();
+    return reply.code(200).send({ data: null });
   });
 }

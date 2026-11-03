@@ -46,7 +46,7 @@ it('shares login/refresh tokens with all workspace routes, retaining membership 
   const login = await app.inject({ method: 'POST', url: '/api/auth/login', headers: origin,
     payload: { email: user.email, password } });
   expect(login.statusCode).toBe(200);
-  const headers = { authorization: `Bearer ${login.json().accessToken}` };
+  const headers = { authorization: `Bearer ${login.json().data.accessToken}` };
   const list = await app.inject({ url: '/api/workspaces', headers });
   expect(list.statusCode).toBe(200);
   expect(list.json().data[0]).toMatchObject({ role: 'OWNER', memberCount: 1 });
@@ -60,12 +60,12 @@ it('shares login/refresh tokens with all workspace routes, retaining membership 
     headers: { ...origin, cookie: `refresh_token=${login.cookies[0].value}` } });
   expect(refresh.statusCode).toBe(200);
   expect((await app.inject({ url: '/api/workspaces',
-    headers: { authorization: `Bearer ${refresh.json().accessToken}` } })).statusCode).toBe(200);
+    headers: { authorization: `Bearer ${refresh.json().data.accessToken}` } })).statusCode).toBe(200);
   expect((await app.inject({ url: '/api/workspaces',
     headers: { authorization: `Bearer ${refresh.cookies[0].value}` } })).statusCode).toBe(401);
   const logout = await app.inject({ method: 'POST', url: '/api/auth/logout',
     headers: { ...origin, cookie: `refresh_token=${refresh.cookies[0].value}` } });
-  expect(logout.statusCode).toBe(204);
+  expect(logout.statusCode).toBe(200);
   repo.users.delete(user.id);
   expect((await app.inject({ url: '/api/workspaces', headers })).statusCode).toBe(401);
 });

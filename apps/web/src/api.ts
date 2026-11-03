@@ -3,11 +3,15 @@ import { mockApiRequest } from './mock/mockApi'
 
 export class ApiError extends Error {
   readonly status: number
+  readonly code?: string
+  readonly details?: unknown
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, code?: string, details?: unknown) {
     super(message)
     this.name = 'ApiError'
     this.status = status
+    this.code = code
+    this.details = details
   }
 }
 
@@ -19,7 +23,13 @@ interface ApiRequestOptions {
 }
 
 interface ErrorPayload {
+  code?: unknown
   message?: unknown
+  details?: unknown
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
 }
 
 let refreshRequest: Promise<string | null> | null = null
@@ -33,13 +43,13 @@ async function refreshAccessToken(): Promise<string | null> {
       .then(async (response) => {
         if (!response.ok) return null
         const payload: unknown = await response.json()
+        const session = isRecord(payload) && isRecord(payload.data) ? payload.data : payload
         if (
-          typeof payload === 'object' &&
-          payload !== null &&
-          'accessToken' in payload &&
-          typeof payload.accessToken === 'string'
+          isRecord(session) &&
+          'accessToken' in session &&
+          typeof session.accessToken === 'string'
         ) {
-          return payload.accessToken
+          return session.accessToken
         }
         throw new Error('API refresh response did not contain an access token.')
       })
@@ -52,13 +62,35 @@ async function refreshAccessToken(): Promise<string | null> {
 }
 
 async function toApiError(response: Response): Promise<ApiError> {
-  const contentType = response.headers.get('content-type') ?? ''
-  if (contentType.includes('application/json')) {
-    const payload: ErrorPayload = await response.json()
-    if (typeof payload.message === 'string') {
-      return new ApiError(payload.message, response.status)
+  try {
+    const rawText = await response.text()
+    if (rawText) {
+      const parsed: unknown = (() => {
+        try {
+          return JSON.parse(rawText)
+        } catch {
+          return rawText
+        }
+      })()
+
+      if (isRecord(parsed)) {
+        const payload = (isRecord(parsed.error) ? parsed.error : parsed) as ErrorPayload
+        const message = payload.message
+        if (typeof message === 'string' && message.trim()) {
+          return new ApiError(message, response.status,
+            typeof payload.code === 'string' ? payload.code : undefined,
+            payload.details)
+        }
+      }
+
+      if (typeof parsed === 'string' && parsed.trim()) {
+        return new ApiError(parsed.trim(), response.status)
+      }
     }
+  } catch {
+    // Ignore body parsing issues and fall back to the generic status message below.
   }
+
   return new ApiError(`Yêu cầu API thất bại (${response.status}).`, response.status)
 }
 

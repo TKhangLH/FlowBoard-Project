@@ -9,12 +9,19 @@ describe('mockApiRequest', () => {
     })
     expect(login.status).toBe(200)
     expect(await login.json()).toMatchObject({
-      user: { id: 'mock-user-1', email: 'demo@flowboard.local' },
-      accessToken: 'flowboard-local-mock-token',
+      data: {
+        user: { id: 'mock-user-1', email: 'demo@flowboard.local', isEmailVerified: false },
+        accessToken: 'flowboard-local-mock-token',
+      },
     })
 
     const initialWorkspaces = await mockApiRequest('/api/workspaces', {})
-    expect((await initialWorkspaces.json()).data).toHaveLength(2)
+    expect(await initialWorkspaces.json()).toMatchObject({
+      data: [
+        { createdAt: expect.any(String), updatedAt: expect.any(String) },
+        { createdAt: expect.any(String), updatedAt: expect.any(String) },
+      ],
+    })
 
     const createdWorkspace = await mockApiRequest('/api/workspaces', {
       method: 'POST',
@@ -31,6 +38,8 @@ describe('mockApiRequest', () => {
         name: 'Workspace mới',
         slug: 'workspace-moi',
         role: 'OWNER',
+        createdAt: expect.any(String),
+        updatedAt: expect.any(String),
       },
     })
   })
@@ -41,8 +50,14 @@ describe('mockApiRequest', () => {
       body: JSON.stringify({ email: 'wrong@example.invalid', password: 'wrong' }),
     })
     expect(login.status).toBe(401)
+    expect(await login.json()).toMatchObject({
+      error: { code: 'UNAUTHENTICATED', message: 'Email hoặc mật khẩu không hợp lệ.' },
+    })
 
     const unsupported = await mockApiRequest('/api/boards', {})
     expect(unsupported.status).toBe(501)
+    expect(await unsupported.json()).toMatchObject({
+      error: { code: 'NOT_IMPLEMENTED' },
+    })
   })
 })
