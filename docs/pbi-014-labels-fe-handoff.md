@@ -26,19 +26,19 @@ Issue #46. PR sau này: **Updates #46**.
 - Giữ `SortableKanbanCard.isEditing`, `DroppableCardList.isCardEditing`, `children` cho inline edit của Uyên; khi `isEditing`, không mở chi tiết từ nền Card. Control chuẩn và vùng `data-no-drag` / `data-drag-interactive` không mở chi tiết hoặc kích hoạt kéo. Gesture bắt đầu từ control rồi nhả trên nền Card cũng không mở Modal.
 - Nút Chi tiết là entry bàn phím riêng; Space/Enter trên gốc Card vẫn phục vụ DnD.
 
-## Dữ liệu và giới hạn tích hợp
+## Dữ liệu và tích hợp
 
-- Khảo sát source FE/API hiện tại không tìm thấy contract hoặc route nhãn/assignment. Không đoán endpoint, không phát sinh request nhãn, không thông báo đã lưu server.
-- `labels/labelData.ts` là điểm nối dữ liệu duy nhất cho save/remove/assign; hiện cập nhật `useBoardStore` và cache localStorage đã có của ứng dụng. Metadata refetch giữ labels/assignment/cờ `labelsUnsaved`. Điều hướng và F5 giữ cache thiết bị; không có đồng bộ giữa thiết bị/người dùng.
-- Sau thay đổi thực tế, Board/Modal hiển thị **“Thay đổi nhãn chưa lưu lên máy chủ (chỉ trên thiết bị này).”** Hủy form/xóa, validation lỗi, assignment lặp không tạo thay đổi mới.
-- Chưa có loading/lỗi HTTP cho nhãn vì chưa nối API. Khi BE có contract cần thay boundary bằng API client hiện hữu (auth refresh/401/403), bổ sung loading/lỗi, cách đọc nhãn/assignment và hòa giải cache; không tự replay các thay đổi local lên server.
+- Backend có các route nhãn Board và gán nhãn Card được mô tả trong [API Contract](./api-contract.md), và entrypoint hiện đăng ký chúng khi truyền repository/role reader.
+- FE hiện **chưa gọi các route này**: `labels/labelData.ts` chỉ cập nhật Board state cục bộ. Không có chế độ API, thao tác “Lưu thay đổi lên máy chủ”, hoặc đồng bộ retry trong implementation hiện tại.
+- Vì vậy, **“Thay đổi nhãn chưa lưu lên máy chủ (chỉ trên thiết bị này).”** là trạng thái đúng; labels/assignment không phải dữ liệu dùng chung giữa thiết bị hoặc người dùng.
+- Source schema có `labels`/`card_labels`, nhưng migration journal chưa có migration cho List/Card/Labels. `drizzle/reconcile/board-children.sql` không phải migration đã đăng ký và không chứa schema Labels. Cần reconcile database baseline và review migration phù hợp trước khi tuyên bố API sẵn sàng; không dùng `db:push` để bỏ qua reconcile, không chạy migration lên DB dùng chung/production khi chưa được duyệt.
 - Giới hạn nền có sẵn: Board metadata API không đọc Lists/Cards. Test browser dùng cache Card/List tổng hợp như suite PBI-012. Việc đọc Card/List từ server vẫn là công việc tích hợp riêng.
 - Cache được dùng theo cơ chế hiện tại của repo; đây không phải dữ liệu chia sẻ hoặc cơ chế bảo mật server. Clear storage/xóa Board cache sẽ mất các nhãn FE chưa đồng bộ.
 
 ## Lựa chọn FE tạm thời (không phải yêu cầu PO)
 
 - Không tìm thấy giới hạn tên/bảng màu nhãn dùng chung. Tên chỉ trim và bắt buộc không rỗng bằng Zod; không thêm giới hạn độ dài, cấm trùng tên hoặc giới hạn số nhãn.
-- Sáu màu kiểm soát: Đỏ, Cam, Xanh lá, Xanh dương, Tím, Xám. Giá trị ngoài enum bị từ chối. Palette tập trung tại `LABEL_COLORS` để thay khi có contract.
+- FE local hiện chỉ chấp nhận sáu màu: Đỏ, Cam, Xanh lá, Xanh dương, Tím, Xám. Backend hiện nhận chuỗi màu không rỗng, chưa có enum tương ứng; đây là điểm chưa đồng bộ, được ghi trong API Contract.
 
 ## File thay đổi
 
@@ -52,14 +52,14 @@ Issue #46. PR sau này: **Updates #46**.
 - `apps/web/src/shared/components/Modal.tsx`, `Modal.css`: khung dialog/focus/theme.
 - `apps/web/src/features/boards/components/KanbanBoard.tsx`, `KanbanCard.tsx`: tích hợp entry, badge và Modal.
 - `apps/web/src/features/boards/dnd/BoardDragDrop.tsx`: truyền trạng thái inline edit xuống Card.
-- `apps/web/src/features/boards/labels/labels.test.tsx`: 13 unit/component test mới.
+- `apps/web/src/features/boards/labels/labels.test.tsx`: unit/component tests cho nhãn và cache local.
 - `apps/web/e2e/labels.spec.ts`: 3 browser test mới.
 - `apps/web/e2e/drag-drop.spec.ts`: cập nhật test click tiêu đề đã được duyệt.
 - `docs/pbi-014-labels-fe-handoff.md`: tài liệu bàn giao này.
 
 ## Kiểm thử
 
-- `pnpm.cmd --filter web test`: **185 passed / 14 files**. Unit/component kiểm tra CRUD, blank/whitespace, màu sai, trùng tên được phép, nhiều assignment/chống trùng/gỡ, đổi/xóa trên nhiều Card, đồng bộ Kanban/Modal, cách ly Board, quyền trực tiếp và thu hồi quyền, hủy form/xóa, metadata refetch giữ nhãn và DnD giữ assignment.
+- `pnpm.cmd --filter web test`: **187 passed / 15 files** trong lần kiểm tra hiện tại. Unit/component kiểm tra CRUD local, blank/whitespace, màu sai, trùng tên được phép, nhiều assignment/chống trùng/gỡ, đổi/xóa trên nhiều Card, đồng bộ Kanban/Modal, cách ly Board, quyền trực tiếp và thu hồi quyền, hủy form/xóa, metadata refetch giữ nhãn và DnD giữ assignment; API client có test đọc domain error code.
 - `pnpm.cmd --filter web test:browser`: 11 test gồm 8 hồi quy PBI-012 và 3 test nhãn trên entry `/`, không query mock. Bao phủ đủ 6 scenario PO, validation, hủy, gỡ, sửa/xóa cập nhật hai view, focus vòng Tab/Escape/đóng, control không kéo và kéo không mở Modal, Observer.
 - Test DnD click tiêu đề được cập nhật sau khi người dùng duyệt: xác nhận Modal thật mở/đóng bằng Escape, giữ nguyên counter/assertion kéo và trailing click. Không bỏ/skipping test.
 - Browser dùng API **giả lập** cho Workspace/Board metadata và create/rename sẵn có; Card/List tổng hợp trong cache, không tài khoản thật. Mọi request ngoài fixture bị bắt lỗi; test nhãn xác nhận không có network write. Không phải bằng chứng backend nhãn thật hoặc persistence server.

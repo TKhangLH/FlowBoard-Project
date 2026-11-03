@@ -5,6 +5,7 @@ interface MockWorkspace {
   description: string | null
   ownerId: string
   createdAt: string
+  updatedAt: string
   role: 'OWNER' | 'ADMIN' | 'MEMBER'
   memberCount: number
 }
@@ -13,6 +14,7 @@ const mockUser = {
   id: 'mock-user-1',
   email: 'demo@flowboard.local',
   name: 'Người dùng Demo',
+  isEmailVerified: false,
 }
 const mockAccessToken = 'flowboard-local-mock-token'
 let nextWorkspaceId = 1
@@ -24,6 +26,7 @@ const mockWorkspaces: MockWorkspace[] = [
     description: 'Workspace mẫu để kiểm tra giao diện FlowBoard.',
     ownerId: mockUser.id,
     createdAt: '2026-10-25T08:00:00.000Z',
+    updatedAt: '2026-10-25T08:00:00.000Z',
     role: 'OWNER',
     memberCount: 3,
   },
@@ -34,6 +37,7 @@ const mockWorkspaces: MockWorkspace[] = [
     description: 'Workspace mẫu thứ hai với dữ liệu Board khác.',
     ownerId: mockUser.id,
     createdAt: '2026-10-27T10:00:00.000Z',
+    updatedAt: '2026-10-27T10:00:00.000Z',
     role: 'MEMBER',
     memberCount: 2,
   },
@@ -44,6 +48,16 @@ function jsonResponse(body: unknown, status = 200): Response {
     status,
     headers: { 'Content-Type': 'application/json' },
   })
+}
+
+function successResponse(data: unknown, status = 200, message?: string): Response {
+  return jsonResponse({ data, ...(message ? { message } : {}) }, status)
+}
+
+function errorResponse(code: string, message: string, status: number, details?: unknown): Response {
+  return jsonResponse({
+    error: { code, message, ...(details === undefined ? {} : { details }) },
+  }, status)
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -70,21 +84,21 @@ export async function mockApiRequest(path: string, init: RequestInit): Promise<R
       body.email === mockUser.email &&
       body.password === 'demo123'
     ) {
-      return jsonResponse({ user: mockUser, accessToken: mockAccessToken })
+      return successResponse({ user: mockUser, accessToken: mockAccessToken })
     }
-    return jsonResponse({ message: 'Email hoặc mật khẩu không hợp lệ.' }, 401)
+    return errorResponse('UNAUTHENTICATED', 'Email hoặc mật khẩu không hợp lệ.', 401)
   }
 
   if (url.pathname === '/api/auth/refresh' && method === 'POST') {
-    return jsonResponse({ accessToken: mockAccessToken })
+    return successResponse({ accessToken: mockAccessToken })
   }
 
   if (url.pathname === '/api/auth/logout' && method === 'POST') {
-    return new Response(null, { status: 204 })
+    return successResponse(null, 200, 'Đăng xuất thành công.')
   }
 
   if (url.pathname === '/api/workspaces' && method === 'GET') {
-    return jsonResponse({ data: mockWorkspaces })
+    return successResponse(mockWorkspaces, 200, 'Lấy danh sách Workspace thành công')
   }
 
   if (url.pathname === '/api/workspaces' && method === 'POST') {
@@ -94,25 +108,28 @@ export async function mockApiRequest(path: string, init: RequestInit): Promise<R
       typeof body.name !== 'string' ||
       typeof body.slug !== 'string'
     ) {
-      return jsonResponse({ message: 'Dữ liệu Workspace không hợp lệ.' }, 400)
+      return errorResponse('VALIDATION_ERROR', 'Dữ liệu Workspace không hợp lệ.', 400)
     }
 
+    const now = new Date().toISOString()
     const workspace: MockWorkspace = {
       id: `ws-mock-${nextWorkspaceId++}`,
       name: body.name,
       slug: body.slug,
       description: typeof body.description === 'string' ? body.description : null,
       ownerId: mockUser.id,
-      createdAt: new Date().toISOString(),
+      createdAt: now,
+      updatedAt: now,
       role: 'OWNER',
       memberCount: 1,
     }
     mockWorkspaces.unshift(workspace)
-    return jsonResponse({ data: workspace }, 201)
+    return successResponse(workspace, 201, 'Tạo Workspace thành công')
   }
 
-  return jsonResponse(
-    { message: `Mock API chưa hỗ trợ endpoint ${method} ${url.pathname}.` },
+  return errorResponse(
+    'NOT_IMPLEMENTED',
+    `Mock API chưa hỗ trợ endpoint ${method} ${url.pathname}.`,
     501,
   )
 }

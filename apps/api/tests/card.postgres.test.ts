@@ -238,7 +238,7 @@ describe('PBI-011 Card creation with real PostgreSQL (disposable launcher)', () 
     // Card 501 should be rejected with 409
     const res501 = await postCard(listId, 'Thẻ thứ 501');
     expect(res501.statusCode).toBe(409);
-    expect(res501.json().message).toBe('Danh sách đã đạt số lượng thẻ tối đa');
+    expect(res501.json().error.message).toBe('Danh sách đã đạt số lượng thẻ tối đa');
 
     // Concurrent attempts when at limit all get rejected
     const concurrentAttempts = await Promise.all([
@@ -248,7 +248,7 @@ describe('PBI-011 Card creation with real PostgreSQL (disposable launcher)', () 
     ]);
     for (const r of concurrentAttempts) {
       expect(r.statusCode).toBe(409);
-      expect(r.json().message).toBe('Danh sách đã đạt số lượng thẻ tối đa');
+      expect(r.json().error.message).toBe('Danh sách đã đạt số lượng thẻ tối đa');
     }
 
     const countRes = (await pool.query('SELECT count(*)::int AS count FROM cards WHERE list_id = $1', [listId])).rows[0];
@@ -261,7 +261,7 @@ describe('PBI-011 Card creation with real PostgreSQL (disposable launcher)', () 
     // 1. Observer gets 403
     const observerRes = await postCard(listId, 'Observer Card', observerId);
     expect(observerRes.statusCode).toBe(403);
-    expect(observerRes.json().message).toBe('Không đủ quyền thực hiện thao tác.');
+    expect(observerRes.json().error.message).toBe('Không đủ quyền thực hiện thao tác.');
 
     // 2. Member demoted to Observer immediately fails on next write
     await pool.query("UPDATE board_members SET role = 'Observer' WHERE board_id = $1 AND user_id = $2", [boardId, memberId]);
@@ -290,7 +290,7 @@ describe('PBI-011 Card creation with real PostgreSQL (disposable launcher)', () 
     // Attempt to create card into deleted list must fail with 404 (or safe error), not crash
     const attemptRes = await postCard(listId, 'Orphan Candidate');
     expect(attemptRes.statusCode).toBe(404);
-    expect(attemptRes.json().message).toBe('Không tìm thấy danh sách.');
+    expect(attemptRes.json().error.message).toBe('Không tìm thấy danh sách.');
 
     // Cascade check: no cards exist for the deleted list
     const remainingCards = await pool.query('SELECT * FROM cards WHERE list_id = $1', [listId]);

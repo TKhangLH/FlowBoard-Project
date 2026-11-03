@@ -1,3 +1,4 @@
+  # API request/response contract and FE integration status: ../api-contract.md
 Feature: Quản lý Nhãn (Labels) cho thẻ
   Để phân loại nhanh và nhận diện trực quan loại công việc
   Với tư cách là một thành viên
@@ -52,4 +53,3 @@ Feature: Quản lý Nhãn (Labels) cho thẻ
     Then Nhãn "Bug" với màu "Đỏ" hiển thị trên thẻ "Thiết kế giao diện Đăng nhập" ở giao diện Kanban
     When Người dùng mở Modal chi tiết thẻ "Thiết kế giao diện Đăng nhập"
     Then Nhãn "Bug" với màu "Đỏ" cũng hiển thị trong Modal chi tiết thẻ
-

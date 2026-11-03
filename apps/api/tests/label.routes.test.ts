@@ -307,9 +307,7 @@ describe('PBI-014: Label HTTP Routes', () => {
     });
 
     expect(res.statusCode).toBe(403);
-    expect(res.json()).toMatchObject({
-      code: 'FORBIDDEN',
-    });
+    expect(res.json()).toMatchObject({ error: { code: 'FORBIDDEN' } });
   });
 
   it('từ chối tạo trùng tên nhãn trong board với 409', async () => {
@@ -324,9 +322,7 @@ describe('PBI-014: Label HTTP Routes', () => {
     });
 
     expect(res.statusCode).toBe(409);
-    expect(res.json()).toMatchObject({
-      code: 'LABEL_NAME_EXISTS',
-    });
+    expect(res.json()).toMatchObject({ error: { code: 'LABEL_NAME_EXISTS' } });
   });
 
   it('từ chối gán nhãn khác board vào thẻ với 400', async () => {
@@ -344,9 +340,6 @@ describe('PBI-014: Label HTTP Routes', () => {
     });
 
     expect(res.statusCode).toBe(400);
-    expect(res.json()).toMatchObject({
-      code: 'CROSS_BOARD_LABEL_ASSIGNMENT',
-    });
+    expect(res.json()).toMatchObject({ error: { code: 'CROSS_BOARD_LABEL_ASSIGNMENT' } });
   });
 });
-

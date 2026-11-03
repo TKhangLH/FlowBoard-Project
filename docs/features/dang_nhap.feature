@@ -1,4 +1,5 @@
 
+  # API request/response contract and implemented-auth scope: ../api-contract.md
 Feature: Đăng ký tài khoản người dùng FlowBoard
  
   Scenario: Đăng ký tài khoản thành công bằng Email và Mật khẩu
