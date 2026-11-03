@@ -6,15 +6,12 @@ import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-
 import { CSS } from '@dnd-kit/utilities'
 import type { Board, BoardCardItem, BoardList } from '../types/board.types'
 import { KanbanCard } from '../components/KanbanCard'
-import { canBoard, normalizeBoardRole } from '../../board-permissions'
 import { intentAt } from './model'
 import type { MoveController } from './controller'
 import { isCardDragOrigin } from './cardActivation'
 
 interface Slot { listId: string; index: number }
 interface DragState {
-  boardId?: string
-  canUpdateCard?: boolean
   enabled: boolean
   activeId: string | null
   slot: Slot | null
@@ -155,8 +152,7 @@ function DragSession({ board, controller, children }: BoardDragDropProps & { con
           clear()
           if (intent) void controller.move(intent)
         }}>
-        <DragContext.Provider value={{ boardId: board.id, canUpdateCard: canBoard(normalizeBoardRole(board.role), 'card:update'),
-          enabled, activeId: effectiveActiveId, slot: effectiveSlot,
+        <DragContext.Provider value={{ enabled, activeId: effectiveActiveId, slot: effectiveSlot,
           allowNextClick: () => { if (!activeId) suppressClickUntil.current = 0 },
           suppressClick: () => Date.now() < suppressClickUntil.current,
           cancelEditingDrag: cardId => { if (activeId === cardId) clear() } }}>{children}</DragContext.Provider>
@@ -167,19 +163,7 @@ function DragSession({ board, controller, children }: BoardDragDropProps & { con
 }
 
 /** Only this body is droppable: title editing, delete and AddCardForm stay outside it. */
-export function DroppableCardList({
-  list,
-  boardId,
-  canUpdateCard,
-  isCardEditing,
-  onCardEditChange,
-}: {
-  list: BoardList
-  boardId?: string
-  canUpdateCard?: boolean
-  isCardEditing?: (cardId: string) => boolean
-  onCardEditChange?: (cardId: string, isEditing: boolean) => void
-}) {
+export function DroppableCardList({ list, isCardEditing }: { list: BoardList; isCardEditing?: (cardId: string) => boolean }) {
   const drag = useContext(DragContext)
   const { setNodeRef, isOver } = useDroppable({ id: `card-list:${list.id}`, data: { kind: 'card-list', listId: list.id }, disabled: !drag.enabled })
   const placeholderIndex = drag.slot?.listId === list.id ? drag.slot.index : -1
@@ -194,18 +178,7 @@ export function DroppableCardList({
         <ul className="min-h-20 space-y-2" aria-label={`Thẻ trong ${list.title}`}>
           {list.cards.map(card => {
             const before = card.id !== drag.activeId ? marker(slot++) : null
-            return (
-              <Fragment key={card.id}>
-                {before}
-                <SortableKanbanCard
-                  card={card}
-                  boardId={boardId}
-                  canUpdate={canUpdateCard}
-                  isEditing={isCardEditing?.(card.id)}
-                  onEditingChange={onCardEditChange ? (editing) => onCardEditChange(card.id, editing) : undefined}
-                />
-              </Fragment>
-            )
+            return <Fragment key={card.id}>{before}<SortableKanbanCard card={card} isEditing={isCardEditing?.(card.id)} /></Fragment>
           })}
           {marker(slot)}
           {list.cards.length === 0 && <li className="rounded-lg border border-dashed px-3 py-5 text-center text-sm" style={{ borderColor: 'var(--clr-border-subtle)', color: 'var(--clr-text-muted)' }}>Chưa có thẻ nào.</li>}
@@ -216,44 +189,21 @@ export function DroppableCardList({
 }
 
 /** Uyên can pass isEditing without moving title or input handlers into DnD code. */
-export function SortableKanbanCard({
-  card,
-  boardId,
-  canUpdate,
-  isEditing = false,
-  onEditingChange,
-  children,
-}: {
-  card: BoardCardItem
-  boardId?: string
-  canUpdate?: boolean
-  isEditing?: boolean
-  onEditingChange?: (isEditing: boolean) => void
-  children?: ReactNode
-}) {
+export function SortableKanbanCard({ card, isEditing = false, children }: { card: BoardCardItem; isEditing?: boolean; children?: ReactNode }) {
   const drag = useContext(DragContext)
-  const [localEditing, setLocalEditing] = useState(false)
-  const effectiveEditing = isEditing || localEditing
-  const effectiveBoardId = boardId ?? drag.boardId
-  const effectiveCanUpdate = canUpdate ?? drag.canUpdateCard ?? false
   const { setNodeRef, setActivatorNodeRef, attributes, listeners, transform, isDragging } = useSortable({
-    id: card.id, disabled: !drag.enabled || effectiveEditing,
+    id: card.id, disabled: !drag.enabled || isEditing,
     attributes: { role: 'listitem', roleDescription: 'thẻ có thể di chuyển' },
   })
   const setCardRef = useCallback((node: HTMLLIElement | null) => {
     setNodeRef(node); setActivatorNodeRef(node)
   }, [setNodeRef, setActivatorNodeRef])
-  const enabled = drag.enabled && !effectiveEditing
+  const enabled = drag.enabled && !isEditing
   const cancelEditingDrag = drag.cancelEditingDrag
   useEffect(() => {
-    if (effectiveEditing) cancelEditingDrag(card.id)
-  }, [effectiveEditing, card.id, cancelEditingDrag])
-  return <KanbanCard card={card} boardId={effectiveBoardId} canUpdate={effectiveCanUpdate}
-    onEditingChange={editing => {
-      setLocalEditing(editing)
-      onEditingChange?.(editing)
-    }}
-    containerRef={setCardRef}
+    if (isEditing) cancelEditingDrag(card.id)
+  }, [isEditing, card.id, cancelEditingDrag])
+  return <KanbanCard card={card} containerRef={setCardRef}
     containerProps={{ ...(enabled ? attributes : {}), role: 'listitem', 'data-card-id': card.id, 'data-dragging': isDragging,
       'aria-label': enabled ? `Di chuyển thẻ ${card.title}` : undefined,
       className: enabled ? 'cursor-grab focus-visible:outline-2 focus-visible:outline-indigo-400 active:cursor-grabbing' : '',

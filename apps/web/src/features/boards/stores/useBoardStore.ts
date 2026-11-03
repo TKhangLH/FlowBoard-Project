@@ -11,7 +11,7 @@ import {
   MAX_CARDS_PER_LIST,
   CARD_ERROR_MESSAGES,
 } from '../constants/board.constants'
-import { createCardSchema, updateCardTitleSchema } from '../schemas/cardSchema'
+import { createCardSchema } from '../schemas/cardSchema'
 import { isMockMode } from '../../../dataMode'
 import { apiRequest, ApiError } from '../../../api'
 import { useAuthStore } from '../../auth/stores/useAuthStore'
@@ -67,12 +67,6 @@ export interface BoardState {
     boardId: string,
     listId: string,
     title: string
-  ) => Promise<{ success: boolean; card?: BoardCardItem; error?: string }>
-
-  renameCard: (
-    boardId: string,
-    cardId: string,
-    newTitle: string
   ) => Promise<{ success: boolean; card?: BoardCardItem; error?: string }>
 }
 
@@ -697,108 +691,6 @@ export const useBoardStore = create<BoardState>()(
           }))
 
           return { success: true, card: newCard }
-        } catch (error) {
-          return { success: false, error: getApiErrorMessage(error) }
-        }
-      },
-
-      // ─── PBI-023: Đổi tên Card trực tiếp (Inline Edit) ────────────────────────
-      renameCard: async (boardId: string, cardId: string, newTitle: string) => {
-        const parsed = updateCardTitleSchema.safeParse({ boardId, cardId, title: newTitle })
-        if (!parsed.success) {
-          const errorMsg = parsed.error.issues[0]?.message || CARD_ERROR_MESSAGES.EMPTY_TITLE
-          return { success: false, error: errorMsg }
-        }
-
-        const board = get().getBoardById(parsed.data.boardId)
-        if (!board) {
-          return { success: false, error: 'Không tìm thấy bảng.' }
-        }
-
-        if (!canBoard(normalizeBoardRole(board.role), 'card:update')) {
-          return { success: false, error: BOARD_ERROR_MESSAGES.FORBIDDEN }
-        }
-
-        const existingCard = board.lists
-          .flatMap((l) => l.cards)
-          .find((c) => c.id === parsed.data.cardId)
-        if (!existingCard) {
-          return { success: false, error: 'Không tìm thấy thẻ.' }
-        }
-
-        if (get().simulateCardError) {
-          return { success: false, error: CARD_ERROR_MESSAGES.RENAME_SYSTEM_ERROR }
-        }
-
-        if (isMockMode()) {
-          const updatedCard: BoardCardItem = {
-            ...existingCard,
-            title: parsed.data.title,
-          }
-
-          set((state) => ({
-            boards: state.boards.map((b) =>
-              b.id === parsed.data.boardId
-                ? {
-                    ...b,
-                    lists: b.lists.map((l) => ({
-                      ...l,
-                      cards: l.cards.map((c) =>
-                        c.id === parsed.data.cardId ? updatedCard : c
-                      ),
-                    })),
-                  }
-                : b
-            ),
-          }))
-
-          return { success: true, card: updatedCard }
-        }
-
-        try {
-          const session = useAuthStore.getState()
-          const response = await apiRequest<CreateCardResponse>(
-            `/api/cards/${encodeURIComponent(parsed.data.cardId)}`,
-            {
-              method: 'PATCH',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ title: parsed.data.title }),
-            },
-            {
-              accessToken: session.token,
-              onAccessToken: (token) => useAuthStore.setState({ token }),
-              onUnauthorized: () =>
-                useAuthStore.setState({
-                  user: null,
-                  token: null,
-                  isAuthenticated: false,
-                }),
-            },
-          )
-
-          const updatedTitle = response?.data?.title ?? parsed.data.title
-          const updatedCard: BoardCardItem = {
-            ...existingCard,
-            title: updatedTitle,
-          }
-
-          set((state) => ({
-            boards: state.boards.map((b) =>
-              b.id === parsed.data.boardId
-                ? {
-                    ...b,
-                    lists: b.lists.map((l) => ({
-                      ...l,
-                      cards: l.cards.map((c) =>
-                        c.id === parsed.data.cardId ? { ...c, title: updatedTitle } : c
-                      ),
-                    })),
-                  }
-                : b
-            ),
-          }))
-
-          return { success: true, card: updatedCard }
         } catch (error) {
           return { success: false, error: getApiErrorMessage(error) }
         }
