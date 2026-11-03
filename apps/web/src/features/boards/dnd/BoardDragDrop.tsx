@@ -203,7 +203,7 @@ export function SortableKanbanCard({ card, isEditing = false, children }: { card
   useEffect(() => {
     if (isEditing) cancelEditingDrag(card.id)
   }, [isEditing, card.id, cancelEditingDrag])
-  return <KanbanCard card={card} containerRef={setCardRef}
+  return <KanbanCard card={card} isEditing={isEditing} containerRef={setCardRef}
     containerProps={{ ...(enabled ? attributes : {}), role: 'listitem', 'data-card-id': card.id, 'data-dragging': isDragging,
       'aria-label': enabled ? `Di chuyển thẻ ${card.title}` : undefined,
       className: enabled ? 'cursor-grab focus-visible:outline-2 focus-visible:outline-indigo-400 active:cursor-grabbing' : '',
