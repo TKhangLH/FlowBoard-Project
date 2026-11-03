@@ -193,11 +193,11 @@ describe('PBI-011: Quản lý Card (Thẻ công việc) - Unit tests theo đặc
       boards: state.boards.map((b) =>
         b.id === TEST_BOARD_ID
           ? {
-              ...b,
-              lists: b.lists.map((l) =>
-                l.id === BACKLOG_LIST_ID ? { ...l, cards: fullCards } : l
-              ),
-            }
+            ...b,
+            lists: b.lists.map((l) =>
+              l.id === BACKLOG_LIST_ID ? { ...l, cards: fullCards } : l
+            ),
+          }
           : b
       ),
     }))
@@ -303,5 +303,99 @@ describe('PBI-011: Quản lý Card (Thẻ công việc) - Unit tests theo đặc
 
     expect(otherBoardAfter).toBe(otherBoardBefore)
     expect(inboxListAfter).toBe(inboxListBefore)
+  })
+
+  describe('PBI-023: Đổi tiêu đề Card (renameCard)', () => {
+    it('Trong API mode: gọi PATCH /api/cards/:id với body { title } và cập nhật store khi thành công', async () => {
+      vi.spyOn(dataMode, 'isMockMode').mockReturnValue(false)
+      const apiSpy = vi.spyOn(apiModule, 'apiRequest').mockResolvedValue({
+        data: {
+          id: 'card-existing-1',
+          listId: BACKLOG_LIST_ID,
+          title: 'Thiết kế UI đăng nhập',
+          position: 'a0',
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
+      })
+
+      const result = await useBoardStore
+        .getState()
+        .renameCard(TEST_BOARD_ID, 'card-existing-1', '  Thiết kế UI đăng nhập  ')
+
+      expect(result.success).toBe(true)
+      expect(result.card).toEqual({ id: 'card-existing-1', title: 'Thiết kế UI đăng nhập' })
+      expect(apiSpy).toHaveBeenCalledWith(
+        '/api/cards/card-existing-1',
+        expect.objectContaining({
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title: 'Thiết kế UI đăng nhập' }),
+        }),
+        expect.any(Object),
+      )
+
+      const updatedCard = useBoardStore
+        .getState()
+        .getBoardById(TEST_BOARD_ID)
+        ?.lists.find((l) => l.id === BACKLOG_LIST_ID)
+        ?.cards.find((c) => c.id === 'card-existing-1')
+      expect(updatedCard?.title).toBe('Thiết kế UI đăng nhập')
+    })
+
+    it('Từ chối đổi tên khi tiêu đề rỗng, chỉ khoảng trắng hoặc vượt 255 ký tự mà không gọi API', async () => {
+      vi.spyOn(dataMode, 'isMockMode').mockReturnValue(false)
+      const apiSpy = vi.spyOn(apiModule, 'apiRequest')
+
+      const emptyRes = await useBoardStore.getState().renameCard(TEST_BOARD_ID, 'card-existing-1', '')
+      expect(emptyRes).toEqual({
+        success: false,
+        error: 'Tiêu đề thẻ không được để trống',
+      })
+
+      const wsRes = await useBoardStore.getState().renameCard(TEST_BOARD_ID, 'card-existing-1', '   ')
+      expect(wsRes).toEqual({
+        success: false,
+        error: 'Tiêu đề thẻ không được để trống hoặc chỉ chứa khoảng trắng',
+      })
+
+      const longRes = await useBoardStore
+        .getState()
+        .renameCard(TEST_BOARD_ID, 'card-existing-1', 'a'.repeat(CARD_TITLE_MAX_LENGTH + 1))
+      expect(longRes).toEqual({
+        success: false,
+        error: `Tiêu đề thẻ quá dài, tối đa ${CARD_TITLE_MAX_LENGTH} ký tự`,
+      })
+
+      expect(apiSpy).not.toHaveBeenCalled()
+    })
+
+    it('Kiểm tra quyền card:update: chặn Observer đổi tên thẻ', async () => {
+      useBoardStore.setState((state) => ({
+        boards: state.boards.map((b) => (b.id === TEST_BOARD_ID ? { ...b, role: 'Observer' } : b)),
+      }))
+
+      const res = await useBoardStore.getState().renameCard(TEST_BOARD_ID, 'card-existing-1', 'Tên mới')
+      expect(res.success).toBe(false)
+      expect(res.error).toBe('Bạn không có quyền thực hiện thao tác này.')
+    })
+
+    it('Khi API trả lỗi: giữ nguyên tiêu đề cũ trong store và trả thông báo lỗi', async () => {
+      vi.spyOn(dataMode, 'isMockMode').mockReturnValue(false)
+      vi.spyOn(apiModule, 'apiRequest').mockRejectedValue(
+        new apiModule.ApiError('Đã xảy ra lỗi trong quá trình đổi tên. Vui lòng thử lại sau.', 500),
+      )
+
+      const res = await useBoardStore.getState().renameCard(TEST_BOARD_ID, 'card-existing-1', 'Tên lỗi')
+      expect(res.success).toBe(false)
+      expect(res.error).toBe('Đã xảy ra lỗi trong quá trình đổi tên. Vui lòng thử lại sau.')
+
+      const card = useBoardStore
+        .getState()
+        .getBoardById(TEST_BOARD_ID)
+        ?.lists.find((l) => l.id === BACKLOG_LIST_ID)
+        ?.cards.find((c) => c.id === 'card-existing-1')
+      expect(card?.title).toBe('Phân tích yêu cầu')
+    })
   })
 })

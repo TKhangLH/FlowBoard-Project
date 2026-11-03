@@ -19,6 +19,7 @@ export function KanbanBoard({ board, onBack }: KanbanBoardProps) {
   const canUpdateList = canBoard(normalizedRole, 'list:update')
   const canDeleteList = canBoard(normalizedRole, 'list:delete')
   const canCreateCard = canBoard(normalizedRole, 'card:create')
+  const canUpdateCard = canBoard(normalizedRole, 'card:update')
 
   return (
     <BoardDragDrop board={board} controller={boardMoveController}>
@@ -73,6 +74,7 @@ export function KanbanBoard({ board, onBack }: KanbanBoardProps) {
             canUpdate={canUpdateList}
             canDelete={canDeleteList}
             canCreateCard={canCreateCard}
+            canUpdateCard={canUpdateCard}
           />
         ))}
 

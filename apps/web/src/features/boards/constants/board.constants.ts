@@ -32,5 +32,6 @@ export const CARD_ERROR_MESSAGES = {
   TITLE_TOO_LONG: (max: number = CARD_TITLE_MAX_LENGTH) =>
     `Tiêu đề thẻ quá dài, tối đa ${max} ký tự`,
   SYSTEM_ERROR: 'Đã xảy ra lỗi trong quá trình tạo thẻ. Vui lòng thử lại sau.',
+  RENAME_SYSTEM_ERROR: 'Đã xảy ra lỗi trong quá trình đổi tên. Vui lòng thử lại sau.',
   API_NOT_AVAILABLE: 'API tạo thẻ chưa được tích hợp.',
 } as const
