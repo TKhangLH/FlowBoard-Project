@@ -146,3 +146,37 @@ export const cards = pgTable('cards', {
 ]);
 
 export type Card = typeof cards.$inferSelect;
+
+// --- PBI-014: Quản lý Nhãn (Labels) cho thẻ ---
+export const labels = pgTable('labels', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  boardId: uuid('board_id')
+    .references(() => boards.id, { onDelete: 'cascade' })
+    .notNull(),
+  name: text('name').notNull(),
+  color: text('color').notNull(),
+  createdAt: time('created_at').notNull().defaultNow(),
+  updatedAt: time('updated_at').notNull().defaultNow(),
+}, t => [
+  index('idx_labels_board_id').on(t.boardId),
+  uniqueIndex('unique_board_label_name').on(t.boardId, sql`lower(btrim(${t.name}))`),
+  check('labels_name_not_empty', sql`length(btrim(${t.name})) > 0`),
+]);
+
+export type Label = typeof labels.$inferSelect;
+
+export const cardLabels = pgTable('card_labels', {
+  cardId: uuid('card_id')
+    .references(() => cards.id, { onDelete: 'cascade' })
+    .notNull(),
+  labelId: uuid('label_id')
+    .references(() => labels.id, { onDelete: 'cascade' })
+    .notNull(),
+  assignedAt: time('assigned_at').notNull().defaultNow(),
+}, t => [
+  primaryKey({ columns: [t.cardId, t.labelId] }),
+  index('idx_card_labels_card_id').on(t.cardId),
+  index('idx_card_labels_label_id').on(t.labelId),
+]);
+
+export type CardLabel = typeof cardLabels.$inferSelect;
