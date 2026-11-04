@@ -5,6 +5,7 @@ import type { CardDto } from './card.contracts.js';
 import {
   cardCreateBodySchema,
   cardCreateParamsSchema,
+  cardDueDateBodySchema,
   cardIdParamSchema,
   cardMoveBodySchema,
   cardMoveParamsSchema,
@@ -72,14 +73,17 @@ export async function cardRoutes(app: FastifyInstance, { service }: CardRoutesOp
     }
 
     const isMove = request.url.includes('/move');
+    const isDueDate = request.url.includes('/due-date');
     const isPatch = request.method === 'PATCH';
     return reply.code(500).send({
       code: 'INTERNAL_ERROR',
       message: isMove
         ? 'Đã xảy ra lỗi trong quá trình di chuyển thẻ. Vui lòng thử lại sau.'
-        : (isPatch
-          ? 'Đã xảy ra lỗi trong quá trình đổi tên. Vui lòng thử lại sau.'
-          : 'Đã xảy ra lỗi trong quá trình tạo thẻ. Vui lòng thử lại sau.'),
+        : (isDueDate
+          ? 'Đã xảy ra lỗi trong quá trình cập nhật hạn chót. Vui lòng thử lại sau.'
+          : (isPatch
+            ? 'Đã xảy ra lỗi trong quá trình đổi tên. Vui lòng thử lại sau.'
+            : 'Đã xảy ra lỗi trong quá trình tạo thẻ. Vui lòng thử lại sau.')),
     });
   });
 
@@ -109,6 +113,7 @@ export async function cardRoutes(app: FastifyInstance, { service }: CardRoutesOp
       listId: record.listId,
       title: record.title,
       position: record.position,
+      dueDate: record.dueDate ? record.dueDate.toISOString() : null,
       createdAt: record.createdAt.toISOString(),
       updatedAt: record.updatedAt.toISOString(),
     };
@@ -141,6 +146,7 @@ export async function cardRoutes(app: FastifyInstance, { service }: CardRoutesOp
       listId: record.listId,
       title: record.title,
       position: record.position,
+      dueDate: record.dueDate ? record.dueDate.toISOString() : null,
       createdAt: record.createdAt.toISOString(),
       updatedAt: record.updatedAt.toISOString(),
     };
@@ -182,6 +188,44 @@ export async function cardRoutes(app: FastifyInstance, { service }: CardRoutesOp
       listId: record.listId,
       title: record.title,
       position: record.position,
+      dueDate: record.dueDate ? record.dueDate.toISOString() : null,
+      createdAt: record.createdAt.toISOString(),
+      updatedAt: record.updatedAt.toISOString(),
+    };
+
+    return reply.code(200).send({ data: dto });
+  });
+
+  // --- PBI-017: Cập nhật hoặc xóa hạn chót (Due date) cho thẻ ---
+  app.patch('/api/cards/:id/due-date', async (request, reply) => {
+    const paramsParsed = cardIdParamSchema.safeParse(request.params);
+    if (!paramsParsed.success) {
+      throw new CardCreateError(400, 'VALIDATION_ERROR', 'Mã thẻ không hợp lệ.');
+    }
+
+    const bodyParsed = cardDueDateBodySchema.safeParse(request.body);
+    if (!bodyParsed.success) {
+      const issue = bodyParsed.error.issues.find(i => i.path.includes('dueDate'));
+      throw new CardCreateError(400, 'VALIDATION_ERROR', issue?.message ?? 'Định dạng ngày giờ không hợp lệ.');
+    }
+
+    if (!service.updateDueDate) {
+      throw new Error('updateDueDate is not implemented on service');
+    }
+
+    const record = await service.updateDueDate(
+      { userId: request.userId! },
+      paramsParsed.data.id,
+      bodyParsed.data.dueDate,
+    );
+
+    const dto: CardDto<string> = {
+      id: record.id,
+      listId: record.listId,
+      title: record.title,
+      position: record.position,
+      dueDate: record.dueDate ? record.dueDate.toISOString() : null,
+      isOverdue: record.isOverdue,
       createdAt: record.createdAt.toISOString(),
       updatedAt: record.updatedAt.toISOString(),
     };
