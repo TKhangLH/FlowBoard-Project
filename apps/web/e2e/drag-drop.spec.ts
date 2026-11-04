@@ -71,13 +71,21 @@ test('Escape/outside cancel without move requests; add Card and rename List stil
   await expect(page.locator('[data-drop-placeholder]')).toHaveCount(0)
   await start(page, 'alpha'); await page.mouse.move(1390, 850, { steps: 10 }); await page.mouse.up()
   await expect.poll(() => cards(page, 'todo')).toEqual(['alpha', 'beta', 'gamma'])
-  await page.locator('[data-card-id="alpha"]').click({ position: { x: 100, y: 15 } })
+  // The release may emit a trailing click without a new pointerdown. A locator
+  // click would start a fresh gesture and could legitimately open Card details.
+  await page.locator('[data-card-id="alpha"]').dispatchEvent('click')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.locator('[data-drop-placeholder]')).toHaveCount(0)
   expect(network.writes).toEqual([])
   await expect(page.getByText('Vị trí thẻ chưa lưu lên máy chủ.', { exact: true })).toHaveCount(0)
   const column = page.locator('section').first()
-  await column.getByRole('button', { name: 'Thêm thẻ', exact: true }).click()
-  const input = column.getByRole('textbox')
+  // dnd-kit's mouse sensor defers its document click-listener cleanup by 50ms.
+  // Use a deliberate press/release, as in the navigation/detail tests, so that
+  // this new action cannot be mistaken for the release click being suppressed.
+  await column.getByRole('button', { name: 'Thêm thẻ', exact: true }).click({ delay: 100 })
+  const input = column.getByRole('textbox', { name: 'Tiêu đề thẻ công việc', exact: true })
+  await expect(input).toBeVisible()
+  await expect(input).toBeFocused()
   await input.fill('New synthetic card'); await input.press('Enter')
   await expect(column.getByText('New synthetic card', { exact: true })).toBeVisible()
   await expect(input).toBeFocused()

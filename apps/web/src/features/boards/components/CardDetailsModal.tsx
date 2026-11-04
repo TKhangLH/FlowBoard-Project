@@ -5,8 +5,7 @@ import type { Board, BoardCardItem } from '../types/board.types'
 import { canEditLabels, labelData, labelsForCard, LABELS_UNSAVED } from '../labels/labelData'
 import { LabelBadge } from '../labels/LabelBadge'
 import { CardChecklists } from '../checklists/CardChecklists'
-
-/** Shared Card shell: PBI-015 composes its section; children remain available for future PBIs. */
+import { CardDueDate } from '../due-date/CardDueDate'
 export function CardDetailsModal({ board, card, onClose, children }: {
   board: Board; card: BoardCardItem; onClose: () => void; children?: ReactNode
 }) {
@@ -40,6 +39,7 @@ export function CardDetailsModal({ board, card, onClose, children }: {
       {error && <p role="alert">{error}</p>}
     </section>
     <CardChecklists board={board} card={card} />
+    <CardDueDate board={board} card={card} />
     {children}
   </Modal>
 }

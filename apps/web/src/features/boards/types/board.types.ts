@@ -4,6 +4,8 @@ export interface BoardCardItem {
   id: string
   title: string
   labelIds?: string[]
+  dueDate?: string | null
+  dueDateUnsaved?: boolean
 }
 
 export interface BoardList {

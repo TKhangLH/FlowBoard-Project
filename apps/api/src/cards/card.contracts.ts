@@ -34,6 +34,7 @@ export interface CardRecord<Key> {
   listId: string;
   title: string;
   position: Key;
+  dueDate?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -44,6 +45,8 @@ export interface CardDto<Key> {
   listId: string;
   title: string;
   position: Key;
+  dueDate: string | null;
+  isOverdue?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -100,6 +103,8 @@ export interface CardMoveTransaction<Key> extends CardCreateTransaction<Key> {
   updateTitle?(cardId: string, title: string): Promise<CardRecord<Key>>;
   /** Cập nhật list_id và position của thẻ trong cùng transaction. Trả về record đã persist. */
   moveCard(input: { cardId: string; listId: string; position: Key }): Promise<CardRecord<Key>>;
+  /** Cập nhật due_date của thẻ. Trả về record đã persist (PBI-017). */
+  updateDueDate?(cardId: string, dueDate: Date | null): Promise<CardRecord<Key> & { listTitle?: string }>;
 }
 
 export interface CardMoveRepository<Key> {
