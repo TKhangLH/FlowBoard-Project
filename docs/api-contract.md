@@ -143,14 +143,20 @@ cần xem khóa là giá trị không cần diễn giải, ngoại trừ khi g�
 | `POST /api/boards/:boardId/lists/:listId/cards` | `{ "title": string }` | `201 { "data": CardDto }` |
 | `PATCH /api/cards/:id` | `{ "title": string }` | `200 { "data": CardDto }` |
 | `PATCH /api/cards/:id/move` | `{ "targetListId"?: UUID, "listId"?: UUID, "position"?: string \| null, "prevKey"?: string \| null, "nextKey"?: string \| null }` | `200 { "data": CardDto }` |
+| `PATCH /api/cards/:id/due-date` | `{ "dueDate": string \| null }` (chuỗi ISO-8601 ngày giờ UTC hoặc null để xóa hạn chót) | `200 { "data": CardDto }` |
 
-`CardDto` có dạng `{ id, listId, title, position, createdAt, updatedAt }`;
-`position` là chuỗi và timestamp là ISO-8601. Phần thân khi tạo/cập nhật phải đúng cấu
+`CardDto` có dạng `{ id, listId, title, position, dueDate, isOverdue?, createdAt, updatedAt }`;
+`position` là chuỗi và timestamp là ISO-8601. `dueDate` là chuỗi ISO-8601 (ví dụ `"2026-12-30T17:00:00.000Z"`)
+hoặc `null` nếu chưa đặt hạn chót; `isOverdue` là boolean tính toán động (chỉ xuất hiện khi thẻ có `dueDate`:
+`true` khi `dueDate < now` và List hiện tại không phải là "Done" hoặc "Hoàn thành", `false` nếu ở cột
+"Done"/"Hoàn thành" hoặc `dueDate >= now` hoặc `dueDate` là `null`). Phần thân khi tạo/cập nhật phải đúng cấu
 trúc; tham số truy vấn bị từ chối. Di chuyển yêu cầu `targetListId` hoặc alias
 `listId` kiểu cũ. Nếu gửi `position`, API dùng trực tiếp khóa hợp lệ đó; nếu
 không, `prevKey`/`nextKey` được chuyển cho bộ cấp khóa phân số. List đích phải
 thuộc cùng Board với Card hiện tại; di chuyển sang Board khác trả
 `400 CROSS_BOARD_MOVE`. Xóa Card không phải route dùng trong production.
+Cập nhật hạn chót (`PATCH /api/cards/:id/due-date`) chỉ cho phép thành viên Board có vai trò
+`Admin` hoặc `Member`; thành viên vai trò `Observer` bị từ chối với `403 FORBIDDEN`.
 
 Lỗi Card dùng envelope chuẩn; mã nghiệp vụ nằm trong `error.code`.
 
