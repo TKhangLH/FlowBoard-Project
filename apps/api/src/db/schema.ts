@@ -299,3 +299,29 @@ export const activityLogsRelations = relations(activityLogs, ({ one }) => ({
   card: one(cards, { fields: [activityLogs.cardId], references: [cards.id] }),
   actor: one(users, { fields: [activityLogs.actorUserId], references: [users.id] }),
 }));
+
+
+// --- PBI-018: Quản lý Bình luận (Comments) trong thẻ ---
+export const cardComments = pgTable('card_comments', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  cardId: uuid('card_id')
+    .references(() => cards.id, { onDelete: 'cascade' })
+    .notNull(),
+  userId: uuid('user_id')
+    .references(() => users.id, { onDelete: 'cascade' })
+    .notNull(),
+  content: text('content').notNull(),
+  createdAt: time('created_at').notNull().defaultNow(),
+  updatedAt: time('updated_at').notNull().defaultNow(),
+}, t => [
+  index('idx_card_comments_card_id').on(t.cardId),
+  index('idx_card_comments_user_id').on(t.userId),
+  index('idx_card_comments_card_created_at').on(t.cardId, t.createdAt),
+]);
+
+export type CardComment = typeof cardComments.$inferSelect;
+
+export const cardCommentsRelations = relations(cardComments, ({ one }) => ({
+  card: one(cards, { fields: [cardComments.cardId], references: [cards.id] }),
+  user: one(users, { fields: [cardComments.userId], references: [users.id] }),
+}));
