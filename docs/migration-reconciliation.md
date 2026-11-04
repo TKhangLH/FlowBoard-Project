@@ -73,10 +73,17 @@ lai. Chỉ chạy `db:generate` không có nghĩa SQL được phép triển kha
 
 `0003_board_children_schema.sql` là migration Drizzle đã sinh và được ghi
 trong journal cho boards, lists, cards, labels, checklists và activity logs.
-Các kiểm thử tích hợp PostgreSQL áp dụng migration này trong schema cô lập.
-Lệnh đối chiếu `db:migrate` được hỗ trợ không áp dụng migration đó; hiện chưa
-có quy trình triển khai được phê duyệt cho thay đổi schema này. Không áp dụng
-journal gốc lên database đã đối chiếu hoặc database hiện có.
+`0004_card_due_date.sql` bổ sung `cards.due_date` bằng một migration tiến về
+phía trước, cần thiết để các truy vấn Card hiện tại tương thích với schema.
+Các kiểm thử tích hợp PostgreSQL áp dụng và xác minh migration này trên
+database disposable.
+
+Lệnh đối chiếu `db:migrate` được hỗ trợ không áp dụng migration 0003 hoặc
+0004; không áp dụng journal gốc lên database đã đối chiếu hoặc database hiện
+có. Vì vậy không được đưa API Card/Due Date vào vận hành với schema thiếu các
+bảng Card/List hoặc cột `cards.due_date`. Việc bổ sung migration không tự động
+sửa database đang chạy; áp dụng thay đổi cần quy trình triển khai riêng được
+review và phê duyệt.
 
 Advisory lock chỉ phối hợp các lần chạy của runner này. Cần dừng các công cụ
 migration khác; đây không phải lock được chia sẻ với Drizzle migrator lịch sử.
