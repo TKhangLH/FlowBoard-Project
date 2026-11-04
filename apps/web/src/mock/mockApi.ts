@@ -1,3 +1,6 @@
+import { canEditDueDate, isDoneList, isOverdue } from '../features/boards/due-date/dueDate'
+import { mockDueDateId } from './dueDateIds'
+
 interface MockWorkspace {
   id: string
   name: string
@@ -76,6 +79,27 @@ function parseBody(body: BodyInit | null | undefined): unknown {
 export async function mockApiRequest(path: string, init: RequestInit): Promise<Response> {
   const url = new URL(path, 'http://localhost')
   const method = (init.method ?? 'GET').toUpperCase()
+
+  const dueDateMatch = /^\/api\/cards\/([^/]+)\/due-date$/.exec(url.pathname)
+  if (dueDateMatch && method === 'PATCH') {
+    // Resolve lazily to avoid api -> mock -> auth/store initialization cycles.
+    const { useBoardStore } = await import('../features/boards/stores/useBoardStore')
+    const { dueDateRequestSchema, dueDateCardSchema } = await import('../features/boards/due-date/dueDateApi')
+    if (!new Headers(init.headers).get('Authorization')) return errorResponse('UNAUTHENTICATED', 'Bạn cần đăng nhập.', 401)
+    if (!dueDateCardSchema.shape.id.safeParse(dueDateMatch[1]).success) return errorResponse('VALIDATION_ERROR', 'Mã thẻ không hợp lệ.', 400)
+    const parsed = dueDateRequestSchema.safeParse(parseBody(init.body))
+    if (!parsed.success || url.search) return errorResponse('VALIDATION_ERROR', 'Định dạng ngày giờ không hợp lệ.', 400)
+    const board = useBoardStore.getState().boards.find(item => item.lists.some(list => list.cards.some(card => mockDueDateId(card.id) === dueDateMatch[1])))
+    if (!board) return errorResponse('CARD_NOT_FOUND', 'Không tìm thấy thẻ.', 404)
+    if (!canEditDueDate(board)) return errorResponse('FORBIDDEN', 'Bạn không có quyền thay đổi hạn chót.', 403)
+    const list = board.lists.find(item => item.cards.some(card => mockDueDateId(card.id) === dueDateMatch[1]))!
+    const card = list.cards.find(item => mockDueDateId(item.id) === dueDateMatch[1])!
+    const now = new Date().toISOString()
+    // Simulated response only. The data boundary commits after validation.
+    return successResponse({ id: dueDateMatch[1], listId: mockDueDateId(list.id), title: card.title,
+      position: 'a0', dueDate: parsed.data.dueDate,
+      isOverdue: isOverdue(parsed.data.dueDate, isDoneList(list), Date.now()), createdAt: now, updatedAt: now })
+  }
 
   if (url.pathname === '/api/auth/login' && method === 'POST') {
     const body = parseBody(init.body)
