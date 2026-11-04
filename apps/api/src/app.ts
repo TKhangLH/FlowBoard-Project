@@ -22,6 +22,9 @@ import { listRoutes } from './routes/list.routes.js';
 import type { LabelRepository } from './labels/label.contracts.js';
 import { createLabelService } from './labels/label.service.js';
 import { labelRoutes } from './labels/label.routes.js';
+import type { ChecklistRepository, ChecklistService } from './checklists/checklist.contracts.js';
+import { createChecklistService } from './checklists/checklist.service.js';
+import { checklistRoutes } from './checklists/checklist.routes.js';
 import type { BoardRoleReader } from './authorization/contracts.js';
 import { createTokens } from './tokens.js';
 import type { FastifyReply, FastifyRequest } from 'fastify';
@@ -53,6 +56,8 @@ export async function buildApp(options: {
   labelRepo?: LabelRepository;
   labelService?: ReturnType<typeof createLabelService>;
   boardRoleReader?: BoardRoleReader;
+  checklistRepo?: ChecklistRepository;
+  checklistService?: ChecklistService;
   now?: () => Date;
   passwords?: Passwords;
   logger?: boolean;
@@ -163,6 +168,13 @@ export async function buildApp(options: {
   } else if (options.labelRepo && options.boardRoleReader) {
     const labelService = createLabelService(options.labelRepo, options.boardRoleReader);
     app.register(labelRoutes, { service: labelService });
+  }
+
+  if (options.checklistService) {
+    app.register(checklistRoutes, { service: options.checklistService });
+  } else if (options.checklistRepo) {
+    const service = createChecklistService(options.checklistRepo);
+    app.register(checklistRoutes, { service });
   }
 
   app.setErrorHandler((error, request, reply) => {
