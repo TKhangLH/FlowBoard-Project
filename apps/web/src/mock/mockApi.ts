@@ -10,6 +10,26 @@ interface MockWorkspace {
   memberCount: number
 }
 
+interface MockChecklistItem {
+  id: string
+  checklistId: string
+  content: string
+  isCompleted: boolean
+  position: number
+  createdAt: string
+  updatedAt: string
+}
+
+interface MockChecklist {
+  id: string
+  cardId: string
+  title: string
+  position: number
+  items: MockChecklistItem[]
+  createdAt: string
+  updatedAt: string
+}
+
 const mockUser = {
   id: 'mock-user-1',
   email: 'demo@flowboard.local',
@@ -18,6 +38,32 @@ const mockUser = {
 }
 const mockAccessToken = 'flowboard-local-mock-token'
 let nextWorkspaceId = 1
+let nextChecklistId = 1
+let nextChecklistItemId = 1
+const mockChecklistsByCard = new Map<string, MockChecklist[]>()
+
+function computeProgress(totalItems: number, completedItems: number): number {
+  if (!totalItems || totalItems <= 0) return 0
+  return Math.min(100, Math.max(0, Math.round((completedItems / totalItems) * 100)))
+}
+
+function toChecklistDto(ck: MockChecklist) {
+  const totalItems = ck.items.length
+  const completedItems = ck.items.filter(item => item.isCompleted).length
+  return {
+    id: ck.id,
+    cardId: ck.cardId,
+    title: ck.title,
+    position: ck.position,
+    totalItems,
+    completedItems,
+    progressPercentage: computeProgress(totalItems, completedItems),
+    items: ck.items.map(item => ({ ...item })),
+    createdAt: ck.createdAt,
+    updatedAt: ck.updatedAt,
+  }
+}
+
 const mockWorkspaces: MockWorkspace[] = [
   {
     id: 'ws-default-1',
@@ -125,6 +171,117 @@ export async function mockApiRequest(path: string, init: RequestInit): Promise<R
     }
     mockWorkspaces.unshift(workspace)
     return successResponse(workspace, 201, 'Tạo Workspace thành công')
+  }
+
+  const cardChecklistsMatch = url.pathname.match(/^\/api\/cards\/([^/]+)\/checklists$/)
+  if (cardChecklistsMatch && method === 'GET') {
+    const cardId = decodeURIComponent(cardChecklistsMatch[1])
+    const list = (mockChecklistsByCard.get(cardId) ?? []).map(toChecklistDto)
+    const totalItems = list.reduce((sum, ck) => sum + ck.totalItems, 0)
+    const completedItems = list.reduce((sum, ck) => sum + ck.completedItems, 0)
+    return successResponse({
+      cardId,
+      summary: {
+        totalChecklists: list.length,
+        totalItems,
+        completedItems,
+        progressPercentage: computeProgress(totalItems, completedItems),
+      },
+      checklists: list,
+    })
+  }
+
+  if (cardChecklistsMatch && method === 'POST') {
+    const cardId = decodeURIComponent(cardChecklistsMatch[1])
+    const body = parseBody(init.body)
+    const rawTitle = isRecord(body) && typeof body.title === 'string' ? body.title.trim() : ''
+    if (!rawTitle || rawTitle.length > 255) {
+      return errorResponse('VALIDATION_ERROR', 'Tiêu đề không hợp lệ.', 400)
+    }
+    const existing = mockChecklistsByCard.get(cardId) ?? []
+    const now = new Date().toISOString()
+    const created: MockChecklist = {
+      id: `ck-mock-${nextChecklistId++}`,
+      cardId,
+      title: rawTitle,
+      position: existing.length,
+      items: [],
+      createdAt: now,
+      updatedAt: now,
+    }
+    mockChecklistsByCard.set(cardId, [...existing, created])
+    return successResponse(toChecklistDto(created), 201)
+  }
+
+  const checklistItemsMatch = url.pathname.match(/^\/api\/checklists\/([^/]+)\/items$/)
+  if (checklistItemsMatch && method === 'POST') {
+    const checklistId = decodeURIComponent(checklistItemsMatch[1])
+    const body = parseBody(init.body)
+    const rawContent = isRecord(body) && typeof body.content === 'string' ? body.content.trim() : ''
+    if (!rawContent || rawContent.length > 500) {
+      return errorResponse('VALIDATION_ERROR', 'Nội dung mục không hợp lệ.', 400)
+    }
+    for (const checklists of mockChecklistsByCard.values()) {
+      const target = checklists.find(ck => ck.id === checklistId)
+      if (target) {
+        const now = new Date().toISOString()
+        const item: MockChecklistItem = {
+          id: `cki-mock-${nextChecklistItemId++}`,
+          checklistId,
+          content: rawContent,
+          isCompleted: false,
+          position: target.items.length,
+          createdAt: now,
+          updatedAt: now,
+        }
+        target.items.push(item)
+        target.updatedAt = now
+        const dto = toChecklistDto(target)
+        return successResponse(
+          {
+            item: { ...item },
+            checklistSummary: {
+              totalItems: dto.totalItems,
+              completedItems: dto.completedItems,
+              progressPercentage: dto.progressPercentage,
+            },
+          },
+          201,
+        )
+      }
+    }
+    return errorResponse('CHECKLIST_NOT_FOUND', 'Không tìm thấy danh sách kiểm tra.', 404)
+  }
+
+  const checklistItemMatch = url.pathname.match(/^\/api\/checklist-items\/([^/]+)$/)
+  if (checklistItemMatch && method === 'PATCH') {
+    const itemId = decodeURIComponent(checklistItemMatch[1])
+    const body = parseBody(init.body)
+    if (!isRecord(body) || (typeof body.isCompleted !== 'boolean' && typeof body.content !== 'string')) {
+      return errorResponse('VALIDATION_ERROR', 'Dữ liệu cập nhật không hợp lệ.', 400)
+    }
+    for (const checklists of mockChecklistsByCard.values()) {
+      for (const ck of checklists) {
+        const item = ck.items.find(candidate => candidate.id === itemId)
+        if (item) {
+          const now = new Date().toISOString()
+          if (typeof body.isCompleted === 'boolean') item.isCompleted = body.isCompleted
+          if (typeof body.content === 'string') item.content = body.content.trim()
+          item.updatedAt = now
+          ck.updatedAt = now
+          const dto = toChecklistDto(ck)
+          return successResponse({
+            item: { ...item },
+            checklistSummary: {
+              totalItems: dto.totalItems,
+              completedItems: dto.completedItems,
+              progressPercentage: dto.progressPercentage,
+            },
+          })
+        }
+      }
+    }
+    return errorResponse('CHECKLIST_ITEM_NOT_FOUND', 'Không tìm thấy mục kiểm tra.', 404)
   }
 
   return errorResponse(
