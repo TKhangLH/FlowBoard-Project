@@ -138,6 +138,7 @@ export const cards = pgTable('cards', {
     .notNull(),
   title: text('title').notNull(),
   position: text('position').notNull(),
+  dueDate: time('due_date'),
   createdAt: time('created_at').notNull().defaultNow(),
   updatedAt: time('updated_at').notNull().defaultNow(),
 }, t => [
