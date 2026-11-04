@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import pg from 'pg';
 import { SQL, getTableName } from 'drizzle-orm';
 import { getTableConfig, PgDialect, type PgTable } from 'drizzle-orm/pg-core';
@@ -136,6 +137,23 @@ describe('PBI-011 Card creation with real PostgreSQL (disposable launcher)', () 
       payload: { title },
     });
   }
+
+  it('applies the additive due_date migration before card creation', async () => {
+    await pool.query('ALTER TABLE cards DROP COLUMN due_date');
+    const migration = await readFile(new URL('../drizzle/0004_card_due_date.sql', import.meta.url), 'utf8');
+    await pool.query(migration);
+
+    const column = await pool.query(
+      `SELECT data_type FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = 'cards' AND column_name = 'due_date'`,
+    );
+    expect(column.rows).toEqual([{ data_type: 'timestamp with time zone' }]);
+
+    const listId = await createTestList('Due Date Migration');
+    const response = await postCard(listId, 'Card after schema migration');
+    expect(response.statusCode).toBe(201);
+    expect(response.json().data.dueDate).toBeNull();
+  });
 
   it('Scenario 1: commits valid transaction and rolls back entirely on mid-failure', async () => {
     const listId = await createTestList('Transaction Test List');

@@ -14,6 +14,7 @@ import { createFractionalCardKeyAllocator } from './src/cards/card.allocator.js'
 import { createListPostgresRepository, createListBoardAuthorization } from './src/repositories/list.postgres.repository.js';
 import { createListService } from './src/services/list.service.js';
 import { createLabelRepository } from './src/labels/label.repository.js';
+import { createChecklistPostgresRepository } from './src/checklists/checklist.repository.js';
 import { startAttemptCleanup } from './src/attempt-cleanup.js';
 
 loadEnv({ path: resolve(process.cwd(), '.env') });
@@ -35,6 +36,7 @@ async function start() {
     const listAuth = createListBoardAuthorization();
     const listService = createListService(listRepo, listAuth);
     const labelRepo = createLabelRepository(createDatabase(pool));
+    const checklistRepo = createChecklistPostgresRepository(pool);
     const app = await buildApp({
       config,
       repo,
@@ -45,6 +47,7 @@ async function start() {
       cardAllocator,
       listService,
       labelRepo,
+      checklistRepo,
       boardRoleReader: dbReaders.roles,
       logger: true,
     });
