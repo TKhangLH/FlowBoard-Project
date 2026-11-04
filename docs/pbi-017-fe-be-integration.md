@@ -1,0 +1,58 @@
+# PBI-017: tích hợp hạn chót FE/BE
+
+Đối chiếu bằng `git show/diff` với `origin/feature/PBI-017-due-date-be`
+tại `fef13a86c60116ec1d8224059cb3403d7089869b`. Giữ nhánh FE
+`feature/PBI-017-han-chot-card-fe-v2`; không checkout/merge, ghi Git hay sửa BE.
+
+FE gọi `PATCH /api/cards/:id/due-date` qua `apiRequest`, gửi `{ dueDate }`
+với ISO UTC hoặc `null`. Đọc `data: CardDto`, kiểm tra ID/schema, giữ
+`error.code/message`. Chỉ ghi trường hạn chót sau response thành công;
+không lưu local khi lỗi. Pending chặn save/remove lặp, lỗi giữ draft để retry.
+Response muộn bị loại khi rời Board, mất Card/quyền hoặc đổi phiên, kể cả
+trong refresh token. Nhãn/title/vị trí DnD dùng trạng thái mới nhất; cảnh báo
+quá hạn tiếp tục tính theo đồng hồ và List hiện tại, không dùng snapshot server.
+
+API mode là mặc định; Vite proxy `/api` đến `http://localhost:3001`.
+Cần chạy backend có route trên nhánh BE mới. Backend main cũ chưa có route
+không được coi là tương thích; 404 hiển thị lỗi và giữ draft, không fallback.
+Dev mock dùng `/?data=mock`, qua cùng adapter/client với envelope chuẩn.
+ID dễ đọc của dữ liệu demo được ánh xạ UUID riêng ở mock transport.
+Mock chỉ mô phỏng response, không phải bằng chứng đã persist PostgreSQL.
+
+## Phần BE còn thiếu
+
+- Source schema khai báo `due_date`, repository PATCH ghi cột đó và trả ISO/null.
+  Journal đăng ký đến `0003_board_children_schema`, nhưng SQL tạo `cards`
+  chưa có `due_date`; không thấy migration bổ sung cột này. Chưa xác minh
+  hay thay đổi database thực tế, không chạy `db:push`.
+- Chưa có API production đọc Lists/Cards. GET Board chỉ trả metadata;
+  response create/rename/move có `dueDate` không thay thế API đọc sau F5.
+  FE hiện giữ Lists/Cards qua cache, nên F5 từ cache không chứng minh server
+  đã lưu. Không thêm endpoint đọc giả định.
+
+## Kiểm chứng
+
+`dueDateApi.test.ts`, `dueDateIntegration.test.tsx` và
+`e2e/due-date-api.spec.ts` dùng transport/HTTP giả lập và dữ liệu tổng hợp.
+Không chạy backend thật hay PostgreSQL trên nhánh BE; chưa thể xác nhận
+end-to-end PATCH → database → F5 đọc lại từ server.
+
+`CardDueDate.test.tsx`/`e2e/due-date.spec.ts` kiểm tra luồng async theo
+contract mới: chờ response, PATCH ISO UTC/null, không hiển thị trạng thái
+chưa lưu sau thành công. Vẫn giữ các ca nhãn, DnD, quyền, hủy draft và
+cảnh báo quá hạn theo thời gian. Bộ integration kiểm tra pending, lỗi giữ
+draft để retry, không fallback và loại response cũ.
+
+Kết quả hiện tại:
+
+- `pnpm.cmd --filter web test`: 264 pass / 19 file, gồm 35 test adapter và
+  integration dùng API giả lập.
+- Browser Chrome: toàn bộ 18 test pass, exit 0, gồm `due-date`, `due-date-api`,
+  Labels và DnD. Chạy Vite riêng và Playwright CLI với cùng thiết lập browser;
+  config tạm bỏ quản lý server nằm trong cache, không sửa config dự án.
+  Cách này tránh tiến trình bị treo ở bước dọn dev server của lần chạy mặc định.
+- `pnpm.cmd lint`: pass (4 warning BE có sẵn); `git diff --check`: pass.
+- `pnpm.cmd typecheck` và `pnpm.cmd build`: pass cho cả FE/BE của checkout
+  hiện tại. Hai warning dynamic import của mock là do cố ý trì hoãn khởi tạo
+  store/auth, không dùng để tách chunk. Các check này không phải kiểm thử
+  backend thật của nhánh BE từ xa.

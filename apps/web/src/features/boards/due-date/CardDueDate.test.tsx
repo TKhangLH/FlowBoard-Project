@@ -11,6 +11,7 @@ import { intentAt } from '../dnd/model'
 import { useDueDate } from './useDueDate'
 import * as api from '../../../api'
 import * as dataMode from '../../../dataMode'
+import { useAuthStore } from '../../auth/stores/useAuthStore'
 
 const initial = (id = 'due'): Board => ({ id, name: id, workspaceId: 'synthetic', role: 'Member', labels: [{ id: 'bug', name: 'Bug', color: 'red' }],
   lists: [{ id: 'doing', title: 'Doing', cards: [{ id: `${id}-card`, title: 'Alpha', labelIds: ['bug'] }, { id: 'beta', title: 'Beta' }] },
@@ -30,78 +31,82 @@ function fill(date = input.date, time = input.time) {
   fireEvent.change(screen.getByLabelText('Ngày', { exact: true }), { target: { value: date } })
   fireEvent.change(screen.getByLabelText('Giờ', { exact: true }), { target: { value: time } })
 }
+async function submit(name = 'Lưu') {
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name })) })
+}
 beforeEach(() => {
   Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value: function (this: HTMLDialogElement) { this.open = true } })
   Object.defineProperty(HTMLDialogElement.prototype, 'close', { configurable: true, value: function (this: HTMLDialogElement) { this.open = false } })
   useBoardStore.setState({ boards: [initial(), initial('other')] })
+  useAuthStore.setState({ token: 'synthetic-token', isAuthenticated: true })
 })
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks() })
 
-describe('due date local data boundary', () => {
-  it('sets/updates/deletes by Board/Card ID without overwriting latest title/labels or other cards', () => {
+describe('due date data boundary through the contract mock', () => {
+  it('sets/updates/deletes by Board/Card ID without overwriting latest title/labels or other cards', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
     const other = useBoardStore.getState().boards[1]
     const beta = board().lists[0].cards[1]
-    expect(dueDateData.save('due', 'due-card', input).success).toBe(true)
+    expect((await dueDateData.save('due', 'due-card', input)).success).toBe(true)
     expect(card().dueDate).toBe(parseDueDate(input))
     // Simulates an inline edit/label change while the date picker was open.
     useBoardStore.setState(state => ({ boards: state.boards.map(item => item.id === 'due' ? { ...item,
       lists: item.lists.map(list => ({ ...list, cards: list.cards.map(current => current.id === 'due-card' ? { ...current, title: 'Latest', labelIds: ['bug', 'new'] } : current) })),
     } : item) }))
-    dueDateData.save('due', 'due-card', { date: '2026-12-31', time: '10:00' })
-    expect(card()).toMatchObject({ title: 'Latest', labelIds: ['bug', 'new'], dueDateUnsaved: true })
-    dueDateData.remove('due', 'due-card')
+    await dueDateData.save('due', 'due-card', { date: '2026-12-31', time: '10:00' })
+    expect(card()).toMatchObject({ title: 'Latest', labelIds: ['bug', 'new'], dueDateUnsaved: false })
+    await dueDateData.remove('due', 'due-card')
     expect(card().dueDate).toBeNull()
     expect(card().title).toBe('Latest')
     expect(board().lists[0].cards[1]).toBe(beta)
     expect(useBoardStore.getState().boards[1]).toBe(other)
-    expect(dueDateData.save('other', 'due-card', input).success).toBe(false)
-    expect(dueDateData.remove('due', 'other-card').success).toBe(false)
-    expect(dueDateData.save('missing', 'due-card', input).success).toBe(false)
+    expect((await dueDateData.save('other', 'due-card', input)).success).toBe(false)
+    expect((await dueDateData.remove('due', 'other-card')).success).toBe(false)
+    expect((await dueDateData.save('missing', 'due-card', input)).success).toBe(false)
     expect(fetchSpy).not.toHaveBeenCalled()
   })
-  it('invalid inputs, clearing an unset date, and unchanged saves do not dirty state', () => {
+  it('invalid inputs leave state untouched; clearing or repeating a date waits for the contract response', async () => {
     const before = board()
-    expect(dueDateData.save('due', 'due-card', { ...input, date: '' })).toEqual({ success: false, error: DUE_DATE_ERROR })
-    dueDateData.remove('due', 'due-card')
+    expect(await dueDateData.save('due', 'due-card', { ...input, date: '' })).toEqual({ success: false, error: DUE_DATE_ERROR })
     expect(board()).toBe(before)
-    dueDateData.save('due', 'due-card', input)
-    const saved = board()
-    dueDateData.save('due', 'due-card', input)
-    expect(board()).toBe(saved)
+    expect(await dueDateData.remove('due', 'due-card')).toEqual({ success: true })
+    expect(card()).toMatchObject({ dueDate: null, dueDateUnsaved: false })
+    expect(await dueDateData.save('due', 'due-card', input)).toEqual({ success: true })
+    expect(await dueDateData.save('due', 'due-card', input)).toEqual({ success: true })
+    expect(card()).toMatchObject({ dueDate: parseDueDate(input), dueDateUnsaved: false })
   })
-  it.each(['Admin', 'Member', 'Observer', undefined, 'OWNER'] as const)('checks current project role %s on save and remove', role => {
+  it.each(['Admin', 'Member', 'Observer', undefined, 'OWNER'] as const)('checks current project role %s on save and remove', async role => {
     useBoardStore.setState({ boards: [{ ...initial(), role: role as Board['role'] }] })
     const allowed = role === 'Admin' || role === 'Member'
-    expect(dueDateData.save('due', 'due-card', input).success).toBe(allowed)
-    expect(dueDateData.remove('due', 'due-card').success).toBe(allowed)
+    expect((await dueDateData.save('due', 'due-card', input)).success).toBe(allowed)
+    expect((await dueDateData.remove('due', 'due-card')).success).toBe(allowed)
   })
-  it('keeps date and local status through Board metadata refetch', async () => {
-    dueDateData.save('due', 'due-card', input)
+  it('keeps acknowledged date through metadata refetch (not a server Card read after F5)', async () => {
+    await dueDateData.save('due', 'due-card', input)
     vi.spyOn(dataMode, 'isMockMode').mockReturnValue(false)
     vi.spyOn(api, 'apiRequest').mockResolvedValue({ data: [{ id: 'due', workspaceId: 'synthetic', name: 'Reloaded', role: 'Member', description: '', createdAt: '2026-11-03T00:00:00Z' }] })
     await useBoardStore.getState().fetchBoards('synthetic')
-    expect(card()).toMatchObject({ dueDate: parseDueDate(input), dueDateUnsaved: true, labelIds: ['bug'] })
+    expect(card()).toMatchObject({ dueDate: parseDueDate(input), dueDateUnsaved: false, labelIds: ['bug'] })
   })
 })
 
 describe('due date on the real Card details shell', () => {
-  it('validates, saves, edits, removes and synchronizes Modal/Kanban while keeping labels', () => {
+  it('validates, saves, edits, removes and synchronizes Modal/Kanban while keeping labels', async () => {
     render(<LiveBoard />)
     openEditor()
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu' }))
+    await submit()
     expect(screen.getByRole('alert').textContent).toBe(DUE_DATE_ERROR)
     fill()
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu' }))
+    await submit()
     expect(screen.getAllByText('30/12/2026 17:00')).toHaveLength(2)
     expect(screen.getAllByText('Bug', { exact: false })).toHaveLength(2)
-    expect(screen.getAllByText(DUE_DATE_UNSAVED)).toHaveLength(2)
+    expect(screen.queryAllByText(DUE_DATE_UNSAVED)).toHaveLength(0)
     fireEvent.click(screen.getByRole('button', { name: 'Ngày hết hạn' }))
     fill('2026-12-31', '10:00')
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu' }))
+    await submit()
     expect(screen.getAllByText('31/12/2026 10:00')).toHaveLength(2)
     fireEvent.click(screen.getByRole('button', { name: 'Ngày hết hạn' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Xóa ngày hết hạn' }))
+    await submit('Xóa ngày hết hạn')
     expect(document.querySelectorAll('[data-due-date]')).toHaveLength(0)
     expect(document.querySelector('[data-card-overdue="true"]')).toBeNull()
     expect(screen.getAllByText('Bug', { exact: false })).toHaveLength(2)
@@ -119,19 +124,19 @@ describe('due date on the real Card details shell', () => {
     expect((screen.getByLabelText('Ngày', { exact: true }) as HTMLInputElement).value).toBe('')
     expect((screen.getByLabelText('Giờ', { exact: true }) as HTMLInputElement).value).toBe('')
   })
-  it('revoking permission removes the editor and leaves Observer view only', () => {
-    dueDateData.save('due', 'due-card', input)
+  it('revoking permission removes the editor and leaves Observer view only', async () => {
+    await dueDateData.save('due', 'due-card', input)
     render(<LiveBoard />); openEditor(); fill('2027-01-01', '12:00')
     act(() => useBoardStore.setState({ boards: [{ ...board(), role: 'Observer' }] }))
     expect(screen.queryByRole('button', { name: 'Lưu' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Ngày hết hạn' })).toBeNull()
     expect(within(screen.getByRole('dialog')).getByText('30/12/2026 17:00')).toBeTruthy()
   })
-  it('uses a fixed clock before/at/after the deadline and clears warning when date is removed', () => {
+  it('uses a fixed clock before/at/after the deadline and clears warning when date is removed', async () => {
     vi.useFakeTimers()
     const deadline = Date.parse(parseDueDate(input)!)
     vi.setSystemTime(deadline - 1_000)
-    dueDateData.save('due', 'due-card', input)
+    await dueDateData.save('due', 'due-card', input)
     render(<LiveBoard />)
     expect(document.querySelector('[data-card-overdue="true"]')).toBeNull()
     act(() => vi.advanceTimersByTime(1_000))
@@ -139,12 +144,12 @@ describe('due date on the real Card details shell', () => {
     act(() => vi.advanceTimersByTime(1))
     expect(screen.getByText('· Quá hạn')).toBeTruthy()
     expect(document.querySelector('[data-card-overdue="true"]')).not.toBeNull()
-    act(() => { dueDateData.remove('due', 'due-card') })
+    await act(async () => { await dueDateData.remove('due', 'due-card') })
     expect(screen.queryByText('· Quá hạn')).toBeNull()
   })
   it('recalculates overdue on DnD into and out of Done, keeping date/labels', async () => {
     vi.useFakeTimers(); vi.setSystemTime(new Date(2027, 0, 1))
-    dueDateData.save('due', 'due-card', input)
+    await dueDateData.save('due', 'due-card', input)
     render(<LiveBoard />)
     expect(document.querySelector('[data-card-overdue="true"]')).not.toBeNull()
     await act(async () => { await boardMoveController.move(intentAt(board(), 'due-card', 'done', 0)!) })

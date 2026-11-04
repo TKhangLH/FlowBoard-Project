@@ -1,6 +1,9 @@
 import { z } from 'zod'
 import { apiRequest, ApiError } from '../../../api'
 import { useAuthStore } from '../../auth/stores/useAuthStore'
+import { isMockMode } from '../../../dataMode'
+import { mockDueDateId } from '../../../mock/dueDateIds'
+import { dueDateSessionRevision, setDueDateAccessToken } from './dueDateSession'
 
 const uuid = z.string().uuid()
 const utc = z.iso.datetime()
@@ -34,14 +37,13 @@ export interface DueDateAdapter {
   update(cardId: string, dueDate: string | null): Promise<DueDateCardDto>
 }
 
-/** Prepared against docs/api-contract.md. Not enabled by the UI until the BE
- * route is implemented. Does not add reads or fall back to local on HTTP errors.
- */
+/** Requires the PBI-017 BE route; no reads or local fallback on HTTP errors. */
 export const dueDateApi: DueDateAdapter = {
   async update(cardId, dueDate) {
-    const id = uuid.parse(cardId)
+    const id = uuid.parse(isMockMode() ? mockDueDateId(cardId) : cardId)
     const body = dueDateRequestSchema.parse({ dueDate })
     const session = useAuthStore.getState()
+    const revision = dueDateSessionRevision()
     const response = await apiRequest<unknown>(
       `/api/cards/${encodeURIComponent(id)}/due-date`,
       {
@@ -51,10 +53,15 @@ export const dueDateApi: DueDateAdapter = {
       },
       {
         accessToken: session.token,
-        onAccessToken: token => useAuthStore.setState({ token }),
+        isSessionCurrent: () => revision === dueDateSessionRevision(),
+        refreshScope: `due-date:${revision}`,
+        onAccessToken: setDueDateAccessToken,
         onUnauthorized: () => useAuthStore.setState({ user: null, token: null, isAuthenticated: false }),
       },
     )
+    if (revision !== dueDateSessionRevision()) {
+      throw new ApiError('Phiên đăng nhập đã thay đổi. Vui lòng thử lại.', 409, 'SESSION_CHANGED')
+    }
     const parsed = dueDateResponseSchema.safeParse(response)
     if (!parsed.success || parsed.data.data.id !== id) {
       throw new ApiError('Phản hồi hạn chót từ máy chủ không hợp lệ.', 502, 'INVALID_RESPONSE')
