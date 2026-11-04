@@ -3,7 +3,10 @@ import { canEditDueDate, DUE_DATE_ERROR, parseDueDate } from './dueDate'
 
 type Result = { success: true } | { success: false; error: string }
 
-/** FE-only boundary until a Due Date API contract exists. Always patch the latest Card by ID. */
+/** Local until BE implements the contracted route. dueDateApi is prepared but
+ * deliberately not connected here; local changes must never be replayed silently.
+ * Always patch the latest Card by ID, preserving labels and DnD membership.
+ */
 function update(boardId: string, cardId: string, dueDate: string | null): Result {
   let result: Result = { success: false, error: 'Không tìm thấy thẻ trong Board này.' }
   useBoardStore.setState(state => {

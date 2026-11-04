@@ -46,7 +46,10 @@ export function formatDueDate(value: unknown): string | null {
 }
 
 // No completion metadata exists yet. Do not infer completion from column position.
-export const isDoneList = (list?: BoardList) => list?.title === 'Done'
+export const isDoneList = (list?: BoardList) => {
+  const title = list?.title.trim().toLowerCase()
+  return title === 'done' || title === 'hoàn thành'
+}
 export const canEditDueDate = (board: Board) => canBoard(normalizeBoardRole(board.role), 'card:update')
 export const isOverdue = (value: unknown, done: boolean, now: number) => {
   const timestamp = dueTimestamp(value)

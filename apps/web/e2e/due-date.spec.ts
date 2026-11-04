@@ -120,11 +120,24 @@ test('Doing warns, drag into Done clears warning, drag out restores it, remove c
   await move('ArrowRight')
   await expect(card(page)).toHaveAttribute('data-card-overdue', 'true')
   await expect(card(page).locator('time')).toHaveText('30/12/2026 17:00')
+  await todo.getByRole('heading', { name: 'Done', exact: true }).click()
+  await title.fill('Hoàn thành'); await title.press('Enter')
+  await expect(todo.getByRole('heading', { name: 'Hoàn thành', exact: true })).toBeVisible()
+  await move('ArrowLeft')
+  await expect(card(page)).toHaveAttribute('data-card-overdue', 'false')
+  await open(page)
+  await expect(page.getByRole('dialog').getByText('· Quá hạn')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await move('ArrowRight')
+  await expect(card(page)).toHaveAttribute('data-card-overdue', 'true')
   await open(page)
   await page.getByRole('button', { name: 'Xóa ngày hết hạn' }).click()
   await expect(card(page)).toHaveAttribute('data-card-overdue', 'false')
   await expect(page.getByRole('dialog').locator('time')).toHaveCount(0)
-  expect(network.writes).toEqual([`PATCH /api/boards/synthetic-board/lists/${listIds.todo}`])
+  expect(network.writes).toEqual([
+    `PATCH /api/boards/synthetic-board/lists/${listIds.todo}`,
+    `PATCH /api/boards/synthetic-board/lists/${listIds.todo}`,
+  ])
 })
 
 test('Observer has no due date editor on the main entry', async ({ page, network }) => {

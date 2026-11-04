@@ -50,4 +50,7 @@ describe('due date validation and browser local timezone conversion', () => {
     expect(isDoneList({ id: 'last', title: 'Đang thực hiện', cards: [] })).toBe(false)
     expect(isDoneList({ id: 'first', title: 'Done', cards: [] })).toBe(true)
   })
+  it.each(['Done', 'Hoàn thành', ' done ', ' HOÀN THÀNH '])('recognizes completed List %s', title => {
+    expect(isDoneList({ id: 'completed', title, cards: [] })).toBe(true)
+  })
 })

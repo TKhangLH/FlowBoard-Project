@@ -153,6 +153,27 @@ describe('due date on the real Card details shell', () => {
     expect(document.querySelector('[data-card-overdue="true"]')).not.toBeNull()
     expect(card()).toMatchObject({ dueDate: parseDueDate(input), labelIds: ['bug'] })
   })
+  it('recomputes stale server snapshots through time, rename and movement into Hoàn thành', async () => {
+    vi.useFakeTimers()
+    const deadline = Date.parse(parseDueDate(input)!)
+    vi.setSystemTime(deadline - 1)
+    // A transport DTO may carry yesterday's snapshot. It is not UI state.
+    const serverCard = { ...initial().lists[0].cards[0], dueDate: parseDueDate(input), isOverdue: true }
+    const current = initial()
+    current.lists[0].cards[0] = serverCard
+    current.lists[1].title = 'Hoàn thành'
+    useBoardStore.setState({ boards: [current] })
+    render(<LiveBoard />)
+    expect(document.querySelector('[data-card-overdue="true"]')).toBeNull()
+    act(() => vi.advanceTimersByTime(2))
+    expect(document.querySelector('[data-card-overdue="true"]')).not.toBeNull()
+    await act(async () => { await boardMoveController.move(intentAt(board(), 'due-card', 'done', 0)!) })
+    expect(document.querySelector('[data-card-overdue="true"]')).toBeNull()
+    act(() => useBoardStore.setState(state => ({ boards: state.boards.map(item => ({ ...item,
+      lists: item.lists.map(list => list.id === 'done' ? { ...list, title: 'Review' } : list),
+    })) })))
+    expect(document.querySelector('[data-card-overdue="true"]')).not.toBeNull()
+  })
 })
 
 describe('deadline lifecycle', () => {
