@@ -28,6 +28,9 @@ import { labelRoutes } from './labels/label.routes.js';
 import type { ChecklistRepository, ChecklistService } from './checklists/checklist.contracts.js';
 import { createChecklistService } from './checklists/checklist.service.js';
 import { checklistRoutes } from './checklists/checklist.routes.js';
+import type { ActivityRepository } from './activities/activity.contracts.js';
+import { createActivityService } from './activities/activity.service.js';
+import { activityRoutes } from './activities/activity.routes.js';
 import type { CommentRepository, CommentService } from './comments/comment.contracts.js';
 import { createCommentService } from './comments/comment.service.js';
 import { commentRoutes } from './comments/comment.routes.js';
@@ -66,6 +69,8 @@ export async function buildApp(options: {
   boardRoleReader?: BoardRoleReader;
   checklistRepo?: ChecklistRepository;
   checklistService?: ChecklistService;
+  activityRepo?: ActivityRepository;
+  activityService?: ReturnType<typeof createActivityService>;
   commentRepo?: CommentRepository;
   commentService?: CommentService;
   now?: () => Date;
@@ -161,9 +166,14 @@ export async function buildApp(options: {
     app.register(registerMemberRoutes, { repo: options.boardOperationsRepo, listCardFixtures: options.boardListCardFixtures });
   }
 
+  const activityService = options.activityService ?? (options.activityRepo ? createActivityService(options.activityRepo, options.boardRoleReader) : undefined);
+  if (activityService) {
+    app.register(activityRoutes, { service: activityService });
+  }
+
   if (options.cardRepo || options.cardService) {
     const cardService = options.cardService ?? createCardService(options.cardRepo!, options.cardAllocator ?? createFractionalCardKeyAllocator());
-    app.register(cardRoutes, { service: cardService });
+    app.register(cardRoutes, { service: cardService, activityService });
   }
 
   if (options.cardAssigneeRepo || options.cardAssigneeService) {
