@@ -16,6 +16,7 @@ import { createListPostgresRepository, createListBoardAuthorization } from './sr
 import { createListService } from './src/services/list.service.js';
 import { createLabelRepository } from './src/labels/label.repository.js';
 import { createChecklistPostgresRepository } from './src/checklists/checklist.repository.js';
+import { createCommentPostgresRepository } from './src/comments/comment.repository.js';
 import { startAttemptCleanup } from './src/attempt-cleanup.js';
 
 loadEnv({ path: resolve(process.cwd(), '.env') });
@@ -39,6 +40,7 @@ async function start() {
     const listService = createListService(listRepo, listAuth);
     const labelRepo = createLabelRepository(createDatabase(pool));
     const checklistRepo = createChecklistPostgresRepository(pool);
+    const commentRepo = createCommentPostgresRepository(pool);
     const app = await buildApp({
       config,
       repo,
@@ -51,6 +53,7 @@ async function start() {
       listService,
       labelRepo,
       checklistRepo,
+      commentRepo,
       boardRoleReader: dbReaders.roles,
       logger: true,
     });
