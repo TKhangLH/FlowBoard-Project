@@ -20,6 +20,16 @@ export function createActivityService(
   repository: ActivityRepository,
   boardRoleReader?: BoardRoleReader,
 ) {
+  async function resolveActorName(actorUserId: string | null, explicitName?: string): Promise<string> {
+    if (explicitName && explicitName.trim().length > 0) return explicitName;
+    if (!actorUserId) return 'Hệ thống';
+    if (repository.findUserName) {
+      const name = await repository.findUserName(actorUserId);
+      if (name && name.trim().length > 0) return name;
+    }
+    return 'Thành viên';
+  }
+
   return {
     async getCardActivities(
       actor: AuthenticatedActor | null | undefined,
@@ -85,55 +95,71 @@ export function createActivityService(
       return repository.createActivity(input);
     },
 
-    async logCardCreated(cardId: string, actorUserId: string | null, actorName: string, cardTitle: string, createdAt?: Date) {
+    async findCard(cardId: string) {
+      return repository.findCardWithBoard(cardId);
+    },
+
+    async findListTitle(listId: string) {
+      return repository.findListTitle ? repository.findListTitle(listId) : null;
+    },
+
+    async logCardCreated(cardId: string, actorUserId: string | null, actorName?: string, cardTitle?: string, createdAt?: Date) {
+      const name = await resolveActorName(actorUserId, actorName);
+      const title = cardTitle ?? (await repository.findCardWithBoard(cardId))?.title ?? 'thẻ';
       return repository.createActivity({
         cardId,
         actorUserId,
         action: 'CARD_CREATED',
-        description: `${actorName} đã tạo thẻ '${cardTitle}'`,
+        description: `${name} đã tạo thẻ '${title}'`,
         createdAt,
       });
     },
 
-    async logCardRenamed(cardId: string, actorUserId: string | null, actorName: string, oldTitle: string, newTitle: string, createdAt?: Date) {
+    async logCardRenamed(cardId: string, actorUserId: string | null, actorName?: string, oldTitle?: string, newTitle?: string, createdAt?: Date) {
+      const name = await resolveActorName(actorUserId, actorName);
       return repository.createActivity({
         cardId,
         actorUserId,
         action: 'CARD_RENAMED',
-        description: `${actorName} đã đổi tên thẻ từ '${oldTitle}' thành '${newTitle}'`,
+        description: `${name} đã đổi tên thẻ từ '${oldTitle ?? ''}' thành '${newTitle ?? ''}'`,
         createdAt,
       });
     },
 
-    async logCardMoved(cardId: string, actorUserId: string | null, actorName: string, cardTitle: string, fromListTitle: string, toListTitle: string, createdAt?: Date) {
+    async logCardMoved(cardId: string, actorUserId: string | null, actorName?: string, cardTitle?: string, fromListTitle?: string, toListTitle?: string, createdAt?: Date) {
+      const name = await resolveActorName(actorUserId, actorName);
+      const title = cardTitle ?? (await repository.findCardWithBoard(cardId))?.title ?? 'thẻ';
       return repository.createActivity({
         cardId,
         actorUserId,
         action: 'CARD_MOVED',
-        description: `${actorName} đã di chuyển thẻ '${cardTitle}' từ '${fromListTitle}' sang '${toListTitle}'`,
+        description: `${name} đã di chuyển thẻ '${title}' từ '${fromListTitle ?? ''}' sang '${toListTitle ?? ''}'`,
         createdAt,
       });
     },
 
-    async logCardDescriptionUpdated(cardId: string, actorUserId: string | null, actorName: string, cardTitle: string, createdAt?: Date) {
+    async logCardDescriptionUpdated(cardId: string, actorUserId: string | null, actorName?: string, cardTitle?: string, createdAt?: Date) {
+      const name = await resolveActorName(actorUserId, actorName);
+      const title = cardTitle ?? (await repository.findCardWithBoard(cardId))?.title ?? 'thẻ';
       return repository.createActivity({
         cardId,
         actorUserId,
         action: 'CARD_DESCRIPTION_UPDATED',
-        description: `${actorName} đã cập nhật mô tả của thẻ '${cardTitle}'`,
+        description: `${name} đã cập nhật mô tả của thẻ '${title}'`,
         createdAt,
       });
     },
 
-    async logCardDueDateUpdated(cardId: string, actorUserId: string | null, actorName: string, cardTitle: string, dueDateFormatted: string, createdAt?: Date) {
+    async logCardDueDateUpdated(cardId: string, actorUserId: string | null, actorName?: string, cardTitle?: string, dueDateFormatted?: string, createdAt?: Date) {
+      const name = await resolveActorName(actorUserId, actorName);
+      const title = cardTitle ?? (await repository.findCardWithBoard(cardId))?.title ?? 'thẻ';
       return repository.createActivity({
         cardId,
         actorUserId,
         action: 'CARD_DUE_DATE_UPDATED',
-        description: `${actorName} đã thay đổi hạn chót của thẻ '${cardTitle}' thành ${dueDateFormatted}`,
+        description: `${name} đã thay đổi hạn chót của thẻ '${title}' thành ${dueDateFormatted ?? ''}`,
         createdAt,
       });
     },
   };
 }
-

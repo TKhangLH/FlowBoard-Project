@@ -75,11 +75,12 @@ export function createActivityRepository(dbOrPool: Database | pg.Pool): Activity
       }));
     },
 
-    async findCardWithBoard(cardId: string): Promise<{ id: string; boardId: string; title: string } | null> {
+    async findCardWithBoard(cardId: string): Promise<{ id: string; boardId: string; title: string; listId?: string } | null> {
       const [row] = await db
         .select({
           id: cards.id,
           title: cards.title,
+          listId: cards.listId,
           boardId: lists.boardId,
         })
         .from(cards)
@@ -88,22 +89,41 @@ export function createActivityRepository(dbOrPool: Database | pg.Pool): Activity
 
       return row ?? null;
     },
+
+    async findUserName(userId: string): Promise<string | null> {
+      const [userRow] = await db
+        .select({ fullName: users.fullName })
+        .from(users)
+        .where(eq(users.id, userId));
+      return userRow?.fullName ?? null;
+    },
+
+    async findListTitle(listId: string): Promise<string | null> {
+      const [listRow] = await db
+        .select({ title: lists.title })
+        .from(lists)
+        .where(eq(lists.id, listId));
+      return listRow?.title ?? null;
+    },
   };
 }
 
 export function createActivityMemoryRepository(): ActivityRepository & {
   logs: ActivityLogRecord[];
-  cards: Map<string, { id: string; boardId: string; title: string }>;
+  cards: Map<string, { id: string; boardId: string; title: string; listId?: string }>;
   users: Map<string, { id: string; fullName: string }>;
+  lists: Map<string, { id: string; title: string; boardId: string }>;
 } {
   const logs: ActivityLogRecord[] = [];
-  const cardsMap = new Map<string, { id: string; boardId: string; title: string }>();
+  const cardsMap = new Map<string, { id: string; boardId: string; title: string; listId?: string }>();
   const usersMap = new Map<string, { id: string; fullName: string }>();
+  const listsMap = new Map<string, { id: string; title: string; boardId: string }>();
 
   return {
     logs,
     cards: cardsMap,
     users: usersMap,
+    lists: listsMap,
 
     async createActivity(input): Promise<ActivityLogRecord> {
       const id = input.id ?? randomUUID();
@@ -133,9 +153,16 @@ export function createActivityMemoryRepository(): ActivityRepository & {
         .slice(0, limit);
     },
 
-    async findCardWithBoard(cardId: string): Promise<{ id: string; boardId: string; title: string } | null> {
+    async findCardWithBoard(cardId: string): Promise<{ id: string; boardId: string; title: string; listId?: string } | null> {
       return cardsMap.get(cardId) ?? null;
+    },
+
+    async findUserName(userId: string): Promise<string | null> {
+      return usersMap.get(userId)?.fullName ?? null;
+    },
+
+    async findListTitle(listId: string): Promise<string | null> {
+      return listsMap.get(listId)?.title ?? null;
     },
   };
 }
-

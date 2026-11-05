@@ -42,11 +42,14 @@ export interface ActivityRepository {
 
   findByCardId(cardId: string, limit?: number): Promise<ActivityLogRecord[]>;
 
-  findCardWithBoard(cardId: string): Promise<{ id: string; boardId: string; title: string } | null>;
+  findCardWithBoard(cardId: string): Promise<{ id: string; boardId: string; title: string; listId?: string } | null>;
+
+  findUserName?(userId: string): Promise<string | null>;
+
+  findListTitle?(listId: string): Promise<string | null>;
 }
 
 export interface ActivityServiceOptions {
   repository: ActivityRepository;
   boardRoleReader?: BoardRoleReader;
 }
-

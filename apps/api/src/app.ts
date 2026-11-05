@@ -166,9 +166,14 @@ export async function buildApp(options: {
     app.register(registerMemberRoutes, { repo: options.boardOperationsRepo, listCardFixtures: options.boardListCardFixtures });
   }
 
+  const activityService = options.activityService ?? (options.activityRepo ? createActivityService(options.activityRepo, options.boardRoleReader) : undefined);
+  if (activityService) {
+    app.register(activityRoutes, { service: activityService });
+  }
+
   if (options.cardRepo || options.cardService) {
     const cardService = options.cardService ?? createCardService(options.cardRepo!, options.cardAllocator ?? createFractionalCardKeyAllocator());
-    app.register(cardRoutes, { service: cardService });
+    app.register(cardRoutes, { service: cardService, activityService });
   }
 
   if (options.cardAssigneeRepo || options.cardAssigneeService) {
@@ -195,13 +200,6 @@ export async function buildApp(options: {
   } else if (options.checklistRepo) {
     const service = createChecklistService(options.checklistRepo);
     app.register(checklistRoutes, { service });
-  }
-
-  if (options.activityService) {
-    app.register(activityRoutes, { service: options.activityService });
-  } else if (options.activityRepo) {
-    const service = createActivityService(options.activityRepo, options.boardRoleReader);
-    app.register(activityRoutes, { service });
   }
 
   if (options.commentService) {
