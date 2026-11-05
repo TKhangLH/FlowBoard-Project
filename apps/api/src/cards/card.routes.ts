@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import type { createActivityService } from '../activities/activity.service.js';
 import { BoardAuthorizationError } from '../authorization/service.js';
 import type { CardDto } from './card.contracts.js';
 import {
@@ -16,11 +17,12 @@ import { CardMoveError } from './card.contracts.js';
 
 export interface CardRoutesOptions {
   service: ReturnType<typeof createCardService<string>>;
+  activityService?: ReturnType<typeof createActivityService>;
 }
 
 const emptyQuerySchema = z.object({}).strict();
 
-export async function cardRoutes(app: FastifyInstance, { service }: CardRoutesOptions) {
+export async function cardRoutes(app: FastifyInstance, { service, activityService }: CardRoutesOptions) {
   if (!app.hasDecorator('authenticate')) {
     throw new Error('Card routes require existing authentication decorator');
   }
@@ -108,6 +110,19 @@ export async function cardRoutes(app: FastifyInstance, { service }: CardRoutesOp
       },
     );
 
+    if (activityService) {
+      try {
+        await activityService.logCardCreated(
+          record.id,
+          request.userId!,
+          undefined,
+          record.title,
+        );
+      } catch {
+        // Logging should not block card creation
+      }
+    }
+
     const dto: CardDto<string> = {
       id: record.id,
       listId: record.listId,
@@ -133,6 +148,16 @@ export async function cardRoutes(app: FastifyInstance, { service }: CardRoutesOp
       throw new CardCreateError(400, 'VALIDATION_ERROR', customIssue?.message ?? 'Dữ liệu thẻ không hợp lệ.');
     }
 
+    let oldTitle: string | undefined;
+    if (activityService) {
+      try {
+        const existing = await activityService.findCard(paramsParsed.data.id);
+        oldTitle = existing?.title;
+      } catch {
+        // Non-blocking
+      }
+    }
+
     const record = await service.updateTitle(
       { userId: request.userId! },
       {
@@ -140,6 +165,20 @@ export async function cardRoutes(app: FastifyInstance, { service }: CardRoutesOp
         title: bodyParsed.data.title,
       },
     );
+
+    if (activityService && oldTitle && oldTitle !== record.title) {
+      try {
+        await activityService.logCardRenamed(
+          record.id,
+          request.userId!,
+          undefined,
+          oldTitle,
+          record.title,
+        );
+      } catch {
+        // Non-blocking
+      }
+    }
 
     const dto: CardDto<string> = {
       id: record.id,
@@ -175,6 +214,24 @@ export async function cardRoutes(app: FastifyInstance, { service }: CardRoutesOp
       throw new CardMoveError(400, 'VALIDATION_ERROR', 'Dữ liệu di chuyển thẻ không hợp lệ.');
     }
 
+    let oldCard: { title: string; listId: string } | undefined;
+    let fromListTitle: string | undefined;
+    let toListTitle: string | undefined;
+
+    if (activityService) {
+      try {
+        const existing = await activityService.findCard(paramsParsed.data.id);
+        if (existing) {
+          oldCard = { title: existing.title, listId: existing.listId ?? '' };
+          fromListTitle = (await activityService.findListTitle(existing.listId ?? '')) ?? undefined;
+          const targetId = bodyParsed.data.targetListId ?? bodyParsed.data.listId!;
+          toListTitle = (await activityService.findListTitle(targetId)) ?? undefined;
+        }
+      } catch {
+        // Non-blocking
+      }
+    }
+
     const record = await service.move(
       { userId: request.userId! },
       {
@@ -182,6 +239,21 @@ export async function cardRoutes(app: FastifyInstance, { service }: CardRoutesOp
         ...bodyParsed.data,
       },
     );
+
+    if (activityService && oldCard && fromListTitle && toListTitle && oldCard.listId !== record.listId) {
+      try {
+        await activityService.logCardMoved(
+          record.id,
+          request.userId!,
+          undefined,
+          record.title,
+          fromListTitle,
+          toListTitle,
+        );
+      } catch {
+        // Non-blocking
+      }
+    }
 
     const dto: CardDto<string> = {
       id: record.id,
@@ -213,11 +285,40 @@ export async function cardRoutes(app: FastifyInstance, { service }: CardRoutesOp
       throw new Error('updateDueDate is not implemented on service');
     }
 
+    let cardTitle: string | undefined;
+    if (activityService) {
+      try {
+        const existing = await activityService.findCard(paramsParsed.data.id);
+        cardTitle = existing?.title;
+      } catch {
+        // Non-blocking
+      }
+    }
+
     const record = await service.updateDueDate(
       { userId: request.userId! },
       paramsParsed.data.id,
       bodyParsed.data.dueDate,
     );
+
+    if (activityService && cardTitle && bodyParsed.data.dueDate) {
+      try {
+        const d = new Date(bodyParsed.data.dueDate);
+        const day = String(d.getUTCDate()).padStart(2, '0');
+        const month = String(d.getUTCMonth() + 1).padStart(2, '0');
+        const year = d.getUTCFullYear();
+        const formattedDate = `${day}/${month}/${year}`;
+        await activityService.logCardDueDateUpdated(
+          record.id,
+          request.userId!,
+          undefined,
+          cardTitle,
+          formattedDate,
+        );
+      } catch {
+        // Non-blocking
+      }
+    }
 
     const dto: CardDto<string> = {
       id: record.id,
