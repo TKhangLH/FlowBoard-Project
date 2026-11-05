@@ -62,8 +62,8 @@ describe('DnD component integration (DOM, not browser geometry)', () => {
     expect(screen.getByRole('listitem', { name: 'Di chuyển thẻ Alpha' })).toBeTruthy()
     expect(f.board().lists[1].cards[0].id).toBe('alpha')
   })
-  it('enables local FE moves on the main data mode without fetching or claiming server persistence', async () => {
-    vi.spyOn(dataMode, 'isMockMode').mockReturnValue(false)
+  it('keeps mock-mode moves local without fetching or claiming server persistence', async () => {
+    vi.spyOn(dataMode, 'isMockMode').mockReturnValue(true)
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
     useBoardStore.setState({ boards: [initial()] })
     function LiveBoard() {

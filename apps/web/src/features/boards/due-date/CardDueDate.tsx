@@ -5,7 +5,7 @@ import { dueDateData } from './dueDateData'
 import { DueDateBadge } from './DueDateBadge'
 import { useDueDate } from './useDueDate'
 
-export function CardDueDate({ board, card }: { board: Board; card: BoardCardItem }) {
+export function CardDueDate({ board, card, onSaved }: { board: Board; card: BoardCardItem; onSaved?: () => void }) {
   const editable = canEditDueDate(board)
   const done = isDoneList(board.lists.find(list => list.cards.some(item => item.id === card.id)))
   const overdue = useDueDate(card.dueDate, done)
@@ -14,11 +14,11 @@ export function CardDueDate({ board, card }: { board: Board; card: BoardCardItem
     <div aria-live="polite"><DueDateBadge value={card.dueDate} overdue={overdue} /></div>
     {!card.dueDate && <p className="text-sm">Chưa đặt hạn chót.</p>}
     {card.dueDateUnsaved && <p role="status" className="text-xs">{DUE_DATE_UNSAVED}</p>}
-    {editable && <DueDateEditor key={`${board.id}:${card.id}`} boardId={board.id} card={card} />}
+    {editable && <DueDateEditor key={`${board.id}:${card.id}`} boardId={board.id} card={card} onSaved={onSaved} />}
   </section>
 }
 
-function DueDateEditor({ boardId, card }: { boardId: string; card: BoardCardItem }) {
+function DueDateEditor({ boardId, card, onSaved }: { boardId: string; card: BoardCardItem; onSaved?: () => void }) {
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState({ date: '', time: '' })
   const [error, setError] = useState('')
@@ -35,7 +35,7 @@ function DueDateEditor({ boardId, card }: { boardId: string; card: BoardCardItem
     try {
       const result = await (remove ? dueDateData.remove(boardId, card.id) : dueDateData.save(boardId, card.id, draft))
       if (!active.current) return
-      if (result.success) close()
+      if (result.success) { close(); onSaved?.() }
       else { setError(result.error); setErrorCode(result.code) }
     } finally {
       busy.current = false

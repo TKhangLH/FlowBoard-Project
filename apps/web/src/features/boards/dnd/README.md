@@ -6,15 +6,42 @@ page is required. Observer, missing and invalid roles are blocked by both the UI
 and the controller action. Roles come from the existing Board loading flow;
 local movement is not evidence of backend authorization.
 
-Without an API adapter, the singleton `boardMoveController` changes membership
-and order only in the FE store. Card identity and other Card fields are preserved.
-After a valid change the Board shows **“Vị trí thẻ chưa lưu lên máy chủ.”**
-Cancellation, invalid drops and unchanged order do not write state or create a new
-unsaved status. Navigating away and back preserves the status for that actor.
-There is no move/load request, invented endpoint, fractional-key generation or
-server-success notification. Existing mock mode and store persistence are unchanged;
-API mode does not fall back to mock. Cache persistence after F5 is not backend
-persistence. Auth, Board metadata and create/rename still use the existing API.
+In API mode, `boardMoveController` uses `cardMoveWriter` and the shared API client
+to send `PATCH /api/cards/:id/move` with `{ targetListId, prevKey, nextKey }`.
+Neighbor keys come from server-issued Card `position` values; null denotes an
+edge. The server allocates the moved Card's new key. FE retains that key from the
+validated CardDto response, preserving titles, labels, deadlines and other fields.
+There is no FE-generated activity: reopening Card details reads the server's
+`GET /api/cards/:id/activities` response.
+
+One pending write locks movement per Board. HTTP, network and invalid-response
+failures undo the optimistic ordering where it still belongs to that operation,
+preserve concurrent edits, and display an error. Writes are never retried
+automatically except the shared client's token refresh/retry. A network failure
+or abort can happen after server commit; a local rollback does not prove server
+rollback. No full Board/List/Card read endpoint exists in the current contract,
+so this integration does not invent a refetch endpoint or claim F5 verification.
+
+Legacy cached neighbors without `position` fail with an explicit error instead of
+inventing fractional keys. Newly created API Cards retain `position`. API mode
+never falls back to local moves. In mock mode only, movement stays local and
+shows **“Vị trí thẻ chưa lưu lên máy chủ.”**; it does not generate fake activity.
+
+The earlier API Card creation mapping discarded `position`, so persisted Cards
+from that version can still lack it. Do not clear that cache or infer keys from
+array indexes. A moved Card does not need its old key to enter an empty List:
+both boundaries are null and only the server supplies its new key. Inserting next
+to a legacy neighbor remains blocked until an authoritative Card/List read is
+available (neither exists in the current production routes). Invalid Base62 keys
+and reversed/equal boundaries also fail without a write or cache replacement.
+An explicit successful rename can recover that Card's missing/invalid key from
+its CardDto, provided its List still matches; no rename is issued just to read a key.
+
+There is a separate BE allocator limit: `allocateBetween(null, 'a0')` throws
+because it cannot prepend before its minimum key and no rebalance route exists.
+FE sends the actual boundaries and rolls back the rejected move, displaying
+`ORDER_UNAVAILABLE`'s message. This requires a BE change to enable that drop;
+changing fixtures or generating a position in FE is not a production fix.
 
 `createMoveController(port, adapter?)` is independently injectable. Without an
 adapter it applies local moves and rechecks the current role/session on every
@@ -30,12 +57,15 @@ Other failures refetch; failed reconciliation requires explicit retry. Generatio
 actor identity and Board existence checks discard obsolete responses. Aborting
 does not establish that the backend rolled back.
 
-The eventual HTTP adapter must reuse `src/api.ts` and the existing auth callbacks
-(shared refresh, final unauthorized handling). It must define error statuses and
-ordering/version semantics with BE before being injected at `storePort.ts`.
-Do not replay unsaved local changes automatically. API read/move,
-conflict/idempotency and real F5 verification remain blocked by BE. No API or DB
-test is run by this FE suite.
+The third argument `createMoveController(port, undefined, writer)` connects the
+production write-only contract without requiring the optional full-snapshot
+adapter. Do not replay old unsaved moves automatically. `moveApi.test.tsx` covers
+PATCH payloads, response identity validation, rollback, pending locks, permission
+guards, refresh and activity reads with simulated HTTP. The browser test
+`e2e/move-activity-api.spec.ts` exercises mouse drag, PATCH success/failure,
+reopening the Modal and rendering `CARD_MOVED` from a simulated GET. Run it with
+`pnpm --filter web exec playwright test e2e/move-activity-api.spec.ts`.
+These tests do not exercise a real API/database or prove server audit persistence.
 
 ## Coordination with PBI-023
 
@@ -85,10 +115,12 @@ It does not test a real API, backend permission enforcement, server conflicts or
 persistence after F5.
 
 `e2e/main-app.ts` seeds synthetic auth state without a token and synthetic cached
-List/Card data. It simulates the existing metadata/create/rename API responses.
+List/Card data with UUIDs and server-style ordering keys. It simulates the existing
+metadata/create/rename/move API responses. Only the test server fixture imports
+the BE schema and key allocator to keep simulated PATCH responses consistent.
 Children must be seeded because the existing backend metadata read does not load
-them. Unknown API requests are aborted and fail the test. No move endpoint is
-mocked; tests assert there is no move request, and no Card is lost or duplicated.
+them. Unknown API requests are aborted and fail the test. Tests assert the expected
+move requests, no writes for canceled/forbidden gestures, and no lost/duplicate Cards.
 These are real browser FE interactions with simulated data, not API/DB tests.
 
 ## File and dependency audit
