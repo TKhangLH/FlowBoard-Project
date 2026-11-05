@@ -16,6 +16,9 @@ import type { CardCreateRepository, CardKeyAllocator } from './cards/card.contra
 import { createFractionalCardKeyAllocator } from './cards/card.allocator.js';
 import { createCardService } from './cards/card.service.js';
 import { cardRoutes } from './cards/card.routes.js';
+import type { CardAssigneeRepository, CardAssigneeService } from './cards/card.assignees.contracts.js';
+import { createCardAssigneeService } from './cards/card.assignees.service.js';
+import { cardAssigneeRoutes } from './cards/card.assignees.routes.js';
 import type { ListRepository, BoardAuthorization } from './repositories/list.repository.js';
 import { createListService } from './services/list.service.js';
 import { listRoutes } from './routes/list.routes.js';
@@ -28,6 +31,9 @@ import { checklistRoutes } from './checklists/checklist.routes.js';
 import type { ActivityRepository } from './activities/activity.contracts.js';
 import { createActivityService } from './activities/activity.service.js';
 import { activityRoutes } from './activities/activity.routes.js';
+import type { CommentRepository, CommentService } from './comments/comment.contracts.js';
+import { createCommentService } from './comments/comment.service.js';
+import { commentRoutes } from './comments/comment.routes.js';
 import type { BoardRoleReader } from './authorization/contracts.js';
 import { createTokens } from './tokens.js';
 import type { FastifyReply, FastifyRequest } from 'fastify';
@@ -55,6 +61,8 @@ export async function buildApp(options: {
   listService?: ReturnType<typeof createListService>;
   listRepo?: ListRepository;
   boardAuthorization?: BoardAuthorization;
+  cardAssigneeRepo?: CardAssigneeRepository;
+  cardAssigneeService?: CardAssigneeService;
   boardListCardFixtures?: true;
   labelRepo?: LabelRepository;
   labelService?: ReturnType<typeof createLabelService>;
@@ -63,6 +71,8 @@ export async function buildApp(options: {
   checklistService?: ChecklistService;
   activityRepo?: ActivityRepository;
   activityService?: ReturnType<typeof createActivityService>;
+  commentRepo?: CommentRepository;
+  commentService?: CommentService;
   now?: () => Date;
   passwords?: Passwords;
   logger?: boolean;
@@ -161,6 +171,11 @@ export async function buildApp(options: {
     app.register(cardRoutes, { service: cardService });
   }
 
+  if (options.cardAssigneeRepo || options.cardAssigneeService) {
+    const cardAssigneeService = options.cardAssigneeService ?? createCardAssigneeService(options.cardAssigneeRepo!);
+    app.register(cardAssigneeRoutes, { service: cardAssigneeService });
+  }
+
   if (options.listService) {
     app.register(listRoutes, { service: options.listService });
   } else if (options.listRepo && options.boardAuthorization) {
@@ -187,6 +202,13 @@ export async function buildApp(options: {
   } else if (options.activityRepo) {
     const service = createActivityService(options.activityRepo, options.boardRoleReader);
     app.register(activityRoutes, { service });
+  }
+
+  if (options.commentService) {
+    app.register(commentRoutes, { service: options.commentService });
+  } else if (options.commentRepo) {
+    const service = createCommentService(options.commentRepo);
+    app.register(commentRoutes, { service });
   }
 
   app.setErrorHandler((error, request, reply) => {

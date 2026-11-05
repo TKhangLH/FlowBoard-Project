@@ -1,5 +1,5 @@
 import { relations, sql } from 'drizzle-orm';
-import { pgTable, uuid, text, integer, timestamp, uniqueIndex, index, check, primaryKey, boolean } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, text, integer, timestamp, uniqueIndex, index, check, primaryKey, boolean, foreignKey } from 'drizzle-orm/pg-core';
 
 const time = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
 export const users = pgTable('users', {
@@ -148,6 +148,30 @@ export const cards = pgTable('cards', {
 
 export type Card = typeof cards.$inferSelect;
 
+// --- PBI-016: Bảng CardAssignees (gán thành viên vào thẻ) ---
+export const cardAssignees = pgTable('card_assignees', {
+  cardId: uuid('card_id')
+    .references(() => cards.id, { onDelete: 'cascade' })
+    .notNull(),
+  boardId: uuid('board_id')
+    .references(() => boards.id, { onDelete: 'cascade' })
+    .notNull(),
+  userId: uuid('user_id')
+    .references(() => users.id, { onDelete: 'cascade' })
+    .notNull(),
+  assignedAt: time('assigned_at').notNull().defaultNow(),
+}, t => [
+  primaryKey({ columns: [t.cardId, t.userId] }),
+  foreignKey({
+    columns: [t.boardId, t.userId],
+    foreignColumns: [boardMembers.boardId, boardMembers.userId],
+  }).onDelete('cascade'),
+  index('idx_card_assignees_card').on(t.cardId),
+  index('idx_card_assignees_board_user').on(t.boardId, t.userId),
+]);
+
+export type CardAssignee = typeof cardAssignees.$inferSelect;
+
 // --- PBI-014: Quản lý Nhãn (Labels) cho thẻ ---
 export const labels = pgTable('labels', {
   id: uuid('id').defaultRandom().primaryKey(),
@@ -235,6 +259,7 @@ export const usersRelations = relations(users, ({ many }) => ({
   ownedWorkspaces: many(workspaces),
   workspaceMemberships: many(workspaceMembers),
   boardMemberships: many(boardMembers),
+  cardAssignments: many(cardAssignees),
   activityLogs: many(activityLogs),
 }));
 
@@ -273,8 +298,15 @@ export const listsRelations = relations(lists, ({ one, many }) => ({
 export const cardsRelations = relations(cards, ({ one, many }) => ({
   list: one(lists, { fields: [cards.listId], references: [lists.id] }),
   labels: many(cardLabels),
+  assignees: many(cardAssignees),
   checklists: many(checklists),
   activityLogs: many(activityLogs),
+}));
+
+export const cardAssigneesRelations = relations(cardAssignees, ({ one }) => ({
+  card: one(cards, { fields: [cardAssignees.cardId], references: [cards.id] }),
+  user: one(users, { fields: [cardAssignees.userId], references: [users.id] }),
+  board: one(boards, { fields: [cardAssignees.boardId], references: [boards.id] }),
 }));
 
 export const labelsRelations = relations(labels, ({ one, many }) => ({
@@ -299,4 +331,30 @@ export const checklistItemsRelations = relations(checklistItems, ({ one }) => ({
 export const activityLogsRelations = relations(activityLogs, ({ one }) => ({
   card: one(cards, { fields: [activityLogs.cardId], references: [cards.id] }),
   actor: one(users, { fields: [activityLogs.actorUserId], references: [users.id] }),
+}));
+
+
+// --- PBI-018: Quản lý Bình luận (Comments) trong thẻ ---
+export const cardComments = pgTable('card_comments', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  cardId: uuid('card_id')
+    .references(() => cards.id, { onDelete: 'cascade' })
+    .notNull(),
+  userId: uuid('user_id')
+    .references(() => users.id, { onDelete: 'cascade' })
+    .notNull(),
+  content: text('content').notNull(),
+  createdAt: time('created_at').notNull().defaultNow(),
+  updatedAt: time('updated_at').notNull().defaultNow(),
+}, t => [
+  index('idx_card_comments_card_id').on(t.cardId),
+  index('idx_card_comments_user_id').on(t.userId),
+  index('idx_card_comments_card_created_at').on(t.cardId, t.createdAt),
+]);
+
+export type CardComment = typeof cardComments.$inferSelect;
+
+export const cardCommentsRelations = relations(cardComments, ({ one }) => ({
+  card: one(cards, { fields: [cardComments.cardId], references: [cards.id] }),
+  user: one(users, { fields: [cardComments.userId], references: [users.id] }),
 }));
