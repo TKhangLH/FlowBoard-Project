@@ -1,3 +1,4 @@
+import { canWriteComments, commentRequestSchema, getInitials, type CardCommentDto } from '../features/boards/comments/comment'
 import { canEditDueDate, isDoneList, isOverdue } from '../features/boards/due-date/dueDate'
 import { mockDueDateId } from './dueDateIds'
 
@@ -43,7 +44,9 @@ const mockAccessToken = 'flowboard-local-mock-token'
 let nextWorkspaceId = 1
 let nextChecklistId = 1
 let nextChecklistItemId = 1
+let nextCommentId = 1
 const mockChecklistsByCard = new Map<string, MockChecklist[]>()
+const mockCommentsByCard = new Map<string, CardCommentDto[]>()
 
 function computeProgress(totalItems: number, completedItems: number): number {
   if (!totalItems || totalItems <= 0) return 0
@@ -120,6 +123,13 @@ function parseBody(body: BodyInit | null | undefined): unknown {
   } catch {
     return null
   }
+}
+
+async function findCommentBoard(cardId: string) {
+  const { useBoardStore } = await import('../features/boards/stores/useBoardStore')
+  return useBoardStore.getState().boards.find(board =>
+    board.lists.some(list => list.cards.some(card => card.id === cardId)),
+  )
 }
 
 export async function mockApiRequest(path: string, init: RequestInit): Promise<Response> {
@@ -306,6 +316,110 @@ export async function mockApiRequest(path: string, init: RequestInit): Promise<R
       }
     }
     return errorResponse('CHECKLIST_ITEM_NOT_FOUND', 'Không tìm thấy mục kiểm tra.', 404)
+  }
+
+  const cardCommentsMatch = url.pathname.match(/^\/api\/cards\/([^/]+)\/comments$/)
+  const commentItemMatch = url.pathname.match(/^\/api\/comments\/([^/]+)$/)
+  if (cardCommentsMatch || commentItemMatch) {
+    const { useAuthStore } = await import('../features/auth/stores/useAuthStore')
+    if (!useAuthStore.getState().user || !new Headers(init.headers).get('Authorization')) {
+      return errorResponse('UNAUTHENTICATED', 'Bạn cần đăng nhập.', 401)
+    }
+  }
+
+  if (cardCommentsMatch && method === 'GET') {
+    const cardId = decodeURIComponent(cardCommentsMatch[1])
+    const board = await findCommentBoard(cardId)
+    if (!board) return errorResponse('CARD_NOT_FOUND', 'Không tìm thấy thẻ.', 404)
+    const list = (mockCommentsByCard.get(cardId) ?? []).map(item => ({
+      ...item,
+      author: { ...item.author },
+    }))
+    return successResponse(list)
+  }
+
+  if (cardCommentsMatch && method === 'POST') {
+    const cardId = decodeURIComponent(cardCommentsMatch[1])
+    const board = await findCommentBoard(cardId)
+    if (!board) return errorResponse('CARD_NOT_FOUND', 'Không tìm thấy thẻ.', 404)
+    if (!canWriteComments(board)) return errorResponse('FORBIDDEN', 'Bạn không có quyền gửi bình luận.', 403)
+    const body = commentRequestSchema.safeParse(parseBody(init.body))
+    if (!body.success) {
+      return errorResponse('VALIDATION_ERROR', 'Nội dung bình luận không hợp lệ.', 400)
+    }
+    const { useAuthStore } = await import('../features/auth/stores/useAuthStore')
+    const activeUser = useAuthStore.getState().user!
+    const fullName = activeUser.name || activeUser.email.split('@')[0]
+    const now = new Date().toISOString()
+    const created: CardCommentDto = {
+      id: `cmt-mock-${nextCommentId++}`,
+      cardId,
+      content: body.data.content,
+      isEdited: false,
+      createdAt: now,
+      updatedAt: now,
+      author: {
+        id: activeUser.id,
+        fullName,
+        email: activeUser.email,
+        avatarUrl: activeUser.avatarUrl ?? null,
+        initials: getInitials(fullName || activeUser.email),
+      },
+    }
+    const existing = mockCommentsByCard.get(cardId) ?? []
+    mockCommentsByCard.set(cardId, [...existing, created])
+    return successResponse({ ...created, author: { ...created.author } }, 201)
+  }
+
+  if (commentItemMatch && method === 'PATCH') {
+    const commentId = decodeURIComponent(commentItemMatch[1])
+    const body = commentRequestSchema.safeParse(parseBody(init.body))
+    if (!body.success) {
+      return errorResponse('VALIDATION_ERROR', 'Nội dung bình luận không hợp lệ.', 400)
+    }
+    const { useAuthStore } = await import('../features/auth/stores/useAuthStore')
+    const activeUserId = useAuthStore.getState().user!.id
+    for (const comments of mockCommentsByCard.values()) {
+      const target = comments.find(item => item.id === commentId)
+      if (target) {
+        const board = await findCommentBoard(target.cardId)
+        if (!board) return errorResponse('CARD_NOT_FOUND', 'Không tìm thấy thẻ.', 404)
+        if (!canWriteComments(board)) return errorResponse('FORBIDDEN', 'Bạn không có quyền chỉnh sửa bình luận.', 403)
+        if (target.author.id !== activeUserId) {
+          return errorResponse('FORBIDDEN', 'Bạn không có quyền chỉnh sửa bình luận này.', 403)
+        }
+        target.content = body.data.content
+        target.isEdited = true
+        target.updatedAt = new Date().toISOString()
+        return successResponse({ ...target, author: { ...target.author } })
+      }
+    }
+    return errorResponse('COMMENT_NOT_FOUND', 'Không tìm thấy bình luận.', 404)
+  }
+
+  if (commentItemMatch && method === 'DELETE') {
+    const commentId = decodeURIComponent(commentItemMatch[1])
+    const { useAuthStore } = await import('../features/auth/stores/useAuthStore')
+    const activeUserId = useAuthStore.getState().user!.id
+    for (const [cardId, comments] of mockCommentsByCard.entries()) {
+      const target = comments.find(item => item.id === commentId)
+      if (target) {
+        const board = await findCommentBoard(cardId)
+        if (!board) return errorResponse('CARD_NOT_FOUND', 'Không tìm thấy thẻ.', 404)
+        if (!canWriteComments(board)) return errorResponse('FORBIDDEN', 'Bạn không có quyền xóa bình luận.', 403)
+        // Mock covers only the UI own-comment flow. BE also allows Admin to
+        // delete another author's comment; this mock does not model that right.
+        if (target.author.id !== activeUserId) {
+          return errorResponse('FORBIDDEN', 'Bạn không có quyền xóa bình luận này.', 403)
+        }
+        mockCommentsByCard.set(
+          cardId,
+          comments.filter(item => item.id !== commentId),
+        )
+        return successResponse({ success: true }, 200, 'Đã xóa bình luận thành công.')
+      }
+    }
+    return errorResponse('COMMENT_NOT_FOUND', 'Không tìm thấy bình luận.', 404)
   }
 
   return errorResponse(

@@ -36,6 +36,13 @@
       "when": 1793806925180,
       "tag": "0004_card_due_date",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1793899824360,
+      "tag": "0005_gigantic_bucky",
+      "breakpoints": true
     }
   ]
 }
