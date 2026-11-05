@@ -5,6 +5,7 @@ import type { Board, BoardCardItem } from '../types/board.types'
 import { canEditLabels, labelData, labelsForCard, LABELS_UNSAVED } from '../labels/labelData'
 import { LabelBadge } from '../labels/LabelBadge'
 import { CardChecklists } from '../checklists/CardChecklists'
+import { CardComments } from '../comments/CardComments'
 import { CardDueDate } from '../due-date/CardDueDate'
 import { CardActivityLog } from '../activity/CardActivityLog'
 import { CardTitleEditor } from '../activity/CardTitleEditor'
@@ -45,6 +46,7 @@ export function CardDetailsModal({ board, card, onClose, children }: {
     </section>
     <CardChecklists board={board} card={card} />
     <CardDueDate board={board} card={card} onSaved={refreshActivities} />
+    <CardComments board={board} card={card} />
     {children}
     <CardActivityLog key={activityRevision} cardId={card.id} />
   </Modal>
