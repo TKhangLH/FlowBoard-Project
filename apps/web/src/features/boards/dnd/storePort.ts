@@ -2,6 +2,7 @@ import { useBoardStore } from '../stores/useBoardStore'
 import { useAuthStore } from '../../auth/stores/useAuthStore'
 import { createMoveController } from './controller'
 import type { BoardMovePort } from './controller'
+import { cardMoveWriter } from './moveApi'
 
 const port: BoardMovePort = {
   read: id => useBoardStore.getState().getBoardById(id),
@@ -11,6 +12,4 @@ const port: BoardMovePort = {
   session: () => useAuthStore.getState().user,
 }
 
-// No move API exists yet: update only FE membership/order in either data mode.
-// Inject a verified CardMoveAdapter here once the backend contract is available.
-export const boardMoveController = createMoveController(port)
+export const boardMoveController = createMoveController(port, undefined, cardMoveWriter)

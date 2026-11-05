@@ -167,8 +167,13 @@ test('Doing warns, drag into Done clears warning, drag out restores it, remove c
   await expect(page.getByRole('dialog').locator('time')).toHaveCount(0)
   expect(network.writes).toEqual([
     `PATCH ${dueDatePath}`,
+    `PATCH /api/cards/${dueCardId}/move`,
     `PATCH /api/boards/synthetic-board/lists/${listIds.todo}`,
+    `PATCH /api/cards/${dueCardId}/move`,
+    `PATCH /api/cards/${dueCardId}/move`,
     `PATCH /api/boards/synthetic-board/lists/${listIds.todo}`,
+    `PATCH /api/cards/${dueCardId}/move`,
+    `PATCH /api/cards/${dueCardId}/move`,
     `PATCH ${dueDatePath}`,
   ])
   expect(network.dueDateBodies).toEqual([{ dueDate: '2026-12-30T10:00:00.000Z' }, { dueDate: null }])

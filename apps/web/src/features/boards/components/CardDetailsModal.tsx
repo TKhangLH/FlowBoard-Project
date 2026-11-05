@@ -7,17 +7,22 @@ import { LabelBadge } from '../labels/LabelBadge'
 import { CardChecklists } from '../checklists/CardChecklists'
 import { CardComments } from '../comments/CardComments'
 import { CardDueDate } from '../due-date/CardDueDate'
+import { CardActivityLog } from '../activity/CardActivityLog'
+import { CardTitleEditor } from '../activity/CardTitleEditor'
 export function CardDetailsModal({ board, card, onClose, children }: {
   board: Board; card: BoardCardItem; onClose: () => void; children?: ReactNode
 }) {
   const editable = canEditLabels(board)
   const [adding, setAdding] = useState(false)
   const [error, setError] = useState('')
+  const [activityRevision, setActivityRevision] = useState(0)
+  const refreshActivities = () => setActivityRevision(value => value + 1)
   const assign = (id: string, value: boolean) => {
     const result = labelData.assign(board.id, card.id, id, value)
     setError(result.success ? '' : result.error)
   }
   return <Modal title={`Chi tiết thẻ: ${card.title}`} onClose={onClose}>
+    <CardTitleEditor board={board} card={card} onSaved={refreshActivities} />
     <section aria-label="Nhãn của thẻ" className="space-y-3">
       <h3 className="font-semibold">Nhãn</h3>
       {board.labelsUnsaved && <p role="status" className="text-sm">{LABELS_UNSAVED}</p>}
@@ -40,8 +45,9 @@ export function CardDetailsModal({ board, card, onClose, children }: {
       {error && <p role="alert">{error}</p>}
     </section>
     <CardChecklists board={board} card={card} />
-    <CardDueDate board={board} card={card} />
+    <CardDueDate board={board} card={card} onSaved={refreshActivities} />
     <CardComments board={board} card={card} />
     {children}
+    <CardActivityLog key={activityRevision} cardId={card.id} />
   </Modal>
 }

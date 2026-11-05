@@ -1,16 +1,15 @@
 import { expect, test as base } from '@playwright/test'
-import { cardTitles, listIds, setupMainApp } from './main-app'
+import { cardIds, cardTitles, listIds, setupMainApp } from './main-app'
 
 const test = base.extend<{ network: Awaited<ReturnType<typeof setupMainApp>> }>({
   network: [async ({ page }, use) => {
     const network = await setupMainApp(page)
     await use(network)
     expect(network.unexpected).toEqual([])
-    expect(network.writes).toEqual([])
   }, { auto: true }],
 })
 
-test('all six PO label scenarios through /; cancellation, removal and shared rendering', async ({ page }) => {
+test('all six PO label scenarios through /; cancellation, removal and shared rendering', async ({ page, network }) => {
   const manager = page.getByRole('button', { name: 'Quản lý nhãn', exact: true })
   await manager.click()
   let dialog = page.getByRole('dialog')
@@ -42,7 +41,7 @@ test('all six PO label scenarios through /; cancellation, removal and shared ren
   }
   await page.keyboard.press('Escape')
   await expect(manager).toBeFocused()
-  const card = page.locator('[data-card-id="alpha"]')
+  const card = page.locator(`[data-card-id="${cardIds.alpha}"]`)
   await card.locator('[data-card-title]').click()
   dialog = page.getByRole('dialog')
   await expect(dialog).toHaveAccessibleName(`Chi tiết thẻ: ${cardTitles.alpha}`)
@@ -73,10 +72,11 @@ test('all six PO label scenarios through /; cancellation, removal and shared ren
   await expect(page.getByRole('dialog').getByText('Lỗi', { exact: true })).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(page.getByText('Thay đổi nhãn chưa lưu lên máy chủ', { exact: false })).toBeVisible()
+  expect(network.writes).toEqual([])
 })
 
-test('focus trap, Escape/close restoration and controls never start drag; drag never opens details', async ({ page }) => {
-  const card = page.locator('[data-card-id="alpha"]')
+test('focus trap, Escape/close restoration and controls never start drag; drag never opens details', async ({ page, network }) => {
+  const card = page.locator(`[data-card-id="${cardIds.alpha}"]`)
   const open = card.getByRole('button', { name: `Mở chi tiết thẻ ${cardTitles.alpha}` })
   await open.click()
   let dialog = page.getByRole('dialog')
@@ -96,7 +96,7 @@ test('focus trap, Escape/close restoration and controls never start drag; drag n
   await page.mouse.move(destination.x + destination.width / 2, destination.y + destination.height / 2, { steps: 12 })
   await expect(page.locator('[data-drop-placeholder]')).toHaveCount(1)
   await page.mouse.up()
-  await expect(page.locator(`[data-card-list="${listIds.empty}"] [data-card-id="alpha"]`)).toBeVisible()
+  await expect(page.locator(`[data-card-list="${listIds.empty}"] [data-card-id="${cardIds.alpha}"]`)).toBeVisible()
   await card.dispatchEvent('click')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await open.click({ delay: 100 })
@@ -113,15 +113,17 @@ test('focus trap, Escape/close restoration and controls never start drag; drag n
     await expect(page.locator('[data-drop-placeholder]')).toHaveCount(0)
     await page.mouse.up()
   }
+  expect(network.writes).toEqual([`PATCH /api/cards/${cardIds.alpha}/move`])
 })
 
 test('Observer can open details and manager but sees no editing controls', async ({ page, network }) => {
   await network.open('Observer')
-  await page.locator('[data-card-id="alpha"] [data-card-title]').click()
+  await page.locator(`[data-card-id="${cardIds.alpha}"] [data-card-title]`).click()
   await expect(page.getByRole('dialog')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Thêm nhãn', exact: true })).toHaveCount(0)
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Quản lý nhãn' }).click()
   await expect(page.getByRole('dialog')).toContainText('Bạn chỉ có quyền xem nhãn.')
   await expect(page.getByRole('button', { name: 'Tạo nhãn mới' })).toHaveCount(0)
+  expect(network.writes).toEqual([])
 })

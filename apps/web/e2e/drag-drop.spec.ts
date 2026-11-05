@@ -1,6 +1,6 @@
 import { expect, test as base } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { cardTitles, listIds, setupMainApp } from './main-app'
+import { cardIds, cardTitles, listIds, setupMainApp } from './main-app'
 
 const test = base.extend<{ network: Awaited<ReturnType<typeof setupMainApp>> }>({
   network: [async ({ page }, use) => {
@@ -13,7 +13,8 @@ type ListName = keyof typeof listIds
 type CardName = keyof typeof cardTitles
 
 async function cards(page: Page, list: ListName) {
-  return page.locator(`[data-card-list="${listIds[list]}"] [data-card-id]`).evaluateAll(elements => elements.map(element => element.getAttribute('data-card-id')))
+  return page.locator(`[data-card-list="${listIds[list]}"] [data-card-id]`).evaluateAll((elements, ids) => elements.map(element =>
+    Object.entries(ids).find(([, id]) => id === element.getAttribute('data-card-id'))?.[0] ?? element.getAttribute('data-card-id')), cardIds)
 }
 async function start(page: Page, card: CardName, origin: 'title' | 'background' = 'title') {
   const surface = page.getByRole('listitem', { name: `Di chuyển thẻ ${cardTitles[card]}` })
@@ -28,7 +29,7 @@ async function start(page: Page, card: CardName, origin: 'title' | 'background' 
   await page.mouse.move(x + 12, y, { steps: 4 })
 }
 async function pointAt(page: Page, list: ListName, card?: CardName, edge: 'top' | 'bottom' = 'top') {
-  const element = card ? page.locator(`[data-card-list="${listIds[list]}"] [data-card-id="${card}"]`) : page.locator(`[data-card-list="${listIds[list]}"]`)
+  const element = card ? page.locator(`[data-card-list="${listIds[list]}"] [data-card-id="${cardIds[card]}"]`) : page.locator(`[data-card-list="${listIds[list]}"]`)
   const rect = (await element.boundingBox())!
   await page.mouse.move(rect.x + rect.width / 2, card ? edge === 'top' ? rect.y + 2 : rect.y + rect.height - 2 : rect.y + rect.height / 2, { steps: 12 })
 }
@@ -39,7 +40,7 @@ test('PO scenarios: reorder, placeholder/highlight and transfer into an empty Li
   await expect(page.locator(`[data-drop-placeholder="${listIds.todo}:0"]`)).toBeVisible()
   await page.mouse.up()
   await expect.poll(() => cards(page, 'todo')).toEqual(['beta', 'alpha', 'gamma'])
-  await expect(page.getByText('Vị trí thẻ chưa lưu lên máy chủ.', { exact: true })).toBeVisible()
+  await expect(page.getByText('Vị trí thẻ chưa lưu lên máy chủ.', { exact: true })).toHaveCount(0)
   await start(page, 'beta'); await pointAt(page, 'todo', 'gamma', 'bottom'); await page.mouse.up()
   await expect.poll(() => cards(page, 'todo')).toEqual(['alpha', 'gamma', 'beta'])
   await start(page, 'gamma'); await pointAt(page, 'todo', 'beta', 'bottom'); await page.mouse.up()
@@ -55,14 +56,14 @@ test('PO scenarios: reorder, placeholder/highlight and transfer into an empty Li
   await start(page, 'gamma'); await pointAt(page, 'doing', 'delta', 'bottom'); await page.mouse.up()
   await expect.poll(() => cards(page, 'doing')).toEqual(['beta', 'delta', 'gamma'])
   await expect(page.locator('[data-card-id]')).toHaveCount(4)
-  expect(network.writes).toEqual([])
+  expect(network.writes).toEqual(['beta', 'beta', 'gamma', 'alpha', 'beta', 'gamma'].map(card => `PATCH /api/cards/${cardIds[card as CardName]}/move`))
   // Existing Board navigation, without rebuilding a special DnD page.
   // A deliberate next click must outlast the pointer sensor's trailing-click
   // suppression, which prevents the drop itself from opening another control.
   await page.getByRole('button', { name: 'Bảng công việc', exact: true }).click({ delay: 100 })
   await page.getByRole('button', { name: /Dự án FlowBoard.*Xem bảng/ }).click()
   await expect.poll(() => cards(page, 'doing')).toEqual(['beta', 'delta', 'gamma'])
-  await expect(page.getByText('Vị trí thẻ chưa lưu lên máy chủ.', { exact: true })).toBeVisible()
+  await expect(page.getByText('Vị trí thẻ chưa lưu lên máy chủ.', { exact: true })).toHaveCount(0)
 })
 
 test('Escape/outside cancel without move requests; add Card and rename List still work', async ({ page, network }) => {
@@ -73,7 +74,7 @@ test('Escape/outside cancel without move requests; add Card and rename List stil
   await expect.poll(() => cards(page, 'todo')).toEqual(['alpha', 'beta', 'gamma'])
   // The release may emit a trailing click without a new pointerdown. A locator
   // click would start a fresh gesture and could legitimately open Card details.
-  await page.locator('[data-card-id="alpha"]').dispatchEvent('click')
+  await page.locator(`[data-card-id="${cardIds.alpha}"]`).dispatchEvent('click')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.locator('[data-drop-placeholder]')).toHaveCount(0)
   expect(network.writes).toEqual([])
@@ -134,7 +135,7 @@ test('keyboard reorders, crosses Lists, reaches empty List and cancels', async (
   surface = page.getByRole('listitem', { name: `Di chuyển thẻ ${cardTitles.alpha}` })
   await surface.focus(); await page.keyboard.press('Space'); await page.keyboard.press('ArrowLeft'); await page.keyboard.press('Escape')
   await expect.poll(() => cards(page, 'empty')).toEqual(['alpha'])
-  expect(network.writes).toEqual([])
+  expect(network.writes).toEqual([`PATCH /api/cards/${cardIds.alpha}/move`, `PATCH /api/cards/${cardIds.alpha}/move`])
 })
 
 test('Admin/Member can drag; loaded Observer, missing and invalid roles override cached Admin', async ({ page, network }) => {
@@ -147,7 +148,7 @@ test('Admin/Member can drag; loaded Observer, missing and invalid roles override
     await expect(page.getByRole('listitem', { name: /^Di chuyển thẻ/ })).toHaveCount(0)
     await expect.poll(() => cards(page, 'todo')).toEqual(['alpha', 'beta', 'gamma'])
   }
-  expect(network.writes).toEqual([])
+  expect(network.writes).toEqual([`PATCH /api/cards/${cardIds.alpha}/move`])
 })
 
 test('touch long press on the Card moves it; ordinary swipes still scroll', async ({ page, context }) => {
@@ -167,12 +168,12 @@ test('touch long press on the Card moves it; ordinary swipes still scroll', asyn
   await expect(page.locator(`[data-drop-placeholder="${listIds.empty}:0"]`)).toBeVisible()
   await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   await expect.poll(() => cards(page, 'empty')).toEqual(['alpha'])
-  expect(await page.locator('[data-card-id="alpha"]').evaluate(element => getComputedStyle(element).touchAction)).toBe('auto')
+  expect(await page.locator(`[data-card-id="${cardIds.alpha}"]`).evaluate(element => getComputedStyle(element).touchAction)).toBe('auto')
   await page.setViewportSize({ width: 1400, height: 300 })
   await page.evaluate(() => window.scrollTo(0, 0))
-  await page.locator('[data-card-id="alpha"]').scrollIntoViewIfNeeded()
+  await page.locator(`[data-card-id="${cardIds.alpha}"]`).scrollIntoViewIfNeeded()
   const beforeScroll = await page.evaluate(() => scrollY)
-  const content = (await page.locator('[data-card-id="alpha"]').boundingBox())!
+  const content = (await page.locator(`[data-card-id="${cardIds.alpha}"]`).boundingBox())!
   const x = content.x + content.width - 30, y = content.y + content.height / 2
   await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
   for (let step = 1; step <= 10; step++) {
@@ -195,7 +196,7 @@ test('title clicks and movement under 8px do not drag; trailing drag clicks do n
       })
     }
   })
-  const title = page.locator('[data-card-id="alpha"] [data-card-title]')
+  const title = page.locator(`[data-card-id="${cardIds.alpha}"] [data-card-title]`)
   await title.click()
   await expect(region).toHaveAttribute('data-detail-clicks', '1')
   await expect(page.getByRole('dialog')).toHaveAccessibleName(`Chi tiết thẻ: ${cardTitles.alpha}`)
@@ -210,8 +211,8 @@ test('title clicks and movement under 8px do not drag; trailing drag clicks do n
   await expect(page.getByText('Vị trí thẻ chưa lưu lên máy chủ.')).toHaveCount(0)
   await start(page, 'alpha'); await pointAt(page, 'empty'); await page.mouse.up()
   await expect.poll(() => cards(page, 'empty')).toEqual(['alpha'])
-  await page.locator('[data-card-id="alpha"]').dispatchEvent('click')
-  await page.locator('[data-card-id="alpha"]').dispatchEvent('dblclick')
+  await page.locator(`[data-card-id="${cardIds.alpha}"]`).dispatchEvent('click')
+  await page.locator(`[data-card-id="${cardIds.alpha}"]`).dispatchEvent('dblclick')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(region).toHaveAttribute('data-detail-clicks', '2')
   await expect(region).toHaveAttribute('data-edit-clicks', '0')
@@ -219,13 +220,13 @@ test('title clicks and movement under 8px do not drag; trailing drag clicks do n
   await title.click({ delay: 100 })
   await expect(region).toHaveAttribute('data-detail-clicks', '3')
   await expect(page.getByRole('dialog')).toHaveAccessibleName(`Chi tiết thẻ: ${cardTitles.alpha}`)
-  expect(network.writes).toEqual([])
+  expect(network.writes).toEqual([`PATCH /api/cards/${cardIds.alpha}/move`])
 })
 
 test('nested controls/custom regions never start a drag, including keyboard and touch hold', async ({ page, context, network }) => {
   // The real inline editor belongs to PBI-023; insert synthetic descendants into
   // the real Card to exercise its delegation boundary without implementing it.
-  await page.locator('[data-card-id="alpha"]').evaluate(element => {
+  await page.locator(`[data-card-id="${cardIds.alpha}"]`).evaluate(element => {
     const controls = document.createElement('div')
     controls.innerHTML = '<button type="button">Synthetic action</button><input aria-label="Synthetic input" /><textarea aria-label="Synthetic textarea"></textarea><a href="#synthetic">Synthetic link</a><div contenteditable="true">Synthetic editable</div><div data-drag-interactive><span>Synthetic custom region</span></div>'
     element.append(controls)
@@ -250,7 +251,7 @@ test('nested controls/custom regions never start a drag, including keyboard and 
   await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: rect.x + 5, y: rect.y + 5 }] })
   // Deliberately hold longer than the 250ms activation delay on an excluded input.
   await page.waitForTimeout(300)
-  await expect(page.locator('[data-card-id="alpha"]')).toHaveAttribute('data-dragging', 'false')
+  await expect(page.locator(`[data-card-id="${cardIds.alpha}"]`)).toHaveAttribute('data-dragging', 'false')
   await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   await expect(page.locator('[data-drop-placeholder]')).toHaveCount(0)
   await expect.poll(() => cards(page, 'todo')).toEqual(['alpha', 'beta', 'gamma'])

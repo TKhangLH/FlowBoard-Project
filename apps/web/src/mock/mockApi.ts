@@ -1,6 +1,7 @@
 import { canWriteComments, commentRequestSchema, getInitials, type CardCommentDto } from '../features/boards/comments/comment'
 import { canEditDueDate, isDoneList, isOverdue } from '../features/boards/due-date/dueDate'
 import { mockDueDateId } from './dueDateIds'
+import { activityFixture } from './activityFixture'
 
 interface MockWorkspace {
   id: string
@@ -135,6 +136,22 @@ async function findCommentBoard(cardId: string) {
 export async function mockApiRequest(path: string, init: RequestInit): Promise<Response> {
   const url = new URL(path, 'http://localhost')
   const method = (init.method ?? 'GET').toUpperCase()
+
+  const activitiesMatch = /^\/api\/cards\/([^/]+)\/activities$/.exec(url.pathname)
+  if (activitiesMatch && method === 'GET') {
+    const { useBoardStore } = await import('../features/boards/stores/useBoardStore')
+    if (!new Headers(init.headers).get('Authorization')) return errorResponse('UNAUTHENTICATED', 'Bạn cần đăng nhập.', 401)
+    const limit = url.searchParams.get('limit') ?? '50'
+    if (!/^\d+$/.test(limit) || Number(limit) < 1 || Number(limit) > 100
+      || [...url.searchParams.keys()].some(key => key !== 'limit')
+      || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(activitiesMatch[1])) {
+      return errorResponse('VALIDATION_ERROR', 'Tham số nhật ký không hợp lệ.', 400)
+    }
+    const board = useBoardStore.getState().boards.find(item => item.lists.some(list => list.cards.some(card => mockDueDateId(card.id) === activitiesMatch[1])))
+    if (!board) return errorResponse('CARD_NOT_FOUND', 'Không tìm thấy thẻ.', 404)
+    if (!['Admin', 'Member', 'Observer'].includes(board.role ?? '')) return errorResponse('FORBIDDEN', 'Bạn không có quyền xem nhật ký.', 403)
+    return successResponse(activitiesMatch[1] === mockDueDateId('mvp-c1') ? activityFixture(activitiesMatch[1]).slice(0, Number(limit)) : [])
+  }
 
   const dueDateMatch = /^\/api\/cards\/([^/]+)\/due-date$/.exec(url.pathname)
   if (dueDateMatch && method === 'PATCH') {
