@@ -1,0 +1,141 @@
+import { randomUUID } from 'node:crypto';
+import type pg from 'pg';
+import { desc, eq } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import type { Database } from '../db/db.js';
+import { activityLogs, cards, lists, users } from '../db/schema.js';
+import type { ActivityLogRecord, ActivityRepository, ActivityType } from './activity.contracts.js';
+
+export function createActivityRepository(dbOrPool: Database | pg.Pool): ActivityRepository {
+  const db: Database = 'select' in dbOrPool
+    ? (dbOrPool as Database)
+    : drizzle(dbOrPool as pg.Pool);
+
+  return {
+    async createActivity(input): Promise<ActivityLogRecord> {
+      const [row] = await db
+        .insert(activityLogs)
+        .values({
+          ...(input.id ? { id: input.id } : {}),
+          cardId: input.cardId,
+          actorUserId: input.actorUserId,
+          action: input.action,
+          description: input.description,
+          ...(input.createdAt ? { createdAt: input.createdAt } : {}),
+        })
+        .returning();
+
+      let actorName = 'Hệ thống';
+      if (row.actorUserId) {
+        const [userRow] = await db
+          .select({ fullName: users.fullName })
+          .from(users)
+          .where(eq(users.id, row.actorUserId));
+        if (userRow?.fullName) {
+          actorName = userRow.fullName;
+        }
+      }
+
+      return {
+        id: row.id,
+        cardId: row.cardId,
+        actorUserId: row.actorUserId,
+        actorName,
+        action: row.action as ActivityType,
+        description: row.description,
+        createdAt: row.createdAt,
+      };
+    },
+
+    async findByCardId(cardId: string, limit = 50): Promise<ActivityLogRecord[]> {
+      const rows = await db
+        .select({
+          id: activityLogs.id,
+          cardId: activityLogs.cardId,
+          actorUserId: activityLogs.actorUserId,
+          actorName: users.fullName,
+          action: activityLogs.action,
+          description: activityLogs.description,
+          createdAt: activityLogs.createdAt,
+        })
+        .from(activityLogs)
+        .leftJoin(users, eq(activityLogs.actorUserId, users.id))
+        .where(eq(activityLogs.cardId, cardId))
+        .orderBy(desc(activityLogs.createdAt))
+        .limit(limit);
+
+      return rows.map(r => ({
+        id: r.id,
+        cardId: r.cardId,
+        actorUserId: r.actorUserId,
+        actorName: r.actorName ?? 'Hệ thống',
+        action: r.action as ActivityType,
+        description: r.description,
+        createdAt: r.createdAt,
+      }));
+    },
+
+    async findCardWithBoard(cardId: string): Promise<{ id: string; boardId: string; title: string } | null> {
+      const [row] = await db
+        .select({
+          id: cards.id,
+          title: cards.title,
+          boardId: lists.boardId,
+        })
+        .from(cards)
+        .innerJoin(lists, eq(cards.listId, lists.id))
+        .where(eq(cards.id, cardId));
+
+      return row ?? null;
+    },
+  };
+}
+
+export function createActivityMemoryRepository(): ActivityRepository & {
+  logs: ActivityLogRecord[];
+  cards: Map<string, { id: string; boardId: string; title: string }>;
+  users: Map<string, { id: string; fullName: string }>;
+} {
+  const logs: ActivityLogRecord[] = [];
+  const cardsMap = new Map<string, { id: string; boardId: string; title: string }>();
+  const usersMap = new Map<string, { id: string; fullName: string }>();
+
+  return {
+    logs,
+    cards: cardsMap,
+    users: usersMap,
+
+    async createActivity(input): Promise<ActivityLogRecord> {
+      const id = input.id ?? randomUUID();
+      let actorName = 'Hệ thống';
+      if (input.actorUserId && usersMap.has(input.actorUserId)) {
+        actorName = usersMap.get(input.actorUserId)!.fullName;
+      }
+
+      const record: ActivityLogRecord = {
+        id,
+        cardId: input.cardId,
+        actorUserId: input.actorUserId,
+        actorName,
+        action: input.action,
+        description: input.description,
+        createdAt: input.createdAt ?? new Date(),
+      };
+
+      logs.push(record);
+      return record;
+    },
+
+    async findByCardId(cardId: string, limit = 50): Promise<ActivityLogRecord[]> {
+      return logs
+        .filter(l => l.cardId === cardId)
+        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+        .slice(0, limit);
+    },
+
+    async findCardWithBoard(cardId: string): Promise<{ id: string; boardId: string; title: string } | null> {
+      return cardsMap.get(cardId) ?? null;
+    },
+  };
+}
+
