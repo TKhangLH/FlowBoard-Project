@@ -62,6 +62,51 @@ describe('isolated PostgreSQL transactions and concurrency', () => {
     const result = await pool.query("SELECT count(*)::int AS count FROM users WHERE lower(btrim(email)) = 'concurrent@example.invalid'");
     expect(result.rows[0].count).toBe(1);
   });
+  it('cascades card and board children and preserves activity when its actor is deleted', async () => {
+    const actorId = randomUUID();
+    const workspaceId = randomUUID();
+    const boardId = randomUUID();
+    const listId = randomUUID();
+    const cardId = randomUUID();
+    const labelId = randomUUID();
+    const checklistId = randomUUID();
+    await pool.query('INSERT INTO users(id,full_name,email) VALUES ($1,$2,$3)',
+      [actorId, 'Synthetic Actor', 'actor@example.invalid']);
+    await pool.query('INSERT INTO workspaces(id,name,slug,owner_id) VALUES ($1,$2,$3,$4)',
+      [workspaceId, 'Synthetic Workspace', `schema-${workspaceId}`, user.id]);
+    await pool.query('INSERT INTO boards(id,workspace_id,name) VALUES ($1,$2,$3)',
+      [boardId, workspaceId, 'Synthetic Board']);
+    await pool.query('INSERT INTO lists(id,board_id,title) VALUES ($1,$2,$3)',
+      [listId, boardId, 'Synthetic List']);
+    await pool.query('INSERT INTO cards(id,list_id,title,position) VALUES ($1,$2,$3,$4)',
+      [cardId, listId, 'Synthetic Card', 'a']);
+    await pool.query('INSERT INTO labels(id,board_id,name,color) VALUES ($1,$2,$3,$4)',
+      [labelId, boardId, 'Synthetic Label', 'blue']);
+    await pool.query('INSERT INTO card_labels(card_id,label_id) VALUES ($1,$2)', [cardId, labelId]);
+    await pool.query('INSERT INTO checklists(id,card_id,title) VALUES ($1,$2,$3)',
+      [checklistId, cardId, 'Synthetic Checklist']);
+    await pool.query('INSERT INTO checklist_items(checklist_id,content) VALUES ($1,$2)',
+      [checklistId, 'Synthetic Item']);
+    await pool.query(`INSERT INTO activity_logs(card_id,actor_user_id,action,description)
+      VALUES ($1,$2,$3,$4)`, [cardId, actorId, 'created', 'Synthetic activity']);
+
+    await pool.query('DELETE FROM users WHERE id=$1', [actorId]);
+    expect((await pool.query('SELECT actor_user_id FROM activity_logs WHERE card_id=$1', [cardId])).rows)
+      .toEqual([{ actor_user_id: null }]);
+
+    await pool.query('DELETE FROM cards WHERE id=$1', [cardId]);
+    const cardChildren = await Promise.all([
+      pool.query('SELECT count(*)::int AS count FROM card_labels WHERE card_id=$1', [cardId]),
+      pool.query('SELECT count(*)::int AS count FROM checklists WHERE card_id=$1', [cardId]),
+      pool.query('SELECT count(*)::int AS count FROM checklist_items WHERE checklist_id=$1', [checklistId]),
+      pool.query('SELECT count(*)::int AS count FROM activity_logs WHERE card_id=$1', [cardId]),
+      pool.query('SELECT count(*)::int AS count FROM labels WHERE id=$1', [labelId]),
+    ]);
+    expect(cardChildren.map(result => result.rows[0].count)).toEqual([0, 0, 0, 0, 1]);
+
+    await pool.query('DELETE FROM boards WHERE id=$1', [boardId]);
+    expect((await pool.query('SELECT count(*)::int AS count FROM labels WHERE id=$1', [labelId])).rows[0].count).toBe(0);
+  });
   it.each([false, true])('does not lose simultaneous failures for known/unknown email: unknown=%s', async unknown => {
     const email = unknown ? 'absent@example.invalid' : user.email;
     const results = await Promise.all(Array.from({ length: 6 }, () => login('incorrect', email)));
@@ -109,7 +154,7 @@ describe('isolated PostgreSQL transactions and concurrency', () => {
   it('logout racing rotation leaves no usable descendant in the family', async () => {
     const first = cookie(await login());
     const [rotated, logout] = await Promise.all([refresh(first), app!.inject({ method: 'POST', url: '/api/auth/logout', headers: { ...origin, cookie: first } })]);
-    expect(logout.statusCode).toBe(204);
+    expect(logout.statusCode).toBe(200);
     expect([200, 401]).toContain(rotated.statusCode);
     if (rotated.statusCode === 200) expect((await refresh(cookie(rotated))).statusCode).toBe(401);
     expect((await pool.query('SELECT count(*)::int AS count FROM refresh_tokens WHERE revoked_at IS NULL')).rows[0].count).toBe(0);
@@ -169,7 +214,7 @@ describe('isolated PostgreSQL transactions and concurrency', () => {
       const response = await login();
       expect(response.statusCode).toBe(503);
       expect(response.headers['set-cookie']).toBeUndefined();
-      expect(response.json().accessToken).toBeUndefined();
+      expect(response.json().data).toBeUndefined();
       const row = (await pool.query('SELECT failed_login_count FROM users WHERE id=$1', [user.id])).rows[0];
       expect(row.failed_login_count).toBe(1);
       expect((await pool.query('SELECT count(*)::int AS count FROM refresh_tokens')).rows[0].count).toBe(0);
@@ -181,7 +226,7 @@ describe('isolated PostgreSQL transactions and concurrency', () => {
       const response = await refresh(first);
       expect(response.statusCode).toBe(503);
       expect(response.headers['set-cookie']).toBeUndefined();
-      expect(response.json().accessToken).toBeUndefined();
+      expect(response.json().data).toBeUndefined();
       expect((await pool.query('SELECT used_at FROM refresh_tokens')).rows[0].used_at).toBeNull();
     });
     expect((await refresh(first)).statusCode).toBe(200);

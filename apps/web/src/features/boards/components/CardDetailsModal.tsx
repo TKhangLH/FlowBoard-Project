@@ -1,0 +1,45 @@
+import { useState } from 'react'
+import type { ReactNode } from 'react'
+import { Modal } from '../../../shared/components/Modal'
+import type { Board, BoardCardItem } from '../types/board.types'
+import { canEditLabels, labelData, labelsForCard, LABELS_UNSAVED } from '../labels/labelData'
+import { LabelBadge } from '../labels/LabelBadge'
+import { CardChecklists } from '../checklists/CardChecklists'
+import { CardDueDate } from '../due-date/CardDueDate'
+export function CardDetailsModal({ board, card, onClose, children }: {
+  board: Board; card: BoardCardItem; onClose: () => void; children?: ReactNode
+}) {
+  const editable = canEditLabels(board)
+  const [adding, setAdding] = useState(false)
+  const [error, setError] = useState('')
+  const assign = (id: string, value: boolean) => {
+    const result = labelData.assign(board.id, card.id, id, value)
+    setError(result.success ? '' : result.error)
+  }
+  return <Modal title={`Chi tiết thẻ: ${card.title}`} onClose={onClose}>
+    <section aria-label="Nhãn của thẻ" className="space-y-3">
+      <h3 className="font-semibold">Nhãn</h3>
+      {board.labelsUnsaved && <p role="status" className="text-sm">{LABELS_UNSAVED}</p>}
+      <ul className="flex flex-wrap gap-2">
+        {labelsForCard(board, card).map(label => <li key={label.id} className="flex items-center gap-1">
+          <LabelBadge label={label} />
+          {editable && <button type="button" className="label-button" aria-label={`Gỡ nhãn ${label.name}`} onClick={() => assign(label.id, false)}>×</button>}
+        </li>)}
+      </ul>
+      {!labelsForCard(board, card).length && <p className="text-sm">Thẻ chưa có nhãn.</p>}
+      {editable && <button type="button" className="label-button" aria-expanded={adding} onClick={() => setAdding(value => !value)}>Thêm nhãn</button>}
+      {editable && adding && <fieldset className="space-y-2">
+        <legend className="mb-2 text-sm">Chọn nhãn của Board</legend>
+        {(board.labels ?? []).map(label => <label key={label.id} className="flex items-center gap-2">
+          <input type="checkbox" aria-label={label.name} checked={card.labelIds?.includes(label.id) ?? false} onChange={event => assign(label.id, event.target.checked)} />
+          <LabelBadge label={label} />
+        </label>)}
+        {!board.labels?.length && <p className="text-sm">Hãy tạo nhãn trong “Quản lý nhãn” của Board.</p>}
+      </fieldset>}
+      {error && <p role="alert">{error}</p>}
+    </section>
+    <CardChecklists board={board} card={card} />
+    <CardDueDate board={board} card={card} />
+    {children}
+  </Modal>
+}

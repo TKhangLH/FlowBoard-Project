@@ -88,7 +88,7 @@ describe('List HTTP plugin', () => {
     expect(updated.json().data).toMatchObject({ id: f.list.id, title: 'Backlog', position: 0 });
     expect(f.service.update).toHaveBeenCalledExactlyOnceWith(f.user.id, { boardId: f.boardId, listId: f.list.id, title: 'Backlog' });
     const deleted = await f.app.inject({ method: 'DELETE', url: f.item, headers: f.headers });
-    expect(deleted.statusCode).toBe(204); expect(deleted.body).toBe('');
+    expect(deleted.statusCode).toBe(200); expect(deleted.json()).toEqual({ data: null });
     expect(f.service.delete).toHaveBeenCalledExactlyOnceWith(f.user.id, { boardId: f.boardId, listId: f.list.id, confirmDeleteCards: false });
     for (const action of ['list.create', 'list.update', 'list.delete']) {
       expect(f.authorization.assertPermission).toHaveBeenCalledWith(f.tx, { actorId: f.user.id, boardId: f.boardId, action });
@@ -112,7 +112,7 @@ describe('List HTTP plugin', () => {
       { title: 'Next', actorId: randomUUID() }, { title: 'Next', userId: randomUUID() },
       { title: 'Next', role: 'Admin' }, { title: 'Next', position: 7 }]) {
       const response = await f.app.inject({ method, url: method === 'POST' ? f.collection : f.item, headers: f.headers, payload });
-      expect(response.statusCode).toBe(400); expect(response.json().code).toBe('VALIDATION_ERROR');
+      expect(response.statusCode).toBe(400); expect(response.json().error.code).toBe('VALIDATION_ERROR');
     }
     noService(f); noWrites(f);
   });
@@ -135,7 +135,7 @@ describe('List HTTP plugin', () => {
     const f = await fixture();
     const malformed = await f.app.inject({ method: 'POST', url: f.collection,
       headers: { ...f.headers, 'content-type': 'application/json' }, payload: '{private-invalid-json' });
-    expect(malformed.statusCode).toBe(400); expect(malformed.json().code).toBe('INVALID_REQUEST');
+    expect(malformed.statusCode).toBe(400); expect(malformed.json().error.code).toBe('INVALID_REQUEST');
     expect(malformed.body).not.toContain('private-invalid-json');
     const unsupported = await f.app.inject({ method: 'POST', url: f.collection,
       headers: { ...f.headers, 'content-type': 'application/xml' }, payload: '<private />' });
@@ -154,7 +154,7 @@ describe('List HTTP plugin', () => {
     vi.mocked(f.authorization.assertPermission).mockRejectedValue(Object.assign(new Error('private-role-data'), { statusCode: 403 }));
     const response = await f.app.inject({ method, url: method === 'POST' ? f.collection : f.item,
       headers: f.headers, ...(method === 'DELETE' ? {} : { payload: { title: 'Next' } }) });
-    expect(response.statusCode).toBe(403); expect(response.json().code).toBe('FORBIDDEN');
+    expect(response.statusCode).toBe(403); expect(response.json().error.code).toBe('FORBIDDEN');
     expect(response.body).not.toContain('private-role-data');
     expect(f.authorization.assertPermission).toHaveBeenCalledTimes(1);
     noWrites(f);
@@ -165,16 +165,16 @@ describe('List HTTP plugin', () => {
       headers: f.headers, payload: { title: 'Next' } });
     expect(foreign.statusCode).toBe(403);
     const missing = await f.app.inject({ method: 'DELETE', url: `${f.collection}/${randomUUID()}`, headers: f.headers });
-    expect(missing.statusCode).toBe(404); expect(missing.json().code).toBe('LIST_NOT_FOUND');
+    expect(missing.statusCode).toBe(404); expect(missing.json().error.code).toBe('LIST_NOT_FOUND');
     noWrites(f);
   });
   it('returns 409 without confirmation and 501 with confirmation for nonempty Lists', async () => {
     const f = await fixture(); f.tx.countCards.mockResolvedValue(2);
     const initial = await f.app.inject({ method: 'DELETE', url: f.item, headers: f.headers });
     expect(initial.statusCode).toBe(409);
-    expect(initial.json()).toMatchObject({ code: 'LIST_NOT_EMPTY', details: { cardCount: 2 } });
+    expect(initial.json()).toMatchObject({ error: { code: 'LIST_NOT_EMPTY', details: { cardCount: 2 } } });
     const confirmed = await f.app.inject({ method: 'DELETE', url: f.item, headers: f.headers, payload: { confirmDeleteCards: true } });
-    expect(confirmed.statusCode).toBe(501); expect(confirmed.json().code).toBe('LIST_CARD_DELETION_NOT_IMPLEMENTED');
+    expect(confirmed.statusCode).toBe(501); expect(confirmed.json().error.code).toBe('LIST_CARD_DELETION_NOT_IMPLEMENTED');
     noWrites(f);
   });
   it.each([
@@ -184,7 +184,7 @@ describe('List HTTP plugin', () => {
     const f = await fixture();
     f.service.create.mockRejectedValue(new ListError(500, code, 'private SQL details'));
     const response = await f.app.inject({ method: 'POST', url: f.collection, headers: f.headers, payload: { title: 'Next' } });
-    expect(response.statusCode).toBe(status); expect(response.json().code).toBe(code);
+    expect(response.statusCode).toBe(status); expect(response.json().error.code).toBe(code);
     expect(response.body).not.toContain('private SQL details'); noWrites(f);
   });
   it.each(['reader', 'writer', 'transaction', 'authorization'] as const)('returns sanitized 503 for %s rejection, never success', async step => {
@@ -194,7 +194,7 @@ describe('List HTTP plugin', () => {
     if (step === 'transaction') f.repo.transaction = async () => { throw failure; };
     if (step === 'authorization') vi.mocked(f.authorization.assertPermission).mockRejectedValue(Object.assign(failure, { statusCode: 503 }));
     const response = await f.app.inject({ method: 'POST', url: f.collection, headers: f.headers, payload: { title: 'Next' } });
-    expect(response.statusCode).toBe(503); expect(response.json().code).toBe('SERVICE_UNAVAILABLE');
+    expect(response.statusCode).toBe(503); expect(response.json().error.code).toBe('SERVICE_UNAVAILABLE');
     expect(response.body).not.toContain('private driver parameters');
     if (step !== 'writer') noWrites(f);
   });

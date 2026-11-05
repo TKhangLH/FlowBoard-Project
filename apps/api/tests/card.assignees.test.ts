@@ -221,7 +221,7 @@ describe('[PBI-016] Quản lý Thành viên phụ trách thẻ (Card Assignees)'
 
       expect(response.statusCode).toBe(200);
       const body = response.json();
-      expect(body.success).toBe(true);
+      expect(body.data?.success ?? body.success).toBe(true);
       expect(body.message).toBe('Đã hủy phân công thành viên khỏi thẻ.');
       expect(body.data.assignees).toHaveLength(1);
       expect(body.data.assignees[0].id).toBe(userB.id);
@@ -259,8 +259,8 @@ describe('[PBI-016] Quản lý Thành viên phụ trách thẻ (Card Assignees)'
 
       expect(response.statusCode).toBe(400);
       const body = response.json();
-      expect(body.code).toBe('USER_NOT_BOARD_MEMBER');
-      expect(body.message).toBe('Người dùng không thuộc bảng làm việc này.');
+      expect(body.error?.code ?? body.code).toBe('USER_NOT_BOARD_MEMBER');
+      expect(body.error?.message ?? body.message).toBe('Người dùng không thuộc bảng làm việc này.');
     });
 
     it('chặn Observer khi cố tình gán thành viên vào thẻ (403 Forbidden)', async () => {
@@ -275,8 +275,8 @@ describe('[PBI-016] Quản lý Thành viên phụ trách thẻ (Card Assignees)'
 
       expect(response.statusCode).toBe(403);
       const body = response.json();
-      expect(body.code).toBe('FORBIDDEN');
-      expect(body.message).toBe('Không đủ quyền thực hiện thao tác.');
+      expect(body.error?.code ?? body.code).toBe('FORBIDDEN');
+      expect(body.error?.message ?? body.message).toBe('Không đủ quyền thực hiện thao tác.');
     });
 
     it('chặn Observer khi cố tình bỏ gán thành viên khỏi thẻ (403 Forbidden)', async () => {
@@ -290,8 +290,8 @@ describe('[PBI-016] Quản lý Thành viên phụ trách thẻ (Card Assignees)'
 
       expect(response.statusCode).toBe(403);
       const body = response.json();
-      expect(body.code).toBe('FORBIDDEN');
-      expect(body.message).toBe('Không đủ quyền thực hiện thao tác.');
+      expect(body.error?.code ?? body.code).toBe('FORBIDDEN');
+      expect(body.error?.message ?? body.message).toBe('Không đủ quyền thực hiện thao tác.');
     });
 
     it('cho phép Observer đọc danh sách thành viên khả dụng của Board (200 OK)', async () => {
@@ -317,7 +317,7 @@ describe('[PBI-016] Quản lý Thành viên phụ trách thẻ (Card Assignees)'
       });
 
       expect(response.statusCode).toBe(403);
-      expect(response.json().message).toBe('Không đủ quyền thực hiện thao tác.');
+      expect(response.json().error?.message ?? response.json().message).toBe('Không đủ quyền thực hiện thao tác.');
     });
 
     it('yêu cầu xác thực (401) khi không truyền token Bearer', async () => {
@@ -355,7 +355,7 @@ describe('[PBI-016] Quản lý Thành viên phụ trách thẻ (Card Assignees)'
       });
 
       expect(response.statusCode).toBe(404);
-      expect(response.json().message).toBe('Không tìm thấy thẻ.');
+      expect(response.json().error?.message ?? response.json().message).toBe('Không tìm thấy thẻ.');
     });
 
     it('trả về 404 khi bảng không tồn tại lúc lấy danh sách thành viên', async () => {
@@ -369,7 +369,7 @@ describe('[PBI-016] Quản lý Thành viên phụ trách thẻ (Card Assignees)'
       });
 
       expect(response.statusCode).toBe(404);
-      expect(response.json().message).toBe('Không tìm thấy bảng.');
+      expect(response.json().error?.message ?? response.json().message).toBe('Không tìm thấy bảng.');
     });
 
     it('tính lũy đẳng: loại bỏ trùng lặp khi payload truyền mảng trùng [uA, uA]', async () => {
@@ -419,8 +419,8 @@ describe('[PBI-016] Quản lý Thành viên phụ trách thẻ (Card Assignees)'
 
       expect(response.statusCode).toBe(500);
       const body = response.json();
-      expect(body.code).toBe('INTERNAL_ERROR');
-      expect(body.message).toBe('Đã xảy ra lỗi trong quá trình cập nhật thành viên phụ trách thẻ. Vui lòng thử lại sau.');
+      expect(body.error?.code ?? body.code).toBe('INTERNAL_ERROR');
+      expect(body.error?.message ?? body.message).toBe('Đã xảy ra lỗi trong quá trình cập nhật thành viên phụ trách thẻ. Vui lòng thử lại sau.');
     });
   });
 

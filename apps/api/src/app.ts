@@ -22,9 +22,17 @@ import { cardAssigneeRoutes } from './cards/card.assignees.routes.js';
 import type { ListRepository, BoardAuthorization } from './repositories/list.repository.js';
 import { createListService } from './services/list.service.js';
 import { listRoutes } from './routes/list.routes.js';
+import type { LabelRepository } from './labels/label.contracts.js';
+import { createLabelService } from './labels/label.service.js';
+import { labelRoutes } from './labels/label.routes.js';
+import type { ChecklistRepository, ChecklistService } from './checklists/checklist.contracts.js';
+import { createChecklistService } from './checklists/checklist.service.js';
+import { checklistRoutes } from './checklists/checklist.routes.js';
+import type { BoardRoleReader } from './authorization/contracts.js';
 import { createTokens } from './tokens.js';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { safeFailure } from './diagnostics.js';
+import { normalizeApiResponse } from './api-response.js';
 
 declare module 'fastify' {
   interface FastifyRequest { userId: string | null }
@@ -50,6 +58,11 @@ export async function buildApp(options: {
   cardAssigneeRepo?: CardAssigneeRepository;
   cardAssigneeService?: CardAssigneeService;
   boardListCardFixtures?: true;
+  labelRepo?: LabelRepository;
+  labelService?: ReturnType<typeof createLabelService>;
+  boardRoleReader?: BoardRoleReader;
+  checklistRepo?: ChecklistRepository;
+  checklistService?: ChecklistService;
   now?: () => Date;
   passwords?: Passwords;
   logger?: boolean;
@@ -67,6 +80,28 @@ export async function buildApp(options: {
         err: () => ({ type: 'Error', message: 'Request failed', stack: '[withheld]' }),
       },
     } : false,
+  });
+
+  app.addHook('onSend', async (request, reply, payload) => {
+    if ((!request.url.startsWith('/api/') && request.url !== '/health') || request.method === 'OPTIONS') {
+      return payload;
+    }
+
+    const statusCode = reply.statusCode;
+    const contentType = reply.getHeader('content-type');
+    let body: unknown = null;
+    if (statusCode !== 204) {
+      if (payload != null && payload !== '') {
+        body = typeof contentType === 'string' && contentType.includes('application/json')
+          ? JSON.parse(payload.toString())
+          : payload.toString();
+      }
+    }
+
+    const normalized = normalizeApiResponse(statusCode, body);
+    reply.code(normalized.statusCode);
+    reply.header('content-type', 'application/json; charset=utf-8');
+    return JSON.stringify(normalized.body);
   });
 
   await app.register(cookie);
@@ -138,6 +173,20 @@ export async function buildApp(options: {
     app.register(listRoutes, { service: listService });
   }
 
+  if (options.labelService) {
+    app.register(labelRoutes, { service: options.labelService });
+  } else if (options.labelRepo && options.boardRoleReader) {
+    const labelService = createLabelService(options.labelRepo, options.boardRoleReader);
+    app.register(labelRoutes, { service: labelService });
+  }
+
+  if (options.checklistService) {
+    app.register(checklistRoutes, { service: options.checklistService });
+  } else if (options.checklistRepo) {
+    const service = createChecklistService(options.checklistRepo);
+    app.register(checklistRoutes, { service });
+  }
+
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof AuthError) {
       if (error.retryAfter) reply.header('Retry-After', String(error.retryAfter));
@@ -196,7 +245,7 @@ export async function buildApp(options: {
     routes.post('/logout', async (request, reply) => {
       await auth.logout(request.cookies.refresh_token);
       reply.clearCookie('refresh_token', cookieOptions);
-      return reply.code(204).send();
+      return reply.code(200).send({ data: null, message: 'Đăng xuất thành công.' });
     });
   }, { prefix: '/api/auth' });
 

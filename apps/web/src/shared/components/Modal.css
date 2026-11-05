@@ -1,0 +1,35 @@
+.flow-modal {
+  margin: auto;
+  width: min(40rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 3rem);
+  overflow: auto;
+  padding: 1.5rem;
+  border: 1px solid var(--clr-border-subtle);
+  border-radius: 1rem;
+  background: var(--clr-surface-modal);
+  color: var(--clr-text);
+  box-shadow: 0 20px 60px #0006;
+}
+.flow-modal::backdrop { background: #0009; }
+.label-button {
+  border: 1px solid var(--clr-border-subtle);
+  border-radius: .5rem;
+  padding: .35rem .65rem;
+  font-size: .875rem;
+  cursor: pointer;
+}
+.label-button:hover { background: var(--clr-surface-hover); }
+.label-button:focus-visible, .flow-modal input:focus-visible, .flow-modal select:focus-visible {
+  outline: 2px solid #818cf8;
+  outline-offset: 2px;
+}
+.label-input {
+  display: block;
+  width: 100%;
+  margin-top: .35rem;
+  border: 1px solid var(--clr-border-input);
+  border-radius: .5rem;
+  background: var(--clr-surface-input);
+  padding: .5rem;
+  color: var(--clr-text);
+}

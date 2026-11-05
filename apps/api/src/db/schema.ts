@@ -1,5 +1,5 @@
-import { sql } from 'drizzle-orm';
-import { pgTable, uuid, text, integer, timestamp, uniqueIndex, index, check, primaryKey, foreignKey } from 'drizzle-orm/pg-core';
+import { relations, sql } from 'drizzle-orm';
+import { pgTable, uuid, text, integer, timestamp, uniqueIndex, index, check, primaryKey, boolean, foreignKey } from 'drizzle-orm/pg-core';
 
 const time = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
 export const users = pgTable('users', {
@@ -138,6 +138,7 @@ export const cards = pgTable('cards', {
     .notNull(),
   title: text('title').notNull(),
   position: text('position').notNull(),
+  dueDate: time('due_date'),
   createdAt: time('created_at').notNull().defaultNow(),
   updatedAt: time('updated_at').notNull().defaultNow(),
 }, t => [
@@ -170,3 +171,164 @@ export const cardAssignees = pgTable('card_assignees', {
 ]);
 
 export type CardAssignee = typeof cardAssignees.$inferSelect;
+
+// --- PBI-014: Quản lý Nhãn (Labels) cho thẻ ---
+export const labels = pgTable('labels', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  boardId: uuid('board_id')
+    .references(() => boards.id, { onDelete: 'cascade' })
+    .notNull(),
+  name: text('name').notNull(),
+  color: text('color').notNull(),
+  createdAt: time('created_at').notNull().defaultNow(),
+  updatedAt: time('updated_at').notNull().defaultNow(),
+}, t => [
+  index('idx_labels_board_id').on(t.boardId),
+  uniqueIndex('unique_board_label_name').on(t.boardId, sql`lower(btrim(${t.name}))`),
+  check('labels_name_not_empty', sql`length(btrim(${t.name})) > 0`),
+]);
+
+export type Label = typeof labels.$inferSelect;
+
+export const cardLabels = pgTable('card_labels', {
+  cardId: uuid('card_id')
+    .references(() => cards.id, { onDelete: 'cascade' })
+    .notNull(),
+  labelId: uuid('label_id')
+    .references(() => labels.id, { onDelete: 'cascade' })
+    .notNull(),
+  assignedAt: time('assigned_at').notNull().defaultNow(),
+}, t => [
+  primaryKey({ columns: [t.cardId, t.labelId] }),
+  index('idx_card_labels_card_id').on(t.cardId),
+  index('idx_card_labels_label_id').on(t.labelId),
+]);
+
+export type CardLabel = typeof cardLabels.$inferSelect;
+
+export const checklists = pgTable('checklists', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  cardId: uuid('card_id')
+    .references(() => cards.id, { onDelete: 'cascade' })
+    .notNull(),
+  title: text('title').notNull(),
+  position: integer('position').notNull().default(0),
+  createdAt: time('created_at').notNull().defaultNow(),
+  updatedAt: time('updated_at').notNull().defaultNow(),
+}, t => [
+  index('idx_checklists_card_id').on(t.cardId),
+]);
+
+export type Checklist = typeof checklists.$inferSelect;
+
+export const checklistItems = pgTable('checklist_items', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  checklistId: uuid('checklist_id')
+    .references(() => checklists.id, { onDelete: 'cascade' })
+    .notNull(),
+  content: text('content').notNull(),
+  isCompleted: boolean('is_completed').notNull().default(false),
+  position: integer('position').notNull().default(0),
+  createdAt: time('created_at').notNull().defaultNow(),
+  updatedAt: time('updated_at').notNull().defaultNow(),
+}, t => [
+  index('idx_checklist_items_checklist_id').on(t.checklistId),
+]);
+
+export type ChecklistItem = typeof checklistItems.$inferSelect;
+
+export const activityLogs = pgTable('activity_logs', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  cardId: uuid('card_id')
+    .references(() => cards.id, { onDelete: 'cascade' })
+    .notNull(),
+  actorUserId: uuid('actor_user_id')
+    .references(() => users.id, { onDelete: 'set null' }),
+  action: text('action').notNull(),
+  description: text('description').notNull(),
+  createdAt: time('created_at').notNull().defaultNow(),
+}, t => [
+  index('idx_activity_logs_card_created_at').on(t.cardId, t.createdAt),
+  index('idx_activity_logs_actor_user_id').on(t.actorUserId),
+]);
+
+export type ActivityLog = typeof activityLogs.$inferSelect;
+
+export const usersRelations = relations(users, ({ many }) => ({
+  refreshTokens: many(refreshTokens),
+  ownedWorkspaces: many(workspaces),
+  workspaceMemberships: many(workspaceMembers),
+  boardMemberships: many(boardMembers),
+  cardAssignments: many(cardAssignees),
+  activityLogs: many(activityLogs),
+}));
+
+export const refreshTokensRelations = relations(refreshTokens, ({ one }) => ({
+  user: one(users, { fields: [refreshTokens.userId], references: [users.id] }),
+}));
+
+export const workspacesRelations = relations(workspaces, ({ one, many }) => ({
+  owner: one(users, { fields: [workspaces.ownerId], references: [users.id] }),
+  members: many(workspaceMembers),
+  boards: many(boards),
+}));
+
+export const workspaceMembersRelations = relations(workspaceMembers, ({ one }) => ({
+  workspace: one(workspaces, { fields: [workspaceMembers.workspaceId], references: [workspaces.id] }),
+  user: one(users, { fields: [workspaceMembers.userId], references: [users.id] }),
+}));
+
+export const boardsRelations = relations(boards, ({ one, many }) => ({
+  workspace: one(workspaces, { fields: [boards.workspaceId], references: [workspaces.id] }),
+  members: many(boardMembers),
+  lists: many(lists),
+  labels: many(labels),
+}));
+
+export const boardMembersRelations = relations(boardMembers, ({ one }) => ({
+  board: one(boards, { fields: [boardMembers.boardId], references: [boards.id] }),
+  user: one(users, { fields: [boardMembers.userId], references: [users.id] }),
+}));
+
+export const listsRelations = relations(lists, ({ one, many }) => ({
+  board: one(boards, { fields: [lists.boardId], references: [boards.id] }),
+  cards: many(cards),
+}));
+
+export const cardsRelations = relations(cards, ({ one, many }) => ({
+  list: one(lists, { fields: [cards.listId], references: [lists.id] }),
+  labels: many(cardLabels),
+  assignees: many(cardAssignees),
+  checklists: many(checklists),
+  activityLogs: many(activityLogs),
+}));
+
+export const cardAssigneesRelations = relations(cardAssignees, ({ one }) => ({
+  card: one(cards, { fields: [cardAssignees.cardId], references: [cards.id] }),
+  user: one(users, { fields: [cardAssignees.userId], references: [users.id] }),
+  board: one(boards, { fields: [cardAssignees.boardId], references: [boards.id] }),
+}));
+
+export const labelsRelations = relations(labels, ({ one, many }) => ({
+  board: one(boards, { fields: [labels.boardId], references: [boards.id] }),
+  cards: many(cardLabels),
+}));
+
+export const cardLabelsRelations = relations(cardLabels, ({ one }) => ({
+  card: one(cards, { fields: [cardLabels.cardId], references: [cards.id] }),
+  label: one(labels, { fields: [cardLabels.labelId], references: [labels.id] }),
+}));
+
+export const checklistsRelations = relations(checklists, ({ one, many }) => ({
+  card: one(cards, { fields: [checklists.cardId], references: [cards.id] }),
+  items: many(checklistItems),
+}));
+
+export const checklistItemsRelations = relations(checklistItems, ({ one }) => ({
+  checklist: one(checklists, { fields: [checklistItems.checklistId], references: [checklists.id] }),
+}));
+
+export const activityLogsRelations = relations(activityLogs, ({ one }) => ({
+  card: one(cards, { fields: [activityLogs.cardId], references: [cards.id] }),
+  actor: one(users, { fields: [activityLogs.actorUserId], references: [users.id] }),
+}));

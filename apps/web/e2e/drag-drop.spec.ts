@@ -71,13 +71,21 @@ test('Escape/outside cancel without move requests; add Card and rename List stil
   await expect(page.locator('[data-drop-placeholder]')).toHaveCount(0)
   await start(page, 'alpha'); await page.mouse.move(1390, 850, { steps: 10 }); await page.mouse.up()
   await expect.poll(() => cards(page, 'todo')).toEqual(['alpha', 'beta', 'gamma'])
-  await page.locator('[data-card-id="alpha"]').click({ position: { x: 100, y: 15 } })
+  // The release may emit a trailing click without a new pointerdown. A locator
+  // click would start a fresh gesture and could legitimately open Card details.
+  await page.locator('[data-card-id="alpha"]').dispatchEvent('click')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.locator('[data-drop-placeholder]')).toHaveCount(0)
   expect(network.writes).toEqual([])
   await expect(page.getByText('Vị trí thẻ chưa lưu lên máy chủ.', { exact: true })).toHaveCount(0)
   const column = page.locator('section').first()
-  await column.getByRole('button', { name: 'Thêm thẻ', exact: true }).click()
-  const input = column.getByRole('textbox')
+  // dnd-kit's mouse sensor defers its document click-listener cleanup by 50ms.
+  // Use a deliberate press/release, as in the navigation/detail tests, so that
+  // this new action cannot be mistaken for the release click being suppressed.
+  await column.getByRole('button', { name: 'Thêm thẻ', exact: true }).click({ delay: 100 })
+  const input = column.getByRole('textbox', { name: 'Tiêu đề thẻ công việc', exact: true })
+  await expect(input).toBeVisible()
+  await expect(input).toBeFocused()
   await input.fill('New synthetic card'); await input.press('Enter')
   await expect(column.getByText('New synthetic card', { exact: true })).toBeVisible()
   await expect(input).toBeFocused()
@@ -178,7 +186,7 @@ test('touch long press on the Card moves it; ordinary swipes still scroll', asyn
 
 test('title clicks and movement under 8px do not drag; trailing drag clicks do not open/edit a Card', async ({ page, network }) => {
   const region = page.getByRole('region', { name: 'Các danh sách của bảng Dự án FlowBoard' })
-  // Synthetic future detail/inline-edit listeners, attached above real Card roots.
+  // Counters retain the original DnD propagation assertions alongside real details.
   await region.evaluate(element => {
     element.setAttribute('data-detail-clicks', '0'); element.setAttribute('data-edit-clicks', '0')
     for (const [eventName, counter] of [['click', 'data-detail-clicks'], ['dblclick', 'data-edit-clicks']]) {
@@ -190,21 +198,27 @@ test('title clicks and movement under 8px do not drag; trailing drag clicks do n
   const title = page.locator('[data-card-id="alpha"] [data-card-title]')
   await title.click()
   await expect(region).toHaveAttribute('data-detail-clicks', '1')
+  await expect(page.getByRole('dialog')).toHaveAccessibleName(`Chi tiết thẻ: ${cardTitles.alpha}`)
+  await page.keyboard.press('Escape')
   const rect = (await title.boundingBox())!
   await page.mouse.move(rect.x + 5, rect.y + 5); await page.mouse.down()
   await page.mouse.move(rect.x + 9, rect.y + 5); await page.mouse.up()
   await expect(region).toHaveAttribute('data-detail-clicks', '2')
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
   await expect(page.locator('[data-drop-placeholder]')).toHaveCount(0)
   await expect(page.getByText('Vị trí thẻ chưa lưu lên máy chủ.')).toHaveCount(0)
   await start(page, 'alpha'); await pointAt(page, 'empty'); await page.mouse.up()
   await expect.poll(() => cards(page, 'empty')).toEqual(['alpha'])
   await page.locator('[data-card-id="alpha"]').dispatchEvent('click')
   await page.locator('[data-card-id="alpha"]').dispatchEvent('dblclick')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(region).toHaveAttribute('data-detail-clicks', '2')
   await expect(region).toHaveAttribute('data-edit-clicks', '0')
   // A fresh pointer gesture must remain usable after the drop.
   await title.click({ delay: 100 })
   await expect(region).toHaveAttribute('data-detail-clicks', '3')
+  await expect(page.getByRole('dialog')).toHaveAccessibleName(`Chi tiết thẻ: ${cardTitles.alpha}`)
   expect(network.writes).toEqual([])
 })
 

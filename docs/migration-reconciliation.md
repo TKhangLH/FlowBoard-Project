@@ -1,133 +1,160 @@
-# Reconciling the auth and workspace migration histories
+# Đối chiếu lịch sử migration Auth và Workspace
 
-This is a local-only, fail-closed reconciliation for PR #63. It is not approval to
-run anything against Supabase or a deployed database. Deployment status of main's
-`0000_initial.sql` is unknown. Stop application writers and other migration tools
-before running reconciliation. Back up the database and rehearse on a disposable
-local copy first.
+Đây là quy trình đối chiếu chỉ dành cho môi trường local, theo nguyên tắc
+dừng an toàn khi phát hiện sai lệch, dành cho PR #63. Tài liệu này không phải
+là phê duyệt để chạy bất kỳ thao tác nào lên Supabase hoặc database đã triển
+khai. Chưa rõ trạng thái triển khai `0000_initial.sql` của nhánh main. Trước khi
+đối chiếu, hãy dừng các tiến trình ứng dụng ghi dữ liệu và các công cụ migration
+khác. Sao lưu database và diễn tập trước trên một bản sao local có thể hủy.
 
-## Preserved evidence and supported histories
+## Bằng chứng được giữ lại và các lịch sử được hỗ trợ
 
-- `apps/api/drizzle/0000_initial.sql` is byte-for-byte the file from main
-  `635dbe6`. It contains DROP TABLE CASCADE. The reconciliation runner reads its
-  hash as evidence but NEVER executes this file.
-- The auth SQL files `0000_lush_nick_fury.sql` and `0001_old_the_spike.sql`
-  remain unchanged from `7a2e861`.
-- `drizzle/history/auth-journal.json` and `workspace-journal.json` preserve the
-  respective original journals. No historical entries are inserted into the DB.
-- The root `drizzle/meta/_journal.json` and snapshots describe the auth lineage
-  plus the additive workspace schema. They are NOT a unified deployment history.
-  Do not run a generic Drizzle migrator or `drizzle-kit push` against an existing
-  DB to bypass the reconciliation checks. Existing PostgreSQL auth tests still
-  exercise that root journal in their own empty temporary schema.
-- The supported command is `pnpm --filter @flowboard/api db:migrate`. It uses
-  `src/db/reconcile.ts`, not timestamp-based Drizzle migration selection.
+- `apps/api/drizzle/0000_initial.sql` giống từng byte với tệp từ main
+  `635dbe6`. Tệp có câu lệnh `DROP TABLE CASCADE`. Runner đối chiếu chỉ đọc
+  hash của tệp làm bằng chứng và TUYỆT ĐỐI KHÔNG thực thi tệp này.
+- Các tệp SQL Auth `0000_lush_nick_fury.sql` và `0001_old_the_spike.sql`
+  vẫn giữ nguyên so với `7a2e861`.
+- `drizzle/history/auth-journal.json` và `workspace-journal.json` lưu giữ các
+  journal gốc tương ứng. Không chèn các mục lịch sử vào database.
+- `drizzle/meta/_journal.json` ở thư mục gốc và các snapshot chứa lịch sử
+  Auth/Workspace cùng schema Board/Card hiện tại, bao gồm labels, checklists
+  và activity logs. Đây KHÔNG phải một lịch sử triển khai thống nhất. Không
+  chạy Drizzle migrator tổng quát hoặc `drizzle-kit push` trên database hiện có
+  để né các bước kiểm tra đối chiếu. Các kiểm thử PostgreSQL Auth hiện tại vẫn
+  dùng journal gốc đó trong schema tạm thời rỗng của riêng chúng.
+- Lệnh được hỗ trợ là `pnpm --filter @flowboard/api db:migrate`. Lệnh này dùng
+  `src/db/reconcile.ts`, không chọn migration dựa trên timestamp của Drizzle.
 
-| Baseline | Required evidence | Actual SQL executed |
+| Baseline | Bằng chứng bắt buộc | SQL thực sự được chạy |
 | --- | --- | --- |
-| Empty | Empty public catalog; no historical ledger/metadata objects; no custom schemas/functions/types | Auth 0000 + auth 0001 + additive 0002_workspace |
-| Auth | Exactly two ledger rows with original hashes/timestamps; exact auth catalog | Only 0002_workspace |
-| Workspace main | Exactly one ledger row with original hash/timestamp; exact workspace catalog | Only reconcile/workspace-to-auth.sql |
-| SQL manually applied / ledger missing | Not supported for in-place reconciliation | None; stop |
-| Partial, mixed, altered, additional history or schema | Not supported | None; stop |
+| Rỗng | Catalog public rỗng; không có ledger/metadata lịch sử; không có schema, function hoặc type tùy chỉnh | Auth 0000 + Auth 0001 + 0002_workspace bổ sung |
+| Auth | Chính xác hai dòng ledger với hash/timestamp gốc; catalog Auth chính xác | Chỉ 0002_workspace |
+| Workspace main | Chính xác một dòng ledger với hash/timestamp gốc; catalog Workspace chính xác | Chỉ reconcile/workspace-to-auth.sql |
+| SQL đã chạy thủ công / thiếu ledger | Không hỗ trợ đối chiếu tại chỗ | Không chạy gì; dừng |
+| Lịch sử hoặc schema không đầy đủ, bị trộn, chỉnh sửa hoặc có thêm | Không hỗ trợ | Không chạy gì; dừng |
 
-Historical timestamps are `1793086805087`, `1793089913902` (auth), and
-`1793120000000` (workspace). Only hashes of the exact historical SQL, with Git LF
-or CRLF checkout encoding, are accepted. Hashes alone are insufficient: catalog
-definitions must also match.
+Timestamp lịch sử là `1793086805087`, `1793089913902` (Auth) và
+`1793120000000` (Workspace). Chỉ chấp nhận hash của đúng SQL lịch sử, có tính
+đến cách checkout xuống dòng LF hoặc CRLF của Git. Chỉ hash là chưa đủ: định
+nghĩa catalog cũng phải khớp.
 
-The committed `drizzle/reconcile/baselines.json` contains catalog-only fixtures
-captured from PostgreSQL 18 using actual historical migration execution in fresh
-local databases. It checks column types/nullability/default expressions, primary
-and foreign keys, CHECK definitions and validation, index definitions/readiness,
-relations, RLS and unexpected policies/triggers/functions/schemas/types. It does
-not infer a baseline from table names or use IF NOT EXISTS to hide mismatches.
-Different PostgreSQL catalog formatting may fail closed and needs review.
-Do not regenerate these signatures from the database you are trying to admit.
+`drizzle/reconcile/baselines.json` đã commit chứa fixture chỉ gồm catalog, được
+thu thập từ PostgreSQL 18 bằng cách thực thi các migration lịch sử thực tế
+trên database local mới. Fixture kiểm tra kiểu/nullability/default của cột,
+primary key và foreign key, định nghĩa CHECK và trạng thái validation, định
+nghĩa/trạng thái sẵn sàng của index, relations, RLS cũng như các
+policy/trigger/function/schema/type không mong muốn. Fixture không suy luận
+baseline từ tên bảng và không dùng `IF NOT EXISTS` để che giấu sai lệch.
+Khác biệt trong cách PostgreSQL định dạng catalog có thể khiến quy trình dừng
+an toàn; trường hợp đó cần được review. Không tạo lại các chữ ký này từ
+database đang cần được xác nhận.
 
-The workspace route retains main's existing `users.id` UUID default and standalone
-slug unique index. The auth/empty route retains auth's no-default `users.id` and
-uses a slug UNIQUE constraint. Both final catalog variants are explicit; existing
-defaults/indexes are not rewritten merely to make snapshots identical.
+Nhánh Workspace giữ nguyên default UUID hiện có của `users.id` trong main và
+unique index độc lập cho slug. Nhánh Auth/database rỗng giữ nguyên `users.id`
+không có default của Auth và dùng ràng buộc `UNIQUE` cho slug. Cả hai biến thể
+catalog cuối đều được khai báo tường minh; không ghi đè default/index hiện có
+chỉ để làm cho các snapshot giống nhau.
 
-## Atomicity and reruns
+## Tính nguyên tử và chạy lại
 
-The runner takes a transaction advisory lock, validates history and catalog,
-locks existing application tables, validates again, executes the selected additive
-steps, validates the final catalog and writes one version-1 receipt to
-`drizzle.flowboard_reconciliation`. All changes and the receipt commit together.
-Errors roll back the operation. Never edit the old `__drizzle_migrations` rows.
-For empty DBs, no historical Drizzle ledger is manufactured: the receipt records
-the actually executed reconciliation and its plan hash.
+Runner lấy transaction advisory lock, xác thực lịch sử và catalog, khóa các
+bảng ứng dụng hiện có, xác thực lại, chạy các bước bổ sung đã chọn, kiểm tra
+catalog cuối rồi ghi một receipt phiên bản 1 vào
+`drizzle.flowboard_reconciliation`. Mọi thay đổi và receipt được commit cùng
+nhau. Nếu có lỗi, thao tác sẽ rollback. Tuyệt đối không chỉnh sửa các dòng
+`__drizzle_migrations` cũ. Với database rỗng, không tạo ledger Drizzle lịch sử;
+receipt ghi lại quy trình đối chiếu thực sự đã chạy cùng hash của kế hoạch.
 
-A rerun with the same receipt, history and final catalog is a no-op. A changed
-plan, changed catalog or unknown receipt stops. Subsequent schema changes require
-a new reviewed reconciliation/version; this runner is not a general future
-migration framework. `db:generate` alone does not authorize deployment of its SQL.
+Chạy lại với cùng receipt, lịch sử và catalog cuối sẽ không làm gì. Nếu kế
+hoạch hoặc catalog thay đổi, hay receipt không được nhận diện, quy trình sẽ
+dừng. Các thay đổi schema tiếp theo cần một phiên bản/quy trình đối chiếu mới
+đã được review; runner này không phải framework migration tổng quát cho tương
+lai. Chỉ chạy `db:generate` không có nghĩa SQL được phép triển khai.
 
-The advisory lock coordinates this runner only. Other migration tools must be
-stopped; it is not a lock shared with Drizzle's historical migrator.
+`0003_board_children_schema.sql` là migration Drizzle đã sinh và được ghi
+trong journal cho boards, lists, cards, labels, checklists và activity logs.
+`0004_card_due_date.sql` bổ sung `cards.due_date` bằng một migration tiến về
+phía trước, cần thiết để các truy vấn Card hiện tại tương thích với schema.
+Các kiểm thử tích hợp PostgreSQL áp dụng và xác minh migration này trên
+database disposable.
 
-## Local command and configuration
+Lệnh đối chiếu `db:migrate` được hỗ trợ không áp dụng migration 0003 hoặc
+0004; không áp dụng journal gốc lên database đã đối chiếu hoặc database hiện
+có. Vì vậy không được đưa API Card/Due Date vào vận hành với schema thiếu các
+bảng Card/List hoặc cột `cards.due_date`. Việc bổ sung migration không tự động
+sửa database đang chạy; áp dụng thay đổi cần quy trình triển khai riêng được
+review và phê duyệt.
 
-Provide process environment explicitly; no `.env` loading is performed:
+Advisory lock chỉ phối hợp các lần chạy của runner này. Cần dừng các công cụ
+migration khác; đây không phải lock được chia sẻ với Drizzle migrator lịch sử.
 
-- `NODE_ENV=development`, `AUTH_ALLOW_LOCAL_DATABASE=true` and a `DATABASE_URL`
-  naming a loopback `flowboard_local_*` database; or
-- `NODE_ENV=test`, `AUTH_ALLOW_LOCAL_DATABASE=true` and `AUTH_TEST_DATABASE_URL`
-  naming a loopback `flowboard_test_*` database.
+## Lệnh và cấu hình local
 
-Never paste credentials into reports or commit them. The existing isolated-DB
-guard rejects external hosts and connection query parameters. The CLI prints
-only baseline/change status or a sanitized failure.
+Cung cấp biến môi trường trực tiếp cho tiến trình; quy trình không nạp `.env`:
 
-## Manual SQL / unsupported baseline: conversion procedure
+- `NODE_ENV=development`, `AUTH_ALLOW_LOCAL_DATABASE=true` và `DATABASE_URL`
+  trỏ tới database loopback có tên `flowboard_local_*`; hoặc
+- `NODE_ENV=test`, `AUTH_ALLOW_LOCAL_DATABASE=true` và `AUTH_TEST_DATABASE_URL`
+  trỏ tới database loopback có tên `flowboard_test_*`.
 
-The current command intentionally has no `--assume-baseline`, ledger repair or
-force option. A structurally similar DB without trusted history is not accepted.
+Không dán thông tin xác thực vào báo cáo hoặc commit. Guard của database cô lập
+từ chối host bên ngoài và các query parameter trong chuỗi kết nối. CLI chỉ in
+trạng thái baseline/thay đổi hoặc thông báo lỗi đã được làm sạch.
 
-1. Stop writers. Preserve an independent backup, schema-only export, original SQL
-   deployment files and existing migration metadata. Do not run historical DROP
-   migrations to manufacture a ledger and do not insert hashes/timestamps.
-2. On an isolated local copy, compare the catalog with the supported baseline:
-   types, defaults, nullability, CHECK expressions, indexes, foreign keys, RLS,
-   triggers and any external references. Inventory tables outside these five.
-3. For the currently supported conversion, create a separate **empty** local DB
-   and run `db:migrate` there. This produces a real empty-baseline receipt.
-4. Prepare a reviewed data-transfer mapping with explicit columns and preserved
-   IDs. Insert `users` first, then `workspaces`, then `workspace_members`; copy
-   `login_attempts` and `refresh_tokens` only if their source structures and session
-   semantics have been verified. Map missing counters to 0 and lock timestamps
-   to NULL explicitly; never silently discard existing lock/session state.
-5. Transfer in a transaction with target constraints enabled. Check row counts,
-   IDs, original values, ownership/membership references, normalized-email and
-   slug uniqueness. Resolve invalid source data with approval; do not disable
-   constraints or overwrite rows to force a pass. Roll back on mismatch.
-6. Verify auth/workspace behavior on the new DB before a separately approved
-   cutover. Keep the source unchanged for rollback. Do not copy the old ledger or
-   fabricate historical entries in the new DB.
+## SQL thủ công / baseline không được hỗ trợ: quy trình chuyển đổi
 
-This data transfer/cutover is a documented operator procedure, not an implemented
-or tested automatic converter. If in-place conversion is required, stop and design
-a separate reviewed additive migration for the observed baseline; do not weaken
-the gate or rewrite applied history.
+Lệnh hiện tại chủ ý không có tùy chọn `--assume-baseline`, sửa ledger hoặc ép
+chạy. Database có cấu trúc tương tự nhưng không có lịch sử đáng tin cậy sẽ
+không được chấp nhận.
 
-## Verification
+1. Dừng các tiến trình ghi dữ liệu. Giữ bản sao lưu độc lập, bản xuất chỉ có
+   schema, các tệp SQL triển khai gốc và metadata migration hiện có. Không chạy
+   migration DROP lịch sử để tạo ledger giả, cũng không chèn hash/timestamp.
+2. Trên bản sao local cô lập, so sánh catalog với baseline được hỗ trợ: kiểu
+   dữ liệu, default, nullability, biểu thức CHECK, index, foreign key, RLS,
+   trigger và mọi tham chiếu bên ngoài. Kiểm kê các bảng nằm ngoài năm bảng này.
+3. Với quy trình chuyển đổi hiện được hỗ trợ, tạo một database local
+   **hoàn toàn rỗng** riêng và chạy `db:migrate` trên đó. Việc này tạo receipt
+   thực cho baseline rỗng.
+4. Chuẩn bị mapping chuyển dữ liệu đã review, với cột tường minh và giữ nguyên
+   ID. Chèn `users` trước, sau đó `workspaces`, rồi `workspace_members`; chỉ
+   sao chép `login_attempts` và `refresh_tokens` khi cấu trúc nguồn và ngữ
+   nghĩa phiên đã được xác minh. Ánh xạ rõ các bộ đếm còn thiếu thành `0` và
+   timestamp khóa thành `NULL`; tuyệt đối không âm thầm bỏ trạng thái khóa hoặc
+   phiên hiện có.
+5. Chuyển dữ liệu trong transaction với các constraint đích được bật. Kiểm tra
+   số dòng, ID, giá trị gốc, tham chiếu chủ sở hữu/thành viên, tính duy nhất
+   của email đã chuẩn hóa và slug. Chỉ xử lý dữ liệu nguồn không hợp lệ khi đã
+   được phê duyệt; không tắt constraint hoặc ghi đè dữ liệu để ép kiểm thử
+   thành công. Rollback nếu có sai lệch.
+6. Xác minh hoạt động Auth/Workspace trên database mới trước khi thực hiện
+   cutover được phê duyệt riêng. Giữ nguyên nguồn để có thể rollback. Không
+   sao chép ledger cũ hoặc tạo giả các mục lịch sử.
 
-`pnpm --filter @flowboard/api test:reconciliation` requires the guarded local test
-URL. It creates uniquely named disposable databases and uses the real historical
-Drizzle migrator to produce historical ledger rows. The historical DROP SQL is
-executed only by the fixture builder after proving that its owned DB is empty.
-The tests never seed a successful baseline by fabricating ledger rows.
+Quy trình chuyển dữ liệu/cutover này chỉ được mô tả cho người vận hành; chưa
+được triển khai hay kiểm thử như một bộ chuyển đổi tự động. Nếu cần chuyển đổi
+tại chỗ, hãy dừng lại và thiết kế một migration bổ sung riêng đã qua review cho
+baseline thực tế; không nới lỏng điều kiện kiểm tra hoặc viết lại lịch sử đã áp
+dụng.
 
-Tests cover empty/auth/workspace upgrades, preservation of users and existing
-workspace/membership rows, preservation of auth counters/attempts/refresh records,
-unchanged historical ledgers, final structure, reruns, concurrent runs and rollback
-on real PostgreSQL permission failure. Negative tests cover missing ledger,
-changed hash/default/CHECK/index, extra triggers and drift after reconciliation.
-Missing-ledger tests model manual SQL by removing metadata only in a disposable
-fixture, then asserting that the real runner refuses without changing data/schema.
+## Kiểm chứng
 
-The existing 11 PostgreSQL auth tests and 7 additive SQL upgrade tests have their
-own narrower coverage; they do not replace these reconciliation tests. None of
-these tests establish the deployment history or state of a remote database.
+`pnpm --filter @flowboard/api test:reconciliation` yêu cầu URL test local đã
+được guard kiểm tra. Lệnh tạo các database tạm có tên duy nhất và dùng Drizzle
+migrator lịch sử thật để tạo các dòng ledger lịch sử. SQL DROP lịch sử chỉ
+được fixture builder thực thi sau khi xác minh database do fixture sở hữu đang
+rỗng. Kiểm thử không giả lập baseline thành công bằng cách tạo các dòng ledger
+giả.
+
+Kiểm thử bao phủ nâng cấp từ trạng thái rỗng/Auth/Workspace; bảo toàn users và
+các dòng workspace/membership hiện có; bảo toàn bộ đếm Auth, attempts và bản
+ghi refresh; giữ nguyên ledger lịch sử; cấu trúc cuối; chạy lại; chạy đồng thời
+và rollback khi thực sự gặp lỗi quyền PostgreSQL. Kiểm thử âm bao gồm thiếu
+ledger, hash/default/CHECK/index bị đổi, trigger bổ sung và sai lệch sau đối
+chiếu. Kiểm thử thiếu-ledger mô phỏng SQL chạy thủ công bằng cách chỉ xóa
+metadata trong fixture dùng một lần, sau đó xác nhận runner thật từ chối mà
+không thay đổi dữ liệu/schema.
+
+11 kiểm thử PostgreSQL Auth hiện có và 7 kiểm thử nâng cấp SQL bổ sung có phạm
+vi hẹp hơn, không thay thế các kiểm thử đối chiếu này. Không kiểm thử nào trong
+số đó xác lập lịch sử triển khai hoặc trạng thái của database từ xa.

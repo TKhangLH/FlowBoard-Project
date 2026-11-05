@@ -106,9 +106,12 @@ export async function cardAssigneeRoutes(
     );
 
     return reply.code(200).send({
-      success: true,
+      data: {
+        success: true,
+        ...result,
+      },
       message: 'Đã hủy phân công thành viên khỏi thẻ.',
-      data: result,
+
     });
   });
 }
