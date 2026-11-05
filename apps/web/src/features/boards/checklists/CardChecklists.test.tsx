@@ -118,7 +118,17 @@ beforeEach(() => {
   })
   useAuthStore.setState({ token: 'synthetic-jwt-token', isAuthenticated: true })
   useBoardStore.setState({ boards: [makeBoard('Member')] })
-  requestSpy = vi.spyOn(api, 'apiRequest')
+  // Keep the checklist queue/call assertions scoped to checklist requests.
+  // The modal also reads activities, which has an independent response.
+  const checklistRequests = vi.fn<typeof api.apiRequest>()
+  requestSpy = checklistRequests
+  vi.spyOn(api, 'apiRequest').mockImplementation(<T,>(...args: Parameters<typeof api.apiRequest>): Promise<T> => {
+    const [path, init] = args
+    if (/^\/api\/cards\/[^/]+\/activities(?:\?|$)/.test(path) && (init?.method ?? 'GET') === 'GET') {
+      return Promise.resolve({ data: [] } as T)
+    }
+    return checklistRequests(...args) as Promise<T>
+  })
 })
 
 afterEach(() => {
@@ -588,7 +598,7 @@ describe('Phân quyền, khóa thao tác đang gửi, xử lý lỗi và đổi 
   })
 
   it('Lưu bền vững qua API: tạo 2 checklist, thêm 2 mục bằng Enter, tick 1 mục đạt 50%, đóng/mở lại modal, bỏ tick về 0% và kiểm tra Observer chỉ xem', async () => {
-    requestSpy.mockRestore()
+    vi.mocked(api.apiRequest).mockRestore()
     vi.spyOn(dataMode, 'isMockMode').mockReturnValue(false)
     const serverCardId = '99999999-9999-4999-8999-999999999999'
     const serverChecklists: ChecklistDto[] = []

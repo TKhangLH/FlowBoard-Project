@@ -6,6 +6,7 @@ import { canEditLabels, labelData, labelsForCard, LABELS_UNSAVED } from '../labe
 import { LabelBadge } from '../labels/LabelBadge'
 import { CardChecklists } from '../checklists/CardChecklists'
 import { CardDueDate } from '../due-date/CardDueDate'
+import { CardActivityLog } from '../activity/CardActivityLog'
 export function CardDetailsModal({ board, card, onClose, children }: {
   board: Board; card: BoardCardItem; onClose: () => void; children?: ReactNode
 }) {
@@ -41,5 +42,6 @@ export function CardDetailsModal({ board, card, onClose, children }: {
     <CardChecklists board={board} card={card} />
     <CardDueDate board={board} card={card} />
     {children}
+    <CardActivityLog cardId={card.id} />
   </Modal>
 }
