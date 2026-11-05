@@ -78,10 +78,20 @@ phía trước, cần thiết để các truy vấn Card hiện tại tương th
 Các kiểm thử tích hợp PostgreSQL áp dụng và xác minh migration này trên
 database disposable.
 
+`0005_gigantic_bucky.sql` bổ sung `card_assignees` và `card_comments`, hai bảng
+đã có trong source schema và được các repository PBI-016/PBI-018 sử dụng nhưng
+chưa có trong snapshot/migration trước đó. Migration này yêu cầu `cards`,
+`boards`, `board_members` và `users` đã tồn tại đúng cấu trúc. Kiểm thử
+PostgreSQL comments hiện tạo bảng trực tiếp từ source schema nên không chứng
+minh migration đã được áp dụng.
+
 Lệnh đối chiếu `db:migrate` được hỗ trợ không áp dụng migration 0003 hoặc
-0004; không áp dụng journal gốc lên database đã đối chiếu hoặc database hiện
-có. Vì vậy không được đưa API Card/Due Date vào vận hành với schema thiếu các
-bảng Card/List hoặc cột `cards.due_date`. Việc bổ sung migration không tự động
+0004/0005; không áp dụng journal gốc lên database đã đối chiếu hoặc database
+hiện có. Ảnh schema hiện tại không có Lists/Cards và một số bảng Board/Card,
+nên chỉ áp dụng 0005 sẽ không sửa được lỗi bình luận: migration 0003 và 0004
+cùng schema phụ thuộc cần được xác minh/applied trước. Vì vậy không được đưa
+API Card/Comments/Due Date vào vận hành với schema thiếu các bảng Card/List,
+`card_comments` hoặc cột `cards.due_date`. Việc bổ sung migration không tự động
 sửa database đang chạy; áp dụng thay đổi cần quy trình triển khai riêng được
 review và phê duyệt.
 
