@@ -54,6 +54,8 @@ describe.skipIf(!testDbUrl)('PBI-018 Card Comments with real PostgreSQL', () => 
   let boardId: string;
   let cardId: string;
   const memberId = randomUUID();
+  const workspaceId = randomUUID();
+  const memberEmail = `member-${memberId}@flowboard.local`;
   let memberToken: string;
 
   beforeAll(async () => {
@@ -75,22 +77,27 @@ describe.skipIf(!testDbUrl)('PBI-018 Card Comments with real PostgreSQL', () => 
       passwords: { hash: async () => 'unused', verify: async () => false },
     });
 
-    const workspaceId = randomUUID();
     boardId = randomUUID();
     const listId = randomUUID();
     cardId = randomUUID();
 
-    await pool.query(`INSERT INTO users (id, full_name, email) VALUES ($1, 'Member User', 'member@flowboard.local')`, [memberId]);
-    await pool.query(`INSERT INTO workspaces (id, name, slug, owner_id) VALUES ($1, 'Workspace', 'ws', $2)`, [workspaceId, memberId]);
+    await pool.query('INSERT INTO users (id, full_name, email) VALUES ($1, $2, $3)', [memberId, 'Member User', memberEmail]);
+    await pool.query('INSERT INTO workspaces (id, name, slug, owner_id) VALUES ($1, $2, $3, $4)',
+      [workspaceId, 'Workspace', `ws-${workspaceId}`, memberId]);
     await pool.query(`INSERT INTO boards (id, workspace_id, name) VALUES ($1, $2, 'Board')`, [boardId, workspaceId]);
     await pool.query(`INSERT INTO board_members (board_id, user_id, role) VALUES ($1, $2, 'Member')`, [boardId, memberId]);
-    await pool.query(`INSERT INTO lists (id, board_id, name, position) VALUES ($1, $2, 'To Do', 1)`, [listId, boardId]);
+    await pool.query(`INSERT INTO lists (id, board_id, title, position) VALUES ($1, $2, 'To Do', 1)`, [listId, boardId]);
     await pool.query(`INSERT INTO cards (id, list_id, title, position) VALUES ($1, $2, 'Card 1', 'a0')`, [cardId, listId]);
   });
 
   afterAll(async () => {
     await app?.close();
-    await pool?.end();
+    try {
+      await pool.query('DELETE FROM workspaces WHERE id = $1', [workspaceId]);
+      await pool.query('DELETE FROM users WHERE id = $1', [memberId]);
+    } finally {
+      await pool.end();
+    }
   });
 
   it('thêm bình luận, cập nhật và xác nhận quan hệ cascade delete trong PostgreSQL', async () => {
@@ -121,8 +128,12 @@ describe.skipIf(!testDbUrl)('PBI-018 Card Comments with real PostgreSQL', () => 
     expect(updated.isEdited).toBe(true);
 
     // 3. Kiểm tra bản ghi trong bảng card_comments
-    const dbRow = await pool.query('SELECT * FROM card_comments WHERE id = $1', [created.id]);
+    const dbRow = await pool.query(
+      'SELECT content, updated_at > created_at AS is_edited FROM card_comments WHERE id = $1',
+      [created.id],
+    );
     expect(dbRow.rows.length).toBe(1);
+    expect(dbRow.rows[0].content).toBe('Bình luận đã được sửa');
     expect(dbRow.rows[0].is_edited).toBe(true);
 
     // 4. Cascade delete: Xóa thẻ -> bình luận phải tự động bị xóa
