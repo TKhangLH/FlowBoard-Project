@@ -197,6 +197,41 @@ mã `VALIDATION_ERROR`, `UNAUTHENTICATED`, `FORBIDDEN`, `BOARD_NOT_FOUND`,
 Mã trạng thái HTTP tương ứng lần lượt là `400`, `401`, `403`, `404`, `404`, `404`, `409`
 và `400`; lỗi chưa xác định ánh xạ thành `500 INTERNAL_ERROR`.
 
+## Activity Log (Nhật ký hoạt động của thẻ)
+
+Nhật ký hoạt động ghi nhận và hiển thị toàn bộ lịch sử tương tác trên thẻ nhằm
+phục vụ việc truy xuất nguồn gốc thay đổi (theo đặc tả `activity_log.feature`).
+Nhật ký là dữ liệu kiểm toán bất biến (audit trail), được hệ thống tự động ghi nhận
+khi xảy ra các hành động trên thẻ: tạo thẻ (`CARD_CREATED`), đổi tên thẻ (`CARD_RENAMED`),
+di chuyển thẻ sang List khác (`CARD_MOVED`), cập nhật mô tả (`CARD_DESCRIPTION_UPDATED`)
+và thay đổi hạn chót (`CARD_DUE_DATE_UPDATED`). Client không có API tạo/sửa/xóa trực tiếp.
+
+| Phương thức và đường dẫn | Yêu cầu | Phản hồi thành công |
+|---|---|---|
+| `GET /api/cards/:cardId/activities` | Không có phần thân; query param `limit` (tùy chọn, 1..100, mặc định 50) | `200 { "data": ActivityLogDto[] }` |
+
+`ActivityLogDto` có dạng:
+- `id`: UUID của bản ghi hoạt động.
+- `cardId`: UUID của thẻ tương ứng.
+- `actorId`: UUID người dùng thực hiện thao tác.
+- `actorName`: Tên hiển thị của người thực hiện tại thời điểm thao tác (VD: "Admin User", "Member User").
+- `type`: Loại hoạt động, gồm `"CARD_CREATED"`, `"CARD_RENAMED"`, `"CARD_MOVED"`, `"CARD_DESCRIPTION_UPDATED"`, `"CARD_DUE_DATE_UPDATED"`.
+- `content`: Chuỗi mô tả hoạt động chuẩn hóa hiển thị trên giao diện (khớp định dạng các kịch bản BDD).
+- `metadata` (tùy chọn): Dữ liệu ngữ cảnh chi tiết (`oldTitle`, `newTitle`, `fromListTitle`, `toListTitle`, `oldDueDate`, `newDueDate`,...).
+- `createdAt`: Chuỗi timestamp ISO-8601 UTC ghi nhận thời điểm thao tác.
+
+Danh sách phản hồi luôn được sắp xếp theo thời gian mới nhất ở trên cùng (`createdAt DESC`).
+Mọi thành viên thuộc Board chứa thẻ (`Admin`, `Member`, `Observer`) đều có quyền đọc nhật ký hoạt động.
+Người dùng không thuộc Board bị từ chối với `403 FORBIDDEN`. Thẻ không tồn tại trả về `404 CARD_NOT_FOUND`.
+
+| Mã trạng thái HTTP | Mã lỗi |
+|---|---|
+| `400` | `VALIDATION_ERROR`, `INVALID_REQUEST` |
+| `401` | `UNAUTHENTICATED` |
+| `403` | `FORBIDDEN` |
+| `404` | `CARD_NOT_FOUND`, `BOARD_NOT_FOUND` |
+| `500` | `INTERNAL_ERROR` |
+
 ## Tuyến chỉ dùng trong kiểm thử và các API chưa thuộc hợp đồng
 
 `authorization/memberApi.ts` có các thao tác List/Card tùy chọn dành cho

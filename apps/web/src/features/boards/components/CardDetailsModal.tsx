@@ -4,8 +4,8 @@ import { Modal } from '../../../shared/components/Modal'
 import type { Board, BoardCardItem } from '../types/board.types'
 import { canEditLabels, labelData, labelsForCard, LABELS_UNSAVED } from '../labels/labelData'
 import { LabelBadge } from '../labels/LabelBadge'
-
-/** Shared Card shell: future PBI-016/017 sections are composed through children. */
+import { CardChecklists } from '../checklists/CardChecklists'
+import { CardDueDate } from '../due-date/CardDueDate'
 export function CardDetailsModal({ board, card, onClose, children }: {
   board: Board; card: BoardCardItem; onClose: () => void; children?: ReactNode
 }) {
@@ -38,6 +38,8 @@ export function CardDetailsModal({ board, card, onClose, children }: {
       </fieldset>}
       {error && <p role="alert">{error}</p>}
     </section>
+    <CardChecklists board={board} card={card} />
+    <CardDueDate board={board} card={card} />
     {children}
   </Modal>
 }

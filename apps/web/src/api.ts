@@ -16,6 +16,8 @@ export class ApiError extends Error {
 }
 
 interface ApiRequestOptions {
+  isSessionCurrent?: () => boolean
+  refreshScope?: unknown
   accessToken?: string | null
   onAccessToken?: (token: string) => void
   onUnauthorized?: () => void
@@ -32,9 +34,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
-let refreshRequest: Promise<string | null> | null = null
+const refreshRequests = new Map<unknown, Promise<string | null>>()
 
-async function refreshAccessToken(): Promise<string | null> {
+async function refreshAccessToken(scope?: unknown): Promise<string | null> {
+  let refreshRequest = refreshRequests.get(scope)
   if (!refreshRequest) {
     refreshRequest = fetch('/api/auth/refresh', {
       method: 'POST',
@@ -54,8 +57,9 @@ async function refreshAccessToken(): Promise<string | null> {
         throw new Error('API refresh response did not contain an access token.')
       })
       .finally(() => {
-        refreshRequest = null
+        refreshRequests.delete(scope)
       })
+    refreshRequests.set(scope, refreshRequest)
   }
 
   return refreshRequest
@@ -99,7 +103,13 @@ export async function apiRequest<T>(
   init: RequestInit = {},
   options: ApiRequestOptions = {},
 ): Promise<T> {
+  const checkSession = () => {
+    if (options.isSessionCurrent && !options.isSessionCurrent()) {
+      throw new ApiError('Phiên đăng nhập đã thay đổi. Vui lòng thử lại.', 409, 'SESSION_CHANGED')
+    }
+  }
   const send = (accessToken?: string | null) => {
+    checkSession()
     const headers = new Headers(init.headers)
     if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`)
 
@@ -108,16 +118,20 @@ export async function apiRequest<T>(
   }
 
   let response = await send(options.accessToken)
+  checkSession()
   if (response.status === 401 && options.refreshOnUnauthorized !== false) {
-    const refreshedToken = await refreshAccessToken()
+    const refreshedToken = await refreshAccessToken(options.refreshScope)
+    checkSession()
     if (refreshedToken) {
       options.onAccessToken?.(refreshedToken)
       response = await send(refreshedToken)
+      checkSession()
     }
   }
 
   if (!response.ok) {
     const error = await toApiError(response)
+    checkSession()
     if (error.status === 401) options.onUnauthorized?.()
     throw error
   }

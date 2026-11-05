@@ -1,0 +1,1 @@
+ALTER TABLE "cards" ADD COLUMN "due_date" timestamp with time zone;
