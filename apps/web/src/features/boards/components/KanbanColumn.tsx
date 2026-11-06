@@ -21,7 +21,6 @@ export interface KanbanColumnProps {
   canUpdate?: boolean
   canDelete?: boolean
   canCreateCard?: boolean
-  canUpdateCard?: boolean
 }
 
 const DOT_COLORS = ['bg-indigo-400', 'bg-sky-400', 'bg-amber-400', 'bg-emerald-400', 'bg-rose-400']
@@ -33,13 +32,11 @@ export function KanbanColumn({
   canUpdate = true,
   canDelete = true,
   canCreateCard = false,
-  canUpdateCard = canUpdate,
 }: KanbanColumnProps) {
   const headingId = `list-title-${list.id}`
   const dotColor = DOT_COLORS[index % DOT_COLORS.length]
 
   const [isEditing, setIsEditing] = useState(false)
-  const [editingCardId, setEditingCardId] = useState<string | null>(null)
   const [titleInput, setTitleInput] = useState(list.title)
   const [renameError, setRenameError] = useState<string | null>(null)
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false)
@@ -268,15 +265,7 @@ export function KanbanColumn({
           </div>
         )}
 
-        <DroppableCardList
-          boardId={boardId}
-          list={list}
-          canUpdateCard={canUpdateCard}
-          isCardEditing={(cardId) => editingCardId === cardId && canUpdateCard}
-          onCardEditChange={(cardId, editing) => {
-            setEditingCardId((prev) => (editing ? cardId : prev === cardId ? null : prev))
-          }}
-        />
+        <DroppableCardList list={list} />
 
         {canCreateCard && <AddCardForm boardId={boardId} listId={list.id} />}
       </section>

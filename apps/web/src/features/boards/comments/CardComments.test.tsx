@@ -125,7 +125,6 @@ beforeEach(() => {
         },
       })
     }
-    if (!path.includes('/comments')) return Promise.resolve({ data: [] })
     const next = commentQueue.shift()
     if (!next) {
       return Promise.resolve({ data: [] })
