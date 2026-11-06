@@ -31,7 +31,6 @@ function KanbanBoardSession({ board, onBack }: KanbanBoardProps) {
   const canUpdateList = canBoard(normalizedRole, 'list:update')
   const canDeleteList = canBoard(normalizedRole, 'list:delete')
   const canCreateCard = canBoard(normalizedRole, 'card:create')
-  const canUpdateCard = canBoard(normalizedRole, 'card:update')
 
   return (
     <CardDetailsContext.Provider value={{ board, openCard: setSelectedCardId }}>
@@ -92,7 +91,6 @@ function KanbanBoardSession({ board, onBack }: KanbanBoardProps) {
             canUpdate={canUpdateList}
             canDelete={canDeleteList}
             canCreateCard={canCreateCard}
-            canUpdateCard={canUpdateCard}
           />
         ))}
 

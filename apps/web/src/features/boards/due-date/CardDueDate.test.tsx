@@ -24,7 +24,7 @@ function LiveBoard() {
   return <KanbanBoard board={current} onBack={() => {}} />
 }
 function openEditor() {
-  fireEvent.click(screen.getByRole('button', { name: 'Mở chi tiết thẻ Alpha' }))
+  fireEvent.click(screen.getByText('Alpha', { exact: true }))
   fireEvent.click(screen.getByRole('button', { name: 'Ngày hết hạn' }))
 }
 function fill(date = input.date, time = input.time) {

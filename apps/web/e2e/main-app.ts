@@ -82,9 +82,6 @@ export async function setupMainApp(page: Page) {
     if (method === 'GET' && /^\/api\/cards\/[^/]+\/activities$/.test(path)) {
       return route.fulfill({ json: { data: [] } })
     }
-    if (method === 'GET' && /^\/api\/cards\/[^/]+\/comments$/.test(path)) {
-      return route.fulfill({ json: { data: [] } })
-    }
     if (method === 'GET' && /^\/api\/cards\/[^/]+\/checklists$/.test(path)) {
       return route.fulfill({ json: { data: { checklists: [] } } })
     }
