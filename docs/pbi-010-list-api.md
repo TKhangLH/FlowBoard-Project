@@ -1,9 +1,13 @@
 # PBI-010 / Issue #39 — List backend contract, phase 1
 
-Status: service ports, an injectable HTTP plugin, and fixture tests. The plugin
-is registered only in tests, NOT by production `buildApp` or `index.ts`.
-No DB adapter or migration exists, and no Board/Card tables are introduced by 010.
-This does not complete Issue #39 or its UI acceptance criteria.
+Current status: the List service, PostgreSQL repository, and HTTP plugin exist.
+`apps/api/index.ts` supplies the List service to `buildApp`, so these routes are
+registered by the production entrypoint. `buildApp` alone only registers the
+routes for dependencies supplied by its caller. The Drizzle source declares
+List/Card tables, but the migration journal has no reviewed child-table
+migration; route registration therefore does not prove database deployment.
+See the canonical [API Contract](./api-contract.md) for current request/response
+shapes and deployment gates.
 
 ## Sources and provisional decisions
 
@@ -25,25 +29,28 @@ The following defaults await team review; they are NOT PO-approved:
 
 No case folding, Unicode normalization or internal-whitespace collapsing is added.
 Renaming to the same trimmed title succeeds. Another Board may reuse the title.
-Fractional indexing for Card remains the process document's direction; this phase
-does not implement Card order, List reorder or Card movement.
+Card ordering and movement are implemented separately; see the canonical API
+Contract for their current wire shape. This phase does not implement List reorder.
 
-## HTTP plugin contract (not mounted in production)
+## HTTP routes (production entrypoint wiring)
 
 `src/routes/list.routes.ts` exports an encapsulated `listRoutes` Fastify plugin
 requiring `{ service }` with the existing List service methods. It requires the
 existing `authenticate` decorator at registration and invokes it on every request.
 Only `request.userId` supplies the actor. It adds no permission policy; the real
-List service still authorizes every action, including direct calls. Tests alone
-inject synthetic repositories/authorization; production wiring remains blocked.
+List service still authorizes every action, including direct calls. Tests use
+synthetic repositories/authorization, while `apps/api/index.ts` wires the
+PostgreSQL List repository/service into the production entrypoint. The HTTP
+contract below is current; production database readiness remains gated on a
+reviewed, registered migration.
 
 All operations require a valid authenticated actor supplied by the auth adapter.
 Never accept actor identity or role from the request body. UUID params and strict
-JSON objects are validated with the schemas in `src/schemas/list.schema.ts`.
+JSON objects are validated with the schemas in `src/services/list.schema.ts`.
 The route adapter must combine validated params/body, not merge unvalidated body
 fields over route IDs. The service independently validates its input for direct callers.
 
-| Method / path | JSON body | Proposed success |
+| Method / path | JSON body | Success |
 | --- | --- | --- |
 | POST `/api/boards/:boardId/lists` | `{ "title": "Todo" }` | 201 `{ "data": ListDto }` |
 | PATCH `/api/boards/:boardId/lists/:listId` | `{ "title": "Backlog" }` | 200 `{ "data": ListDto }` |
@@ -53,10 +60,10 @@ Omitted DELETE body is normalized by the plugin to `{}`. Strings such as
 `"false"` or `"true"` are invalid booleans. Unknown fields are rejected.
 `ListDto` contains UUID `id`, UUID `boardId`, `title`, integer `position`, and ISO
 `createdAt`/`updatedAt`. Service records use `Date`; the plugin serializes them.
-Board reads must return Lists ordered by position. The Board owner must settle
-the read contract; no separate List GET endpoint is implemented here.
+There is no separate List GET endpoint. `GET /api/boards/:boardId` currently
+returns Board metadata only, not Lists; see the canonical API Contract.
 
-Proposed error body: `{ "code": "...", "message": "...", "details"?: { "cardCount": 2 } }`.
+List domain error body: `{ "code": "...", "message": "...", "details"?: { "cardCount": 2 } }`.
 
 | Status | Code / meaning |
 | --- | --- |
@@ -68,12 +75,12 @@ Proposed error body: `{ "code": "...", "message": "...", "details"?: { "cardCoun
 | 409 | `LIST_NOT_EMPTY` — no destructive operation performed |
 | 501 | `LIST_CARD_DELETION_NOT_IMPLEMENTED` — confirmed nonempty deletion is not implemented in phase 1 |
 
-These mappings are implemented inside the unmounted plugin. Its error handler is
+These mappings are implemented inside the List plugin. Its error handler is
 encapsulated and leaves the parent auth/diagnostics handler unchanged. Known
 `ListError` codes map to fixed public messages/statuses, not exception messages.
 Only a safe nonnegative integer Card count is exposed for `LIST_NOT_EMPTY`.
 Unknown errors return generic 503 `SERVICE_UNAVAILABLE`, without exception details.
-Until 009 lands, statusCode/status 401 and 403 are mapped to generic
+StatusCode/status 401 and 403 are mapped to generic
 `UNAUTHENTICATED`/`FORBIDDEN` responses; this boundary does not grant permissions.
 Guard reader 503 remains a generic 503. Confirm the typed mapping with Thuật later.
 
@@ -166,13 +173,18 @@ Backend checks: targeted Vitest List suite, existing non-DB suite, lint, typeche
 and TypeScript build. Do not run entrypoints or import environment-loading DB modules
 at runtime. Tests use Vitest's existing `envDir: false` configuration.
 
-Blocked before production: Board schema/PBI-008; Thuật's PBI-009 authorization
-adapter and role matrix; Card schema/FKs and deletion concurrency; team review of
-defaults; reviewed additive migration path (the current reconciliation runner is
-not a future migration framework); real PostgreSQL adapter and integration tests;
-HTTP wiring with real dependencies. No fake dependency may be registered in production.
+Remaining production gates: reconcile the deployed database baseline; review and
+register migrations matching the current List/Card schema; execute the approved
+migration process in an isolated database; and verify locking, constraints,
+rollback and concurrent writes against PostgreSQL. The production entrypoint
+already wires the route dependencies, but no database migration was run as part
+of this contract alignment.
 
-## Dependency survey: PBI-009 at 8acd0e0 (PR #70 awaiting lead review)
+## Historical dependency survey: PBI-009 at 8acd0e0 (2026-10-29)
+
+This survey records the integration baseline at that time. The current service
+uses the canonical authorization implementation and production entrypoint
+wiring; the API Contract is authoritative for current status.
 
 Reference: `origin/feature/PBI-009-phan-quyen-be` at
 `8acd0e00b38387483825b2fe7e8306403e25f3f6`, inspected with Git show/diff on

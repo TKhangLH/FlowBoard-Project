@@ -10,10 +10,14 @@ import { createBoardRepository } from './src/boards/board.repository.js';
 import { createBoardOperationsRepository } from './src/authorization/operations.repository.js';
 import { createDbBoardReaders } from './src/authorization/repository.js';
 import { createCardPostgresRepository } from './src/cards/card.repository.js';
+import { createCardAssigneePostgresRepository } from './src/cards/card.assignees.repository.js';
 import { createFractionalCardKeyAllocator } from './src/cards/card.allocator.js';
 import { createListPostgresRepository, createListBoardAuthorization } from './src/repositories/list.postgres.repository.js';
 import { createListService } from './src/services/list.service.js';
 import { createLabelRepository } from './src/labels/label.repository.js';
+import { createChecklistPostgresRepository } from './src/checklists/checklist.repository.js';
+import { createActivityRepository } from './src/activities/activity.repository.js';
+import { createCommentPostgresRepository } from './src/comments/comment.repository.js';
 import { startAttemptCleanup } from './src/attempt-cleanup.js';
 
 loadEnv({ path: resolve(process.cwd(), '.env') });
@@ -31,10 +35,14 @@ async function start() {
     const dbReaders = createDbBoardReaders(pool);
     const cardRepo = createCardPostgresRepository(pool);
     const cardAllocator = createFractionalCardKeyAllocator();
+    const cardAssigneeRepo = createCardAssigneePostgresRepository(pool);
     const listRepo = createListPostgresRepository(pool);
     const listAuth = createListBoardAuthorization();
     const listService = createListService(listRepo, listAuth);
     const labelRepo = createLabelRepository(createDatabase(pool));
+    const checklistRepo = createChecklistPostgresRepository(pool);
+    const activityRepo = createActivityRepository(pool);
+    const commentRepo = createCommentPostgresRepository(pool);
     const app = await buildApp({
       config,
       repo,
@@ -43,8 +51,12 @@ async function start() {
       boardOperationsRepo,
       cardRepo,
       cardAllocator,
+      cardAssigneeRepo,
       listService,
       labelRepo,
+      checklistRepo,
+      activityRepo,
+      commentRepo,
       boardRoleReader: dbReaders.roles,
       logger: true,
     });

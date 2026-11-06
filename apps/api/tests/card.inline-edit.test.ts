@@ -151,7 +151,7 @@ describe('[PBI-023] API Sửa nhanh tiêu đề thẻ Inline (PATCH /api/cards/:
 
     expect(response.statusCode).toBe(400);
     const body = response.json();
-    expect(body.message).toBe('Tiêu đề thẻ không được để trống');
+    expect(body.error.message).toBe('Tiêu đề thẻ không được để trống');
     // Đảm bảo tiêu đề cũ không bị thay đổi
     expect(f.getCurrentTitle()).toBe('Thiết kế giao diện Đăng nhập');
   });
@@ -167,7 +167,7 @@ describe('[PBI-023] API Sửa nhanh tiêu đề thẻ Inline (PATCH /api/cards/:
 
     expect(response.statusCode).toBe(400);
     const body = response.json();
-    expect(body.message).toBe('Tiêu đề thẻ không được để trống hoặc chỉ chứa khoảng trắng');
+    expect(body.error.message).toBe('Tiêu đề thẻ không được để trống hoặc chỉ chứa khoảng trắng');
     expect(f.getCurrentTitle()).toBe('Thiết kế giao diện Đăng nhập');
   });
 
@@ -182,7 +182,7 @@ describe('[PBI-023] API Sửa nhanh tiêu đề thẻ Inline (PATCH /api/cards/:
 
     expect(response.statusCode).toBe(400);
     const body = response.json();
-    expect(body.message).toBe('Tiêu đề thẻ quá dài, tối đa 255 ký tự');
+    expect(body.error.message).toBe('Tiêu đề thẻ quá dài, tối đa 255 ký tự');
     expect(f.getCurrentTitle()).toBe('Thiết kế giao diện Đăng nhập');
   });
 
@@ -208,7 +208,7 @@ describe('[PBI-023] API Sửa nhanh tiêu đề thẻ Inline (PATCH /api/cards/:
     });
 
     expect(response.statusCode).toBe(403);
-    expect(response.json().message).toBe('Không đủ quyền thực hiện thao tác.');
+    expect(response.json().error.message).toBe('Không đủ quyền thực hiện thao tác.');
     expect(f.getCurrentTitle()).toBe('Thiết kế giao diện Đăng nhập');
   });
 
@@ -222,7 +222,7 @@ describe('[PBI-023] API Sửa nhanh tiêu đề thẻ Inline (PATCH /api/cards/:
     });
 
     expect(response.statusCode).toBe(403);
-    expect(response.json().message).toBe('Không đủ quyền thực hiện thao tác.');
+    expect(response.json().error.message).toBe('Không đủ quyền thực hiện thao tác.');
     expect(f.getCurrentTitle()).toBe('Thiết kế giao diện Đăng nhập');
   });
 
@@ -238,7 +238,7 @@ describe('[PBI-023] API Sửa nhanh tiêu đề thẻ Inline (PATCH /api/cards/:
     });
 
     expect(response.statusCode).toBe(404);
-    expect(response.json().message).toBe('Không tìm thấy thẻ.');
+    expect(response.json().error.message).toBe('Không tìm thấy thẻ.');
   });
 
   it('từ chối params cardId không phải UUID hợp lệ bằng 400', async () => {
@@ -251,7 +251,7 @@ describe('[PBI-023] API Sửa nhanh tiêu đề thẻ Inline (PATCH /api/cards/:
     });
 
     expect(response.statusCode).toBe(400);
-    expect(response.json().code).toBe('VALIDATION_ERROR');
+    expect(response.json().error.code).toBe('VALIDATION_ERROR');
   });
 
   it('từ chối các trường lạ trong body với 400', async () => {
@@ -264,7 +264,7 @@ describe('[PBI-023] API Sửa nhanh tiêu đề thẻ Inline (PATCH /api/cards/:
     });
 
     expect(response.statusCode).toBe(400);
-    expect(response.json().code).toBe('VALIDATION_ERROR');
+    expect(response.json().error.code).toBe('VALIDATION_ERROR');
   });
 
   it('xử lý lỗi hệ thống bất ngờ: trả về 500 kèm thông báo chuẩn', async () => {
@@ -281,6 +281,6 @@ describe('[PBI-023] API Sửa nhanh tiêu đề thẻ Inline (PATCH /api/cards/:
     });
 
     expect(response.statusCode).toBe(500);
-    expect(response.json().message).toBe('Đã xảy ra lỗi trong quá trình đổi tên. Vui lòng thử lại sau.');
+    expect(response.json().error.message).toBe('Đã xảy ra lỗi trong quá trình đổi tên. Vui lòng thử lại sau.');
   });
 });

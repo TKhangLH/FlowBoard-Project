@@ -1,4 +1,5 @@
 import { ArrowLeft, Shield } from 'lucide-react'
+import { useState } from 'react'
 import type { Board } from '../types/board.types'
 import { countCards } from '../utils/boardStats'
 import { KanbanColumn } from './KanbanColumn'
@@ -7,6 +8,10 @@ import { PageHeading } from '../../../shared'
 import { canBoard, normalizeBoardRole } from '../../board-permissions'
 import { BoardDragDrop } from '../dnd/BoardDragDrop'
 import { boardMoveController } from '../dnd/storePort'
+import { CardDetailsContext } from '../labels/CardDetailsContext'
+import { LabelManagerModal } from '../labels/LabelManagerModal'
+import { CardDetailsModal } from './CardDetailsModal'
+import { LABELS_UNSAVED } from '../labels/labelData'
 
 export interface KanbanBoardProps {
   board: Board
@@ -14,6 +19,13 @@ export interface KanbanBoardProps {
 }
 
 export function KanbanBoard({ board, onBack }: KanbanBoardProps) {
+  return <KanbanBoardSession key={board.id} board={board} onBack={onBack} />
+}
+
+function KanbanBoardSession({ board, onBack }: KanbanBoardProps) {
+  const [selectedCardId, setSelectedCardId] = useState<string | null>(null)
+  const [managingLabels, setManagingLabels] = useState(false)
+  const selectedCard = board.lists.flatMap(list => list.cards).find(card => card.id === selectedCardId)
   const normalizedRole = normalizeBoardRole(board.role)
   const canCreateList = canBoard(normalizedRole, 'list:create')
   const canUpdateList = canBoard(normalizedRole, 'list:update')
@@ -22,6 +34,7 @@ export function KanbanBoard({ board, onBack }: KanbanBoardProps) {
   const canUpdateCard = canBoard(normalizedRole, 'card:update')
 
   return (
+    <CardDetailsContext.Provider value={{ board, openCard: setSelectedCardId }}>
     <BoardDragDrop board={board} controller={boardMoveController}>
     <div className="min-w-0">
       <header className="mb-5 flex min-w-0 flex-col items-start gap-3">
@@ -60,6 +73,11 @@ export function KanbanBoard({ board, onBack }: KanbanBoardProps) {
         </div>
       </header>
 
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <button type="button" className="label-button" onClick={() => setManagingLabels(true)}>Quản lý nhãn</button>
+        {board.labelsUnsaved && <p role="status" className="text-xs">{LABELS_UNSAVED}</p>}
+      </div>
+
       <div
         role="region"
         aria-label={`Các danh sách của bảng ${board.name}`}
@@ -82,5 +100,8 @@ export function KanbanBoard({ board, onBack }: KanbanBoardProps) {
       </div>
     </div>
     </BoardDragDrop>
+    {managingLabels && <LabelManagerModal key={board.id} board={board} onClose={() => setManagingLabels(false)} />}
+    {selectedCard && <CardDetailsModal key={`${board.id}:${selectedCard.id}`} board={board} card={selectedCard} onClose={() => setSelectedCardId(null)} />}
+    </CardDetailsContext.Provider>
   )
 }

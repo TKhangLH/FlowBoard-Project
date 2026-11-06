@@ -128,6 +128,8 @@ function mapApiBoard(board: ApiBoard, existingBoard?: Board): Board {
     description: board.description ?? '',
     role,
     lists: existingBoard?.lists ?? [],
+    labels: existingBoard?.labels,
+    labelsUnsaved: existingBoard?.labelsUnsaved,
   }
 }
 
@@ -679,6 +681,7 @@ export const useBoardStore = create<BoardState>()(
           const newCard: BoardCardItem = {
             id: response.data.id,
             title: response.data.title,
+            position: response.data.position,
           }
 
           set((state) => ({

@@ -254,14 +254,14 @@ describe('PBI-011: Quản lý Card (Thẻ công việc) - Unit tests theo đặc
     const result = await store.addCard(TEST_BOARD_ID, BACKLOG_LIST_ID, 'Thẻ API mode')
 
     expect(result.success).toBe(true)
-    expect(result.card).toEqual({ id: 'card-api-1', title: 'Thẻ API mode' })
+    expect(result.card).toEqual({ id: 'card-api-1', title: 'Thẻ API mode', position: 'a0' })
 
     const backlogList = useBoardStore
       .getState()
       .getBoardById(TEST_BOARD_ID)
       ?.lists.find((l) => l.id === BACKLOG_LIST_ID)
     expect(backlogList?.cards).toHaveLength(3)
-    expect(backlogList?.cards[2]).toEqual({ id: 'card-api-1', title: 'Thẻ API mode' })
+    expect(backlogList?.cards[2]).toEqual({ id: 'card-api-1', title: 'Thẻ API mode', position: 'a0' })
   })
 
   it('Trong API mode: khi API trả lỗi thì không tạo Card cục bộ', async () => {

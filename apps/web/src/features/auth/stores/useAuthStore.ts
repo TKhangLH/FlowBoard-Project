@@ -10,6 +10,10 @@ interface LoginResponse {
   accessToken: string
 }
 
+interface LoginResponseEnvelope {
+  data: LoginResponse
+}
+
 export const useAuthStore = create<AuthState>()(
   persist(
     (set) => ({
@@ -23,7 +27,7 @@ export const useAuthStore = create<AuthState>()(
       login: async (credentials: LoginCredentials): Promise<boolean> => {
         set({ isLoading: true, errorMessage: null, errorCode: null })
         try {
-          const session = await apiRequest<LoginResponse>(
+          const response = await apiRequest<LoginResponseEnvelope>(
             '/api/auth/login',
             {
               method: 'POST',
@@ -34,8 +38,8 @@ export const useAuthStore = create<AuthState>()(
           )
 
           set({
-            user: session.user,
-            token: session.accessToken,
+            user: response.data.user,
+            token: response.data.accessToken,
             isAuthenticated: true,
             isLoading: false,
             errorMessage: null,

@@ -1,10 +1,17 @@
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import type { HTMLAttributes, KeyboardEvent, ReactNode, Ref } from 'react'
 import { Pencil } from 'lucide-react'
 import type { BoardCardItem } from '../types/board.types'
 import { cardTitleSchema } from '../schemas/cardSchema'
 import { CARD_ERROR_MESSAGES, CARD_TITLE_MAX_LENGTH } from '../constants/board.constants'
 import { useBoardStore } from '../stores/useBoardStore'
+import { CardDetailsContext } from '../labels/CardDetailsContext'
+import { LabelBadge } from '../labels/LabelBadge'
+import { labelsForCard } from '../labels/labelData'
+import { isCardDragOrigin } from '../dnd/cardActivation'
+import { DueDateBadge } from '../due-date/DueDateBadge'
+import { DUE_DATE_UNSAVED, isDoneList } from '../due-date/dueDate'
+import { useDueDate } from '../due-date/useDueDate'
 
 interface KanbanCardProps {
   card: BoardCardItem
@@ -14,6 +21,7 @@ interface KanbanCardProps {
   children?: ReactNode
   containerRef?: Ref<HTMLLIElement>
   containerProps?: HTMLAttributes<HTMLLIElement> & { 'data-card-id'?: string; 'data-dragging'?: boolean }
+  isEditing?: boolean
 }
 
 export function KanbanCard({
@@ -24,8 +32,17 @@ export function KanbanCard({
   children,
   containerRef,
   containerProps,
+  isEditing: externalEditing = false,
 }: KanbanCardProps) {
   const [isEditing, setIsEditing] = useState(false)
+  const [pending, setPending] = useState(false)
+  const detailsTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const cancelDetails = () => {
+    if (detailsTimer.current !== null) clearTimeout(detailsTimer.current)
+    detailsTimer.current = null
+  }
+  const active = useRef(false)
+  useEffect(() => { active.current = true; return () => { active.current = false; cancelDetails() } }, [])
   const [draftTitle, setDraftTitle] = useState(card.title)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
@@ -52,7 +69,8 @@ export function KanbanCard({
   }, [isEditingEffective])
 
   const openEditor = () => {
-    if (!canUpdate) return
+    if (!canUpdate || isSubmittingRef.current) return
+    cancelDetails()
     closedRef.current = false
     isSubmittingRef.current = false
     setDraftTitle(card.title)
@@ -62,6 +80,7 @@ export function KanbanCard({
   }
 
   const cancelEditor = () => {
+    if (isSubmittingRef.current) return
     closedRef.current = true
     isSubmittingRef.current = false
     setDraftTitle(card.title)
@@ -94,8 +113,10 @@ export function KanbanCard({
     }
 
     isSubmittingRef.current = true
+    setPending(true)
     try {
       const result = await renameCard(targetBoardId, card.id, parsed.data)
+      if (!active.current) return
       if (result.success) {
         closedRef.current = true
         isSubmittingRef.current = false
@@ -108,13 +129,18 @@ export function KanbanCard({
         inputRef.current?.focus()
       }
     } catch {
+      if (!active.current) return
       isSubmittingRef.current = false
       setErrorMessage(CARD_ERROR_MESSAGES.RENAME_SYSTEM_ERROR)
       inputRef.current?.focus()
+    } finally {
+      isSubmittingRef.current = false
+      if (active.current) setPending(false)
     }
   }
 
   const handleInputKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.nativeEvent.isComposing) return
     if (e.key === 'Enter') {
       e.preventDefault()
       e.stopPropagation()
@@ -126,9 +152,28 @@ export function KanbanCard({
     }
   }
 
+  const { board, openCard } = useContext(CardDetailsContext)
+  const pointerCanOpen = useRef(true)
+  const done = isDoneList(board?.lists.find(list => list.cards.some(item => item.id === card.id)))
+  const overdue = useDueDate(card.dueDate, done)
   return (
     <li
       {...containerProps}
+      data-card-overdue={overdue}
+      onPointerDownCapture={event => {
+        cancelDetails()
+        pointerCanOpen.current = isCardDragOrigin(event.target, event.currentTarget)
+        containerProps?.onPointerDownCapture?.(event)
+      }}
+      onClick={event => {
+        containerProps?.onClick?.(event)
+        if (board && !isEditingEffective && !externalEditing && pointerCanOpen.current && !event.defaultPrevented && isCardDragOrigin(event.target, event.currentTarget)) {
+          if (event.target instanceof Element && event.target.closest('[data-card-title]') && canUpdate) {
+            cancelDetails()
+            detailsTimer.current = setTimeout(() => { detailsTimer.current = null; openCard(card.id) }, 350)
+          } else openCard(card.id)
+        }
+      }}
       ref={containerRef}
       className={`group rounded-lg border p-3 text-sm leading-snug shadow-sm [overflow-wrap:anywhere] ${containerProps?.className ?? ''}`}
       style={{
@@ -136,6 +181,7 @@ export function KanbanCard({
         borderColor: 'var(--clr-border)',
         color: 'var(--clr-text)',
         ...containerProps?.style,
+        ...(overdue ? { borderColor: '#dc2626' } : {}),
       }}
     >
       {children ?? (
@@ -153,6 +199,8 @@ export function KanbanCard({
               onBlur={() => {
                 void submitRename()
               }}
+              readOnly={pending}
+              aria-busy={pending}
               maxLength={CARD_TITLE_MAX_LENGTH}
               aria-label={`Đổi tiêu đề thẻ ${card.title}`}
               aria-invalid={errorMessage ? 'true' : 'false'}
@@ -163,6 +211,7 @@ export function KanbanCard({
                 color: 'var(--clr-text)',
               }}
             />
+            {pending && <p role="status" className="text-xs">Đang lưu tên thẻ…</p>}
             {errorMessage && (
               <p role="alert" className="text-xs text-rose-400">
                 {errorMessage}
@@ -197,6 +246,14 @@ export function KanbanCard({
           </div>
         )
       )}
+      {card.dueDate && <div className="mt-2" aria-live="polite"><DueDateBadge value={card.dueDate} overdue={overdue} /></div>}
+      {card.dueDateUnsaved && <p className="mt-1 text-xs" style={{ color: 'var(--clr-text-muted)' }}>{DUE_DATE_UNSAVED}</p>}
+      {board && <>
+        <div className="mt-2 flex flex-wrap gap-1" aria-label="Nhãn trên thẻ">
+          {labelsForCard(board, card).map(label => <LabelBadge key={label.id} label={label} />)}
+        </div>
+        {!isEditingEffective && !externalEditing && <button type="button" className="label-button mt-2" aria-label={`Mở chi tiết thẻ ${card.title}`} onClick={() => openCard(card.id)}>Chi tiết</button>}
+      </>}
     </li>
   )
 }

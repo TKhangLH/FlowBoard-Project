@@ -58,7 +58,7 @@ describe('Board routes - PBI-008', () => {
     const { app, boardRepo, workspaceRepo, login } = await setupApp();
     const workspaceId = randomUUID();
     vi.mocked(workspaceRepo.getMemberRole).mockResolvedValue('MEMBER');
-    const token = (await login()).json().accessToken;
+    const token = (await login()).json().data.accessToken;
 
     const res = await app.inject({
       method: 'POST',
@@ -76,7 +76,7 @@ describe('Board routes - PBI-008', () => {
     const { app, user, boardRepo, workspaceRepo, login } = await setupApp();
     const workspaceId = randomUUID();
     vi.mocked(workspaceRepo.getMemberRole).mockResolvedValue(null);
-    const token = (await login()).json().accessToken;
+    const token = (await login()).json().data.accessToken;
 
     const res = await app.inject({
       method: 'POST',
@@ -103,7 +103,7 @@ describe('Board routes - PBI-008', () => {
       updatedAt: new Date(),
     });
     boardRepo.members.set('existing', new Set([user.id]));
-    const token = (await login()).json().accessToken;
+    const token = (await login()).json().data.accessToken;
 
     const res = await app.inject({
       method: 'POST',
@@ -113,7 +113,7 @@ describe('Board routes - PBI-008', () => {
     });
 
     expect(res.statusCode).toBe(409);
-    expect(res.json().message).toBe('Tên bảng đã tồn tại trong Workspace này');
+    expect(res.json().error.message).toBe('Tên bảng đã tồn tại trong Workspace này');
     expect(boardRepo.createCallCount).toBe(0);
   });
 
@@ -121,7 +121,7 @@ describe('Board routes - PBI-008', () => {
     const { app, boardRepo, workspaceRepo, login } = await setupApp();
     const workspaceId = randomUUID();
     vi.mocked(workspaceRepo.getMemberRole).mockResolvedValue('MEMBER');
-    const token = (await login()).json().accessToken;
+    const token = (await login()).json().data.accessToken;
 
     const res = await app.inject({
       method: 'POST',
@@ -131,7 +131,7 @@ describe('Board routes - PBI-008', () => {
     });
 
     expect(res.statusCode).toBe(400);
-    expect(res.json().message).toBe('Tên bảng không được để trống hoặc chỉ chứa khoảng trắng');
+    expect(res.json().error.message).toBe('Tên bảng không được để trống hoặc chỉ chứa khoảng trắng');
     expect(boardRepo.createCallCount).toBe(0);
   });
 
@@ -139,7 +139,7 @@ describe('Board routes - PBI-008', () => {
     const { app, boardRepo, workspaceRepo, login } = await setupApp();
     const workspaceId = randomUUID();
     vi.mocked(workspaceRepo.getMemberRole).mockResolvedValue('MEMBER');
-    const token = (await login()).json().accessToken;
+    const token = (await login()).json().data.accessToken;
 
     const res = await app.inject({
       method: 'POST',
@@ -149,7 +149,7 @@ describe('Board routes - PBI-008', () => {
     });
 
     expect(res.statusCode).toBe(400);
-    expect(res.json().message).toBe('Tên bảng quá dài, tối đa 100 ký tự');
+    expect(res.json().error.message).toBe('Tên bảng quá dài, tối đa 100 ký tự');
     expect(boardRepo.createCallCount).toBe(0);
   });
 
@@ -158,7 +158,7 @@ describe('Board routes - PBI-008', () => {
     const workspaceId = randomUUID();
     vi.mocked(workspaceRepo.getMemberRole).mockResolvedValue('MEMBER');
     boardRepo.failCreate = true;
-    const token = (await login()).json().accessToken;
+    const token = (await login()).json().data.accessToken;
 
     const res = await app.inject({
       method: 'POST',
@@ -168,7 +168,7 @@ describe('Board routes - PBI-008', () => {
     });
 
     expect(res.statusCode).toBe(500);
-    expect(res.json().message).toBe('Đã xảy ra lỗi trong quá trình tạo bảng. Vui lòng thử lại sau.');
+    expect(res.json().error.message).toBe('Đã xảy ra lỗi trong quá trình tạo bảng. Vui lòng thử lại sau.');
     expect(boardRepo.boards.size).toBe(0);
   });
 
@@ -196,7 +196,7 @@ describe('Board routes - PBI-008', () => {
     boardRepo.boards.set('b-other', { ...older, id: 'b-other', name: 'Không thuộc về user' });
     boardRepo.members.set('b-other', new Set([otherUserId]));
 
-    const token = (await login()).json().accessToken;
+    const token = (await login()).json().data.accessToken;
     const res = await app.inject({
       method: 'GET',
       url: `/api/workspaces/${workspaceId}/boards`,

@@ -3,6 +3,11 @@ export type BoardRole = 'Admin' | 'Member' | 'Observer'
 export interface BoardCardItem {
   id: string
   title: string
+  /** Opaque ordering key returned by the Card API; absent on legacy/local Cards. */
+  position?: string
+  labelIds?: string[]
+  dueDate?: string | null
+  dueDateUnsaved?: boolean
 }
 
 export interface BoardList {
@@ -19,6 +24,14 @@ export interface Board {
   description?: string
   createdAt?: string
   lists: BoardList[]
+  labels?: BoardLabel[]
+  labelsUnsaved?: boolean
+}
+
+export interface BoardLabel {
+  id: string
+  name: string
+  color: 'red' | 'orange' | 'green' | 'blue' | 'purple' | 'gray'
 }
 
 export interface CreateBoardInput {
