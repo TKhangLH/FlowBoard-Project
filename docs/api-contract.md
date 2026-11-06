@@ -155,6 +155,17 @@ trúc; tham số truy vấn bị từ chối. Di chuyển yêu cầu `targetList
 không, `prevKey`/`nextKey` được chuyển cho bộ cấp khóa phân số. List đích phải
 thuộc cùng Board với Card hiện tại; di chuyển sang Board khác trả
 `400 CROSS_BOARD_MOVE`. Xóa Card không phải route dùng trong production.
+Đổi tên thẻ nhanh (`PATCH /api/cards/:id`) phục vụ tính năng Inline Edit (PBI-023).
+Phần thân yêu cầu `{ "title": string }` (tối đa 255 ký tự sau khi trim). Các quy tắc
+xác thực: nếu `title` để trống (`""`), API trả về `400 VALIDATION_ERROR` kèm thông báo
+`"Tiêu đề thẻ không được để trống"`; nếu `title` chỉ gồm khoảng trắng (`"   "`), API trả về
+`400 VALIDATION_ERROR` kèm thông báo `"Tiêu đề thẻ không được để trống hoặc chỉ chứa khoảng trắng"`;
+nếu vượt quá 255 ký tự, trả về `400 VALIDATION_ERROR` kèm thông báo `"Tiêu đề thẻ quá dài, tối đa 255 ký tự"`.
+Thao tác này chỉ cho phép thành viên Board có vai trò `Admin` hoặc `Member`; thành viên
+vai trò `Observer` bị từ chối với `403 FORBIDDEN` (`"Không đủ quyền thực hiện thao tác."`).
+Nếu thẻ không tồn tại, API trả về `404 CARD_NOT_FOUND` (`"Không tìm thấy thẻ."`). Khi thành công,
+API trả về `200 { "data": CardDto }` kèm header `Cache-Control: no-store` và tự động ghi nhận nhật ký vào Activity Log.
+
 Cập nhật hạn chót (`PATCH /api/cards/:id/due-date`) chỉ cho phép thành viên Board có vai trò
 `Admin` hoặc `Member`; thành viên vai trò `Observer` bị từ chối với `403 FORBIDDEN`.
 
