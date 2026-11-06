@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { CARD_TITLE_MAX_LENGTH, CARD_ERROR_MESSAGES } from '../constants/board.constants'
+import { serverPositionSchema } from '../dnd/position'
 
 export const cardTitleSchema = z
   .string({
@@ -46,3 +47,10 @@ export const updateCardTitleSchema = z.object({
 
 export type CreateCardSchemaType = z.infer<typeof createCardSchema>
 export type UpdateCardTitleSchemaType = z.infer<typeof updateCardTitleSchema>
+
+// Legacy callers may omit dueDate, but identity, title and order are mandatory.
+export const renameCardResponseSchema = z.object({ data: z.object({
+  id: z.string().min(1), listId: z.string().min(1), title: cardTitleSchema,
+  position: serverPositionSchema, dueDate: z.iso.datetime().nullable().optional(),
+  createdAt: z.iso.datetime(), updatedAt: z.iso.datetime(),
+}) })

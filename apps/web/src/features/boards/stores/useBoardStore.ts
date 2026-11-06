@@ -11,12 +11,15 @@ import {
   MAX_CARDS_PER_LIST,
   CARD_ERROR_MESSAGES,
 } from '../constants/board.constants'
-import { createCardSchema, updateCardTitleSchema } from '../schemas/cardSchema'
+import { createCardSchema, updateCardTitleSchema, renameCardResponseSchema } from '../schemas/cardSchema'
 import { isMockMode } from '../../../dataMode'
 import { apiRequest, ApiError } from '../../../api'
 import { useAuthStore } from '../../auth/stores/useAuthStore'
 import { canBoard, normalizeBoardRole } from '../../board-permissions'
+import { serverPositionSchema } from '../dnd/position'
 
+
+const pendingRenames = new Set<string>()
 
 let cardIdSequence = 0
 
@@ -758,52 +761,59 @@ export const useBoardStore = create<BoardState>()(
           return { success: true, card: updatedCard }
         }
 
+        const key = JSON.stringify([boardId, cardId])
+        if (pendingRenames.has(key)) return { success: false, error: 'Đang lưu tên thẻ. Vui lòng chờ.' }
+        pendingRenames.add(key)
+        const session = useAuthStore.getState()
+        let token = session.token
+        let stale = false
+        let refreshing = false
+        const isSessionCurrent = () => !stale && useAuthStore.getState().token === token
+        const stopAuth = useAuthStore.subscribe((state, previous) => {
+          if (state.user !== previous.user || state.isAuthenticated !== previous.isAuthenticated
+            || (!refreshing && state.token !== previous.token)) stale = true
+        })
+        const stopBoard = useBoardStore.subscribe((state, previous) => {
+          const latest = state.boards.find(item => item.id === boardId)
+          const currentCard = latest?.lists.flatMap(list => list.cards).find(item => item.id === cardId)
+          if (!latest || latest.workspaceId !== board.workspaceId || !currentCard
+            || !canBoard(normalizeBoardRole(latest.role), 'card:update')
+            || currentCard.title !== existingCard.title || state.currentBoardId !== previous.currentBoardId) stale = true
+        })
         try {
-          const session = useAuthStore.getState()
-          const response = await apiRequest<CreateCardResponse>(
-            `/api/cards/${encodeURIComponent(parsed.data.cardId)}`,
+          const response = await apiRequest<unknown>(
+            '/api/cards/' + encodeURIComponent(cardId),
+            { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: parsed.data.title }) },
             {
-              method: 'PATCH',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ title: parsed.data.title }),
-            },
-            {
-              accessToken: session.token,
-              onAccessToken: (token) => useAuthStore.setState({ token }),
-              onUnauthorized: () =>
-                useAuthStore.setState({
-                  user: null,
-                  token: null,
-                  isAuthenticated: false,
-                }),
+              accessToken: token, isSessionCurrent, refreshScope: session,
+              onAccessToken: value => {
+                refreshing = true
+                try { token = value; useAuthStore.setState({ token: value }) } finally { refreshing = false }
+              },
+              onUnauthorized: () => useAuthStore.setState({ user: null, token: null, isAuthenticated: false }),
             },
           )
-
-          const updatedTitle = response?.data?.title ?? parsed.data.title
-          const updatedCard: BoardCardItem = {
-            ...existingCard,
-            title: updatedTitle,
+          if (!isSessionCurrent()) throw new ApiError('Thẻ, quyền hoặc phiên đăng nhập đã thay đổi. Vui lòng thử lại.', 409, 'STALE_RESPONSE')
+          const result = renameCardResponseSchema.safeParse(response)
+          const current = get().getBoardById(boardId)
+          if (!result.success || result.data.data.id !== cardId || result.data.data.title !== parsed.data.title
+            || !current?.lists.some(list => list.id === result.data.data.listId)) {
+            throw new ApiError('Phản hồi đổi tên thẻ không hợp lệ.', 502, 'INVALID_RESPONSE')
           }
-
-          set((state) => ({
-            boards: state.boards.map((b) =>
-              b.id === parsed.data.boardId
-                ? {
-                    ...b,
-                    lists: b.lists.map((l) => ({
-                      ...l,
-                      cards: l.cards.map((c) =>
-                        c.id === parsed.data.cardId ? { ...c, title: updatedTitle } : c
-                      ),
-                    })),
-                  }
-                : b
-            ),
-          }))
-
-          return { success: true, card: updatedCard }
+          const dto = result.data.data
+          // Stop observing before our own commit; patch the latest Card in its current List.
+          stopBoard()
+          set(state => ({ boards: state.boards.map(item => item.id !== boardId ? item : {
+            ...item, lists: item.lists.map(list => ({ ...list, cards: list.cards.map(card => card.id !== cardId ? card : {
+              ...card, title: dto.title,
+              ...(!serverPositionSchema.safeParse(card.position).success && list.id === dto.listId ? { position: dto.position } : {}),
+            }) })),
+          }) }))
+          return { success: true, card: { ...existingCard, title: dto.title } }
         } catch (error) {
-          return { success: false, error: getApiErrorMessage(error) }
+          return { success: false, error: error instanceof ApiError ? error.message : getApiErrorMessage(error) }
+        } finally {
+          stopAuth(); stopBoard(); pendingRenames.delete(key)
         }
       },
     }),
