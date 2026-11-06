@@ -9,6 +9,7 @@ import { CardComments } from '../comments/CardComments'
 import { CardDueDate } from '../due-date/CardDueDate'
 import { CardActivityLog } from '../activity/CardActivityLog'
 import { CardTitleEditor } from '../activity/CardTitleEditor'
+import { CardAssignees } from '../assignees/CardAssignees'
 export function CardDetailsModal({ board, card, onClose, children }: {
   board: Board; card: BoardCardItem; onClose: () => void; children?: ReactNode
 }) {
@@ -44,6 +45,7 @@ export function CardDetailsModal({ board, card, onClose, children }: {
       </fieldset>}
       {error && <p role="alert">{error}</p>}
     </section>
+    <CardAssignees key={`${board.id}:${card.id}`} board={board} card={card} />
     <CardChecklists board={board} card={card} />
     <CardDueDate board={board} card={card} onSaved={refreshActivities} />
     <CardComments board={board} card={card} />

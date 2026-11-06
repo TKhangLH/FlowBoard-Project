@@ -1,3 +1,4 @@
+import { mockAssigneeRequest } from './assignees'
 import { canWriteComments, commentRequestSchema, getInitials, type CardCommentDto } from '../features/boards/comments/comment'
 import { canEditDueDate, isDoneList, isOverdue } from '../features/boards/due-date/dueDate'
 import { mockDueDateId } from './dueDateIds'
@@ -136,6 +137,8 @@ async function findCommentBoard(cardId: string) {
 export async function mockApiRequest(path: string, init: RequestInit): Promise<Response> {
   const url = new URL(path, 'http://localhost')
   const method = (init.method ?? 'GET').toUpperCase()
+  const assigneeResponse = await mockAssigneeRequest(url.pathname, init)
+  if (assigneeResponse) return assigneeResponse
 
   const activitiesMatch = /^\/api\/cards\/([^/]+)\/activities$/.exec(url.pathname)
   if (activitiesMatch && method === 'GET') {
