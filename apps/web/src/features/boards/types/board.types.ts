@@ -8,6 +8,19 @@ export interface BoardCardItem {
   labelIds?: string[]
   dueDate?: string | null
   dueDateUnsaved?: boolean
+  assignees?: CardAssignee[]
+}
+
+export interface CardAssignee {
+  id: string
+  fullName: string
+  email: string
+  avatarUrl: string | null
+  initials: string
+}
+
+export interface AssignableMember extends CardAssignee {
+  role: string
 }
 
 export interface BoardList {

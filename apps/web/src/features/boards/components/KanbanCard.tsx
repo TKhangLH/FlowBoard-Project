@@ -12,6 +12,7 @@ import { isCardDragOrigin } from '../dnd/cardActivation'
 import { DueDateBadge } from '../due-date/DueDateBadge'
 import { DUE_DATE_UNSAVED, isDoneList } from '../due-date/dueDate'
 import { useDueDate } from '../due-date/useDueDate'
+import { AssigneeAvatars } from '../assignees/AssigneeAvatars'
 
 interface KanbanCardProps {
   card: BoardCardItem
@@ -248,6 +249,7 @@ export function KanbanCard({
       )}
       {card.dueDate && <div className="mt-2" aria-live="polite"><DueDateBadge value={card.dueDate} overdue={overdue} /></div>}
       {card.dueDateUnsaved && <p className="mt-1 text-xs" style={{ color: 'var(--clr-text-muted)' }}>{DUE_DATE_UNSAVED}</p>}
+      <AssigneeAvatars members={card.assignees} />
       {board && <>
         <div className="mt-2 flex flex-wrap gap-1" aria-label="Nhãn trên thẻ">
           {labelsForCard(board, card).map(label => <LabelBadge key={label.id} label={label} />)}
