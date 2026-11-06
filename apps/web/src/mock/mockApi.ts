@@ -1,3 +1,5 @@
+import { mockAssigneeRequest } from './assignees'
+
 interface MockWorkspace {
   id: string
   name: string
@@ -62,6 +64,8 @@ function parseBody(body: BodyInit | null | undefined): unknown {
 export async function mockApiRequest(path: string, init: RequestInit): Promise<Response> {
   const url = new URL(path, 'http://localhost')
   const method = (init.method ?? 'GET').toUpperCase()
+  const assigneeResponse = await mockAssigneeRequest(url.pathname, init)
+  if (assigneeResponse) return assigneeResponse
 
   if (url.pathname === '/api/auth/login' && method === 'POST') {
     const body = parseBody(init.body)

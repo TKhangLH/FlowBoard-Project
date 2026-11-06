@@ -5,6 +5,8 @@ import type { BoardCardItem } from '../types/board.types'
 import { cardTitleSchema } from '../schemas/cardSchema'
 import { CARD_ERROR_MESSAGES, CARD_TITLE_MAX_LENGTH } from '../constants/board.constants'
 import { useBoardStore } from '../stores/useBoardStore'
+import { AssigneeAvatars } from '../assignees/AssigneeAvatars'
+import { CardDetailsModal } from './CardDetailsModal'
 
 interface KanbanCardProps {
   card: BoardCardItem
@@ -26,6 +28,7 @@ export function KanbanCard({
   containerProps,
 }: KanbanCardProps) {
   const [isEditing, setIsEditing] = useState(false)
+  const [detailsOpen, setDetailsOpen] = useState(false)
   const [draftTitle, setDraftTitle] = useState(card.title)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
@@ -41,6 +44,8 @@ export function KanbanCard({
       '',
   )
   const targetBoardId = boardId ?? fallbackBoardId
+  const board = useBoardStore(state => state.boards.find(item => item.id === targetBoardId))
+  const liveCard = board?.lists.flatMap(list => list.cards).find(item => item.id === card.id)
 
   const isEditingEffective = isEditing && canUpdate
 
@@ -197,6 +202,10 @@ export function KanbanCard({
           </div>
         )
       )}
+      <AssigneeAvatars members={card.assignees} />
+      {!isEditingEffective && board && <button type="button" data-no-drag className="mt-3 rounded border border-indigo-400/30 px-2 py-1 text-xs"
+        aria-label={`Mở chi tiết thẻ ${card.title}`} onClick={event => { event.stopPropagation(); setDetailsOpen(true) }}>Chi tiết</button>}
+      {detailsOpen && board && liveCard && <CardDetailsModal board={board} card={liveCard} onClose={() => setDetailsOpen(false)} />}
     </li>
   )
 }
