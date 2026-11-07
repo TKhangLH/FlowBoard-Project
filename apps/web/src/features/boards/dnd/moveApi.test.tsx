@@ -185,16 +185,14 @@ describe('move API integration (simulated HTTP, no real database)', () => {
     expect(boardMoveController.getState(board().id).message).toContain('Thứ tự thẻ không khớp')
   })
 
-  it('surfaces the BE rejection of a negative key before a0 and restores ordering', async () => {
+  it('saves the fractional key generated before a0 and accepts it in the API response', async () => {
     board().lists[1].cards = [{ id: other, title: 'Minimum', position: 'a0' }]
-    const before = structuredClone(board())
-    const transport = vi.fn().mockResolvedValue(json({ error: { code: 'ORDER_UNAVAILABLE', message: 'Không thể cấp thứ tự thẻ.' } }, 500))
+    const transport = vi.fn().mockResolvedValue(json({ data: dto({ position: 'Zz' }) }))
     vi.stubGlobal('fetch', transport)
     await boardMoveController.open(board().id)
-    expect(await move()).toBe(false)
+    expect(await move()).toBe(true)
     expect(JSON.parse(transport.mock.calls[0][1].body)).toEqual({ targetListId: doing, position: 'Zz' })
-    expect(board()).toEqual(before)
-    expect(boardMoveController.getState(board().id).message).toContain('Không thể cấp thứ tự thẻ.')
+    expect(card().position).toBe('Zz')
   })
 
   it('rolls back on final 401 even when shared unauthorized handling logs the actor out', async () => {

@@ -166,6 +166,20 @@ describe('[PBI-012] API Kéo-thả và Di chuyển Thẻ (PATCH /api/cards/:id/m
       expect(response.json().data.listId).toBe(f.targetListId);
     });
 
+    it('accepts and persists the uppercase fractional key generated before a0', async () => {
+      const f = await fixture('Member');
+      const response = await f.app.inject({
+        method: 'PATCH',
+        url: f.url,
+        headers: f.headers,
+        payload: { targetListId: f.targetListId, position: 'Zz' },
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.json().data.position).toBe('Zz');
+      expect(f.getCurrentPosition()).toBe('Zz');
+    });
+
     it('đổi vị trí thẻ trong cùng một cột bằng Fractional Indexing (nextKey: a0)', async () => {
       const f = await fixture('Member');
       const response = await f.app.inject({

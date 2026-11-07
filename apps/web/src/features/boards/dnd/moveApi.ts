@@ -8,7 +8,7 @@ import { serverPositionSchema, fractionalPositionSchema, positionForMove } from 
 const uuid = z.string().uuid()
 export const moveCardPayloadSchema = z.object({ targetListId: uuid, position: fractionalPositionSchema }).strict()
 const cardResponse = z.object({ data: z.object({
-  id: uuid, listId: uuid, title: z.string(), position: serverPositionSchema,
+  id: uuid, listId: uuid, title: z.string(), position: z.union([serverPositionSchema, fractionalPositionSchema]),
   dueDate: z.iso.datetime().nullable(),
   createdAt: z.iso.datetime(), updatedAt: z.iso.datetime(),
 }) })
