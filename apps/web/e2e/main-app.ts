@@ -23,11 +23,16 @@ export async function setupMainApp(page: Page) {
     localStorage.setItem('flowboard-auth-storage-v2', JSON.stringify({ version: 0, state: {
       user: { id: 'synthetic-actor', name: 'Synthetic Actor' }, token: null, isAuthenticated: true,
     } }))
-    localStorage.setItem('flowboard-boards-storage-api', JSON.stringify({ version: 0, state: { boards: [board] } }))
+    if (!localStorage.getItem('flowboard-boards-storage-api')) localStorage.setItem('flowboard-boards-storage-api', JSON.stringify({ version: 0, state: { boards: [board] } }))
   }, cachedBoard)
   const network = { role: 'Member' as string | null, writes: [] as string[], unexpected: [] as string[],
     async open(role: string | null = 'Member') {
       network.role = role
+      // Explicit fixture resets start each role scenario with the same Cards.
+      // addInitScript only seeds an empty cache, so an actual F5 retains writes.
+      if (page.url().startsWith('http://127.0.0.1:4178')) await page.evaluate(board => {
+        localStorage.setItem('flowboard-boards-storage-api', JSON.stringify({ version: 0, state: { boards: [board] } }))
+      }, cachedBoard)
       await page.goto('/')
       const metadataLoaded = page.waitForResponse(response => new URL(response.url()).pathname === `/api/workspaces/${cachedBoard.workspaceId}/boards`)
       await page.getByRole('heading', { name: 'Synthetic Workspace', exact: true }).click()
@@ -74,7 +79,9 @@ export async function setupMainApp(page: Page) {
       expect(card).toBeDefined()
       const targetListId = body.targetListId ?? body.listId!
       expect(Object.values(listIds)).toContain(targetListId)
-      const position = await allocator.allocateBetween(body.prevKey ?? null, body.nextKey ?? null)
+      expect(typeof body.position).toBe('string')
+      expect(allocator.isValid(body.position)).toBe(true)
+      const position = body.position!
       const now = '2026-11-05T10:00:00.000Z'
       return route.fulfill({ json: { data: { id: move[1], listId: targetListId, title: card!.title,
         position, dueDate: null, createdAt: now, updatedAt: now } } })

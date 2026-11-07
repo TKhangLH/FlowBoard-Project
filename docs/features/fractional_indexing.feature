@@ -23,9 +23,14 @@ Feature: Fractional Indexing cho vị trí thẻ
     When Người dùng tải lại trang (F5)
     Then Danh sách thẻ hiển thị chính xác theo thứ tự đã được kéo thả trước đó
 
+  Scenario: Chèn thẻ trước khóa vị trí nhỏ nhất "a0"
+    Given Cột "Cần làm" có thẻ đầu tiên với position "a0"
+    When Người dùng kéo một thẻ khác lên trước thẻ đó
+    Then Hệ thống tạo một khóa fractional hợp lệ nhỏ hơn "a0" (ví dụ: "Zz")
+    And API chấp nhận và lưu position mới mà không cập nhật lại position của thẻ khác
+
   Scenario: Xử lý tình huống biên khi chuỗi position bị tràn hoặc quá dài
     Given Hệ thống đã áp dụng Fractional Indexing để quản lý vị trí thẻ
     And Có một trường hợp mà thuật toán Fractional Indexing tạo ra chuỗi position quá dài hoặc gần tràn
     When Hệ thống cố gắng lưu chuỗi position đó
     Then Hệ thống phải xử lý thành công (ví dụ: tái cân bằng, tái tạo lại index một cách an toàn) mà không gây lỗi hoặc mất dữ liệu
-

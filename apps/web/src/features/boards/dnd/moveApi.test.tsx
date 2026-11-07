@@ -46,7 +46,7 @@ describe('move API integration (simulated HTTP, no real database)', () => {
     const transport = vi.fn(async (path: string, init: RequestInit) => {
       if (path === `/api/cards/${id}/move`) {
         expect(init.method).toBe('PATCH')
-        expect(JSON.parse(String(init.body))).toEqual({ targetListId: doing, prevKey: null, nextKey: null })
+        expect(JSON.parse(String(init.body))).toEqual({ targetListId: doing, position: 'a0' })
         committed = true
         return json({ data: dto() })
       }
@@ -119,13 +119,13 @@ describe('move API integration (simulated HTTP, no real database)', () => {
     expect(boardMoveController.getState(board().id).message).toContain('Phản hồi di chuyển thẻ không hợp lệ')
   })
 
-  it('sends opaque neighbor keys for insertion between two cards', async () => {
+  it('sends the client-generated position for insertion between two cards', async () => {
     board().lists[1].cards = [{ id: other, title: 'Before', position: 'a0' }, { id: crypto.randomUUID(), title: 'After', position: 'a2' }]
     const transport = vi.fn().mockResolvedValue(json({ data: dto({ position: 'a1' }) }))
     vi.stubGlobal('fetch', transport)
     await boardMoveController.open(board().id)
     expect(await move(1)).toBe(true)
-    expect(JSON.parse(transport.mock.calls[0][1].body)).toEqual({ targetListId: doing, prevKey: 'a0', nextKey: 'a2' })
+    expect(JSON.parse(transport.mock.calls[0][1].body)).toEqual({ targetListId: doing, position: 'a1' })
     expect(board().lists[1].cards.map(item => item.position)).toEqual(['a0', 'a1', 'a2'])
   })
 
@@ -163,13 +163,13 @@ describe('move API integration (simulated HTTP, no real database)', () => {
     expect(transport).not.toHaveBeenCalled()
   })
 
-  it('moves a legacy Card without its own key into an empty List using only server allocation', async () => {
+  it('moves a legacy Card without its own key into an empty List using client allocation', async () => {
     delete board().lists[0].cards[0].position
     const transport = vi.fn().mockResolvedValue(json({ data: dto() }))
     vi.stubGlobal('fetch', transport)
     await boardMoveController.open(board().id)
     expect(await move()).toBe(true)
-    expect(JSON.parse(transport.mock.calls[0][1].body)).toEqual({ targetListId: doing, prevKey: null, nextKey: null })
+    expect(JSON.parse(transport.mock.calls[0][1].body)).toEqual({ targetListId: doing, position: 'a0' })
     expect(card().position).toBe('a0')
   })
 
@@ -185,16 +185,14 @@ describe('move API integration (simulated HTTP, no real database)', () => {
     expect(boardMoveController.getState(board().id).message).toContain('Thứ tự thẻ không khớp')
   })
 
-  it('surfaces the BE allocation failure before a0 and restores ordering', async () => {
+  it('saves the fractional key generated before a0 and accepts it in the API response', async () => {
     board().lists[1].cards = [{ id: other, title: 'Minimum', position: 'a0' }]
-    const before = structuredClone(board())
-    const transport = vi.fn().mockResolvedValue(json({ error: { code: 'ORDER_UNAVAILABLE', message: 'Không thể cấp thứ tự thẻ.' } }, 500))
+    const transport = vi.fn().mockResolvedValue(json({ data: dto({ position: 'Zz' }) }))
     vi.stubGlobal('fetch', transport)
     await boardMoveController.open(board().id)
-    expect(await move()).toBe(false)
-    expect(JSON.parse(transport.mock.calls[0][1].body)).toEqual({ targetListId: doing, prevKey: null, nextKey: 'a0' })
-    expect(board()).toEqual(before)
-    expect(boardMoveController.getState(board().id).message).toContain('Không thể cấp thứ tự thẻ.')
+    expect(await move()).toBe(true)
+    expect(JSON.parse(transport.mock.calls[0][1].body)).toEqual({ targetListId: doing, position: 'Zz' })
+    expect(card().position).toBe('Zz')
   })
 
   it('rolls back on final 401 even when shared unauthorized handling logs the actor out', async () => {
@@ -236,5 +234,55 @@ describe('move API integration (simulated HTTP, no real database)', () => {
   it('does not run the writer in mock mode', () => {
     vi.mocked(dataMode.isMockMode).mockReturnValue(true)
     expect(cardMoveWriter.enabled()).toBe(false)
+  })
+
+  it('BDD: reorders in the same List with one PATCH and retains order after cache rehydration', async () => {
+    useBoardStore.setState({ boards: [{ ...board(), lists: board().lists.map(list => list.id !== todo ? list : {
+      ...list, cards: [{ id: other, title: 'First', position: 'a0' }, ...list.cards],
+    }) }] })
+    const transport = vi.fn(async (_path: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body))
+      expect(body).toEqual({ targetListId: todo, position: 'a2' })
+      return json({ data: dto({ id: other, listId: todo, position: body.position }) })
+    })
+    vi.stubGlobal('fetch', transport)
+    await boardMoveController.open(board().id)
+    // Move the first Card to the end; only that Card changes its key.
+    expect(await boardMoveController.move(intentAt(board(), other, todo, 1)!)).toBe(true)
+    expect(transport).toHaveBeenCalledTimes(1)
+    expect(transport.mock.calls[0][0]).toBe(`/api/cards/${other}/move`)
+    expect(card().position).toBe('a1')
+    const cached = structuredClone(board())
+    // Persist deliberately reversed arrays: hydration must use keys, not array order.
+    cached.lists[0].cards.reverse()
+    const storage = useBoardStore.persist.getOptions().storage!
+    const name = useBoardStore.persist.getOptions().name!
+    await storage.setItem(name, { version: 0, state: { boards: [cached] } })
+    await useBoardStore.persist.rehydrate()
+    expect(board().lists[0].cards.map(item => item.id)).toEqual([id, other])
+    expect(board().lists[0].cards.map(item => item.position)).toEqual(['a1', 'a2'])
+  })
+
+  it('BDD: saves a position longer than 10,000 characters in a single write', async () => {
+    const prefix = 'a0' + '0'.repeat(10000)
+    board().lists[1].cards = [{ id: other, title: 'Before', position: prefix + '1' },
+      { id: crypto.randomUUID(), title: 'After', position: prefix + '2' }]
+    const transport = vi.fn(async (_path: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body))
+      expect(body.position.length).toBeGreaterThan(10000)
+      expect(body.position > prefix + '1' && body.position < prefix + '2').toBe(true)
+      expect(Object.keys(body).sort()).toEqual(['position', 'targetListId'])
+      return json({ data: dto({ position: body.position }) })
+    })
+    vi.stubGlobal('fetch', transport)
+    await boardMoveController.open(board().id)
+    const pending = move(1)
+    // Position and order both change before the HTTP response.
+    expect(board().lists[1].cards[1].id).toBe(id)
+    expect(card().position!.length).toBeGreaterThan(10000)
+    expect(await pending).toBe(true)
+    expect(transport).toHaveBeenCalledTimes(1)
+    expect(board().lists[1].cards[0].position).toBe(prefix + '1')
+    expect(board().lists[1].cards[2].position).toBe(prefix + '2')
   })
 })

@@ -35,7 +35,7 @@ test('simulated HTTP: real mouse drag PATCH succeeds; reopened Modal GET returns
   await page.route(`**/api/cards/${id}/activities?limit=100`, route => route.fulfill({ json: { data: committed ? [activity] : [] } }))
   await page.route(`**/api/cards/${id}/move`, route => {
     expect(route.request().method()).toBe('PATCH')
-    expect(route.request().postDataJSON()).toEqual({ targetListId: listIds.doing, prevKey: null, nextKey: 'aA' })
+    expect(route.request().postDataJSON()).toEqual({ targetListId: listIds.doing, position: 'a9' })
     committed = true
     patches++
     return route.fulfill({ status: 200, json: { data: dto } })
@@ -79,12 +79,12 @@ test('simulated HTTP: failed mouse drag rolls back and displays error; activitie
   expect(network.unexpected).toEqual([])
 })
 
-test('simulated HTTP: mouse drag into an empty List lets the server allocate and reopening reads CARD_MOVED', async ({ page }) => {
+test('simulated HTTP: mouse drag into an empty List sends a client-generated position and reopening reads CARD_MOVED', async ({ page }) => {
   const network = await setup(page)
   const movedContent = `Synthetic Actor đã di chuyển thẻ '${cardTitles.alpha}' từ 'Cần làm' sang 'Đang thực hiện'`
   let committed = false
   await page.route(`**/api/cards/${id}/move`, route => {
-    expect(route.request().postDataJSON()).toEqual({ targetListId: listIds.empty, prevKey: null, nextKey: null })
+    expect(route.request().postDataJSON()).toEqual({ targetListId: listIds.empty, position: 'a0' })
     committed = true
     return route.fulfill({ json: { data: { ...dto, listId: listIds.empty, position: 'a0' } } })
   })

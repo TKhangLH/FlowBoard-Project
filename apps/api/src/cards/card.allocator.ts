@@ -85,10 +85,35 @@ function calculateMidpoint(left: string, right: string): string {
   return prefixWithA + remA + 'V';
 }
 
+function decrementUppercaseInteger(value: string): string {
+  const head = value[0];
+  const digits = value.slice(1).split('');
+  for (let i = digits.length - 1; i >= 0; i--) {
+    const digit = DIGIT_MAP.get(digits[i])!;
+    if (digit > 0n) {
+      digits[i] = BASE62[Number(digit - 1n)];
+      return head + digits.join('');
+    }
+    digits[i] = BASE62[61];
+  }
+  if (head === 'A') throw new Error('Key boundary reached: no key exists before the minimum key.');
+  const previousHead = String.fromCharCode(head.charCodeAt(0) - 1);
+  if (previousHead < 'Z') digits.push(BASE62[61]);
+  else digits.pop();
+  return previousHead + digits.join('');
+}
+
 export function createFractionalCardKeyAllocator(): FractionalCardKeyAllocator<string> {
   function isValidKey(value: unknown): value is string {
     if (typeof value !== 'string' || value.length < 2) return false;
     const head = value[0];
+    if (head >= 'A' && head <= 'Z') {
+      const integerLength = 'Z'.charCodeAt(0) - head.charCodeAt(0) + 2;
+      return value.length >= integerLength
+        && /^[A-Z][0-9A-Za-z]+$/.test(value)
+        && value[value.length - 1] !== '0'
+        && value !== `A${'0'.repeat(26)}`;
+    }
     if (head < 'a' || head > 'z') return false;
     const expectedIntLength = head.charCodeAt(0) - 97 + 1;
     if (value.length < 1 + expectedIntLength) return false;
@@ -105,6 +130,9 @@ export function createFractionalCardKeyAllocator(): FractionalCardKeyAllocator<s
 
   function getNextKey(lastKey: string): string {
     const head = lastKey[0];
+    // Uppercase-headed keys are the negative integer range used before "a0".
+    // The next positive integer key sorts after every key in that range.
+    if (head >= 'A' && head <= 'Z') return 'a0';
     const intLength = head.charCodeAt(0) - 97 + 1;
     const digits = lastKey.slice(1, 1 + intLength);
     const currentValue = fromBase62(digits);
@@ -158,7 +186,12 @@ export function createFractionalCardKeyAllocator(): FractionalCardKeyAllocator<s
       // Prepend to the beginning: strictly before nextKey
       if (prevKey === null && nextKey !== null) {
         if (nextKey === 'a0') {
-          throw new Error("Key boundary reached: cannot allocate before minimum key 'a0'. Rebalance required.");
+          return 'Zz';
+        }
+        if (nextKey[0] >= 'A' && nextKey[0] <= 'Z') {
+          const integerLength = 'Z'.charCodeAt(0) - nextKey.charCodeAt(0) + 2;
+          const integerPart = nextKey.slice(0, integerLength);
+          return integerPart < nextKey ? integerPart : decrementUppercaseInteger(integerPart);
         }
         return calculateMidpoint('a0', nextKey);
       }

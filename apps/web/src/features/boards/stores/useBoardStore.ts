@@ -16,7 +16,7 @@ import { isMockMode } from '../../../dataMode'
 import { apiRequest, ApiError } from '../../../api'
 import { useAuthStore } from '../../auth/stores/useAuthStore'
 import { canBoard, normalizeBoardRole } from '../../board-permissions'
-import { serverPositionSchema } from '../dnd/position'
+import { serverPositionSchema, sortBoardCards } from '../dnd/position'
 
 
 const pendingRenames = new Set<string>()
@@ -126,14 +126,14 @@ function mapApiBoard(board: ApiBoard, existingBoard?: Board): Board {
   else if (normalized === 'MEMBER') role = 'Member'
   else if (normalized === 'OBSERVER') role = 'Observer'
 
-  return {
+  return sortBoardCards({
     ...board,
     description: board.description ?? '',
     role,
     lists: existingBoard?.lists ?? [],
     labels: existingBoard?.labels,
     labelsUnsaved: existingBoard?.labelsUnsaved,
-  }
+  })
 }
 
 let latestWorkspaceRequestId = 0
@@ -821,6 +821,10 @@ export const useBoardStore = create<BoardState>()(
       name: isMockMode() ? 'flowboard-boards-storage' : 'flowboard-boards-storage-api',
       storage: createJSONStorage(() => safeStorage),
       partialize: (state) => ({ boards: state.boards }),
+      merge: (persisted, current) => {
+        const cached = persisted as { boards?: Board[] } | undefined
+        return { ...current, boards: cached?.boards?.map(board => isMockMode() ? board : sortBoardCards(board)) ?? current.boards }
+      },
     }
   )
 )

@@ -19,6 +19,7 @@ export interface CardMoveAdapter {
 /** Production contract exposes a move response, but no full Board read. */
 export interface CardMoveWriter {
   enabled(): boolean
+  prepare?(intent: MoveCardIntent, before: Board): string
   move(intent: MoveCardIntent, before: Board, signal: AbortSignal): Promise<{ position: string }>
 }
 
