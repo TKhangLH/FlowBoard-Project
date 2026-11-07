@@ -3,9 +3,10 @@ import { apiRequest, ApiError } from '../../../api'
 import { isMockMode } from '../../../dataMode'
 import { useAuthStore } from '../../auth/stores/useAuthStore'
 import type { CardMoveWriter } from './model'
-import { serverPositionSchema } from './position'
+import { serverPositionSchema, fractionalPositionSchema, positionForMove } from './position'
 
 const uuid = z.string().uuid()
+export const moveCardPayloadSchema = z.object({ targetListId: uuid, position: fractionalPositionSchema }).strict()
 const cardResponse = z.object({ data: z.object({
   id: uuid, listId: uuid, title: z.string(), position: serverPositionSchema,
   dueDate: z.iso.datetime().nullable(),
@@ -14,27 +15,14 @@ const cardResponse = z.object({ data: z.object({
 
 export const cardMoveWriter: CardMoveWriter = {
   enabled: () => !isMockMode(),
+  prepare: (intent, before) => positionForMove(before, intent),
   async move(intent, before, signal) {
     const id = uuid.safeParse(intent.cardId)
     const target = uuid.safeParse(intent.targetListId)
     if (!id.success || !target.success) {
       throw new ApiError('Thẻ hoặc danh sách chưa có mã API hợp lệ.', 400, 'INVALID_CARD_ID')
     }
-    const list = before.lists.find(item => item.id === intent.targetListId)
-    const neighborKey = (neighborId: string | null) => {
-      if (neighborId === null) return null
-      const position = list?.cards.find(card => card.id === neighborId)?.position
-      if (!position) throw new ApiError('Thiếu khóa thứ tự của thẻ bên cạnh. API hiện chưa hỗ trợ đọc lại vị trí thẻ cũ.', 400, 'MISSING_POSITION')
-      if (!serverPositionSchema.safeParse(position).success) {
-        throw new ApiError('Khóa thứ tự của thẻ bên cạnh không hợp lệ. API hiện chưa hỗ trợ đọc lại vị trí thẻ cũ.', 400, 'INVALID_POSITION')
-      }
-      return position
-    }
-    const body = { targetListId: target.data,
-      prevKey: neighborKey(intent.previousCardId), nextKey: neighborKey(intent.nextCardId) }
-    if (body.prevKey !== null && body.nextKey !== null && body.prevKey >= body.nextKey) {
-      throw new ApiError('Thứ tự thẻ không khớp với khóa vị trí từ máy chủ. Không thể lưu vị trí này.', 400, 'INVALID_POSITION')
-    }
+    const body = moveCardPayloadSchema.parse({ targetListId: target.data, position: positionForMove(before, intent) })
     const session = useAuthStore.getState()
     let token = session.token
     const isSessionCurrent = () => {

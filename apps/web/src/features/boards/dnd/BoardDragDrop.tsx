@@ -130,7 +130,8 @@ function DragSession({ board, controller, children }: BoardDragDropProps & { con
         clear()
       }
     }}>
-      {state.message && <p role="status" className="mb-2 text-xs" style={{ color: 'var(--clr-text-muted)' }}>
+      {state.message && <p role={state.message.startsWith('Không thể lưu') ? 'alert' : 'status'}
+        className={state.message.startsWith('Không thể lưu') ? 'fixed bottom-4 right-4 z-50 max-w-md rounded-lg border bg-red-950 p-4 text-sm text-white shadow-lg' : 'mb-2 text-xs'}>
         {state.message}
       </p>}
       {state.phase === 'blocked' && <button type="button" className="mb-3 rounded border px-2 py-1 text-sm" onClick={() => void controller.open(board.id)}>Đồng bộ lại thứ tự</button>}

@@ -66,6 +66,20 @@ test('PO scenarios: reorder, placeholder/highlight and transfer into an empty Li
   await expect(page.getByText('Vị trí thẻ chưa lưu lên máy chủ.', { exact: true })).toHaveCount(0)
 })
 
+test('PBI-013: saved drop order survives F5 from the persisted FE cache', async ({ page, network }) => {
+  await start(page, 'beta'); await pointAt(page, 'todo', 'alpha'); await page.mouse.up()
+  await expect.poll(() => cards(page, 'todo')).toEqual(['beta', 'alpha', 'gamma'])
+  await expect(page.getByText('Đang lưu vị trí…')).toHaveCount(0)
+  expect(network.writes).toEqual([`PATCH /api/cards/${cardIds.beta}/move`])
+  // Reload the normal application, then reopen its Board. No List/Card GET
+  // exists in the production contract; this verifies cache hydration only.
+  await page.reload()
+  await page.getByRole('heading', { name: 'Synthetic Workspace', exact: true }).click()
+  await page.getByRole('button', { name: /Dự án FlowBoard.*Xem bảng/ }).click()
+  await expect.poll(() => cards(page, 'todo')).toEqual(['beta', 'alpha', 'gamma'])
+  expect(network.writes).toHaveLength(1)
+})
+
 test('Escape/outside cancel without move requests; add Card and rename List still work', async ({ page, network }) => {
   await start(page, 'alpha'); await pointAt(page, 'empty'); await page.keyboard.press('Escape'); await page.mouse.up()
   await expect.poll(() => cards(page, 'todo')).toEqual(['alpha', 'beta', 'gamma'])

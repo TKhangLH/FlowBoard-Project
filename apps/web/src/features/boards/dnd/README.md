@@ -1,47 +1,45 @@
-# PBI-012 — Card drag/drop on the main application
+# PBI-013: Fractional indexing on the main application
 
-The normal `/` application (localhost:5173 in development) enables Card drag/drop
-for the current Board's Admin/Member roles. No query parameter or special preview
-page is required. Observer, missing and invalid roles are blocked by both the UI
-and the controller action. Roles come from the existing Board loading flow;
-local movement is not evidence of backend authorization.
+Admin/Member can move Cards; Observer and unknown roles remain blocked. The FE
+uses the vendored CC0 fractional-indexing v3.2.0 implementation (see vendor/README.md).
+At Drop, neighbors are selected after removing the moved Card, and
+positionForMove generates a string for the beginning, middle, end or empty List.
+Only the moved Card receives a new key; no list-wide updates or rebalancing writes
+are sent. Long keys remain strings and are neither truncated nor coerced to numbers.
 
-In API mode, `boardMoveController` uses `cardMoveWriter` and the shared API client
-to send `PATCH /api/cards/:id/move` with `{ targetListId, prevKey, nextKey }`.
-Neighbor keys come from server-issued Card `position` values; null denotes an
-edge. The server allocates the moved Card's new key. FE retains that key from the
-validated CardDto response, preserving titles, labels, deadlines and other fields.
-There is no FE-generated activity: reopening Card details reads the server's
-`GET /api/cards/:id/activities` response.
+In API mode the controller immediately projects both order and position, then sends
+one PATCH /api/cards/:id/move with { targetListId, position }. targetListId is
+required by the current contract even for same-List moves. Zod validates the
+nonempty canonical key and UUID before transport. A validated CardDto updates only
+the ordering key, preserving edits, labels, deadlines and other local Card fields.
+One pending move per Board prevents overlapping writes. Failures restore the old
+position and order where still safe, preserve concurrent edits, and show an alert
+toast. Only the shared authentication client may retry after refreshing a token.
+Network failure/abort does not prove the server rolled back its transaction.
 
-One pending write locks movement per Board. HTTP, network and invalid-response
-failures undo the optimistic ordering where it still belongs to that operation,
-preserve concurrent edits, and display an error. Writes are never retried
-automatically except the shared client's token refresh/retry. A network failure
-or abort can happen after server commit; a local rollback does not prove server
-rollback. No full Board/List/Card read endpoint exists in the current contract,
-so this integration does not invent a refetch endpoint or claim F5 verification.
+API metadata mapping, injected snapshot reads and persisted API-cache hydration
+sort Cards by their position. comparePositions maps Base62 symbols to an
+order-preserving decimal alphabet before localeCompare: default localeCompare
+on raw keys would incorrectly reverse aZ and aa. Unknown legacy keys preserve
+their slots and are never inferred from array indexes. Missing/invalid neighbor
+keys block a move with an error. Local mock-mode movement retains its existing
+unsaved behavior; it does not claim server persistence or generate audit activity.
 
-Legacy cached neighbors without `position` fail with an explicit error instead of
-inventing fractional keys. Newly created API Cards retain `position`. API mode
-never falls back to local moves. In mock mode only, movement stays local and
-shows **“Vị trí thẻ chưa lưu lên máy chủ.”**; it does not generate fake activity.
+## Integration limits requiring Backend work
 
-The earlier API Card creation mapping discarded `position`, so persisted Cards
-from that version can still lack it. Do not clear that cache or infer keys from
-array indexes. A moved Card does not need its old key to enter an empty List:
-both boundaries are null and only the server supplies its new key. Inserting next
-to a legacy neighbor remains blocked until an authoritative Card/List read is
-available (neither exists in the current production routes). Invalid Base62 keys
-and reversed/equal boundaries also fail without a write or cache replacement.
-An explicit successful rename can recover that Card's missing/invalid key from
-its CardDto, provided its List still matches; no rename is issued just to read a key.
+- The current BE allocator accepts only lowercase-headed positive keys. Standard
+  fractional-indexing produces Zz before a0. That request is rejected by the BE;
+  the FE rolls back and displays its error. Supporting this boundary requires
+  accepting standard negative keys or providing a transactional rebalance contract.
+  FE cannot fix it while updating only one Card and preserving existing keys.
+- No production GET for Lists/Cards/full Board exists in docs/api-contract.md.
+  F5 tests prove persisted FE-cache restoration, not database reload or cross-device
+  persistence. No undocumented endpoint is called.
+- The BE accepts some noncanonical keys such as a00, which the standard generator
+  cannot use as a neighbor. They remain visible and sortable; a move using them
+  fails safely pending authoritative repair. No client-wide rewrite is attempted.
 
-There is a separate BE allocator limit: `allocateBetween(null, 'a0')` throws
-because it cannot prepend before its minimum key and no rebalance route exists.
-FE sends the actual boundaries and rolls back the rejected move, displaying
-`ORDER_UNAVAILABLE`'s message. This requires a BE change to enable that drop;
-changing fixtures or generating a position in FE is not a production fix.
+## Controller and existing drag interactions
 
 `createMoveController(port, adapter?)` is independently injectable. Without an
 adapter it applies local moves and rechecks the current role/session on every
@@ -112,12 +110,12 @@ click suppression, control exclusions, add-card/focus, List rename and permissio
 overriding cached Admin. Browser tests insert synthetic Card controls/detail/edit
 listeners to check future interaction boundaries without implementing PBI-023.
 It does not test a real API, backend permission enforcement, server conflicts or
-persistence after F5.
+database persistence after F5. The PBI-013 browser case verifies F5 from the FE cache.
 
 `e2e/main-app.ts` seeds synthetic auth state without a token and synthetic cached
 List/Card data with UUIDs and server-style ordering keys. It simulates the existing
 metadata/create/rename/move API responses. Only the test server fixture imports
-the BE schema and key allocator to keep simulated PATCH responses consistent.
+the BE schema and allocator validator to verify the supplied position before echoing it.
 Children must be seeded because the existing backend metadata read does not load
 them. Unknown API requests are aborted and fail the test. Tests assert the expected
 move requests, no writes for canceled/forbidden gestures, and no lost/duplicate Cards.
