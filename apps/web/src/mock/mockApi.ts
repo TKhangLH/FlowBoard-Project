@@ -136,6 +136,25 @@ async function findCommentBoard(cardId: string) {
 
 export async function mockApiRequest(path: string, init: RequestInit): Promise<Response> {
   const url = new URL(path, 'http://localhost')
+  const tableMatch = /^\/api\/boards\/([^/]+)\/cards$/.exec(url.pathname)
+  if (tableMatch && (init.method ?? 'GET') === 'GET') {
+    const { useBoardStore } = await import('../features/boards/stores/useBoardStore')
+    const board = useBoardStore.getState().boards.find(item => item.id === decodeURIComponent(tableMatch[1]))
+    if (!board) return Response.json({ error: { message: 'Không tìm thấy Board.' } }, { status: 404 })
+    const limit = Number(url.searchParams.get('limit') ?? 50)
+    const offset = Number(url.searchParams.get('offset') ?? 0)
+    const cards = board.lists.flatMap(list => list.cards.map(card => ({
+      id: mockDueDateId(card.id), title: card.title,
+      listId: mockDueDateId(list.id), listTitle: list.title, position: card.position ?? 'a0',
+      dueDate: card.dueDate ?? null,
+      assignees: (card.assignees ?? []).map(person => ({ userId: mockDueDateId(person.id), fullName: person.fullName })),
+      labels: (board.labels ?? []).filter(label => card.labelIds?.includes(label.id))
+        .map(label => ({ ...label, id: mockDueDateId(label.id) })),
+    })))
+    // Pagination belongs to this mock server boundary, never to TableView.
+    return Response.json({ data: { cards: cards.slice(offset, offset + limit),
+      nextOffset: offset + limit < cards.length ? offset + limit : null } })
+  }
   const method = (init.method ?? 'GET').toUpperCase()
   const assigneeResponse = await mockAssigneeRequest(url.pathname, init)
   if (assigneeResponse) return assigneeResponse

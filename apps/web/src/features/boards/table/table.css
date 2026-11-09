@@ -1,0 +1,9 @@
+.table-scroll { max-width: 100%; overflow-x: auto; }
+.card-table { width: 100%; min-width: 960px; table-layout: fixed; border-collapse: collapse; }
+.card-table th, .card-table td { padding: 12px 16px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--clr-border); overflow-wrap: anywhere; }
+.card-table th:first-child { width: 28%; }
+.card-table th { background: var(--clr-surface-column); }
+.table-card-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.table-card-title:focus, .table-card-title:hover { white-space: normal; overflow-wrap: anywhere; }
+.table-labels { display: flex; flex-wrap: wrap; gap: 4px; }
+.table-label { border-radius: 4px; padding: 2px 8px; font-size: 12px; }
