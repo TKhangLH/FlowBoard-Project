@@ -14,15 +14,18 @@ import {
 } from './card.schema.js';
 import { CardCreateError, type createCardService } from './card.service.js';
 import { CardMoveError } from './card.contracts.js';
+import { cardListParamsSchema, cardListQuerySchema, type createCardListReader } from './card-list.js';
 
 export interface CardRoutesOptions {
   service: ReturnType<typeof createCardService<string>>;
   activityService?: ReturnType<typeof createActivityService>;
+  readCards?: ReturnType<typeof createCardListReader>;
 }
 
 const emptyQuerySchema = z.object({}).strict();
+const cardListPath = '/api/boards/:boardId/cards';
 
-export async function cardRoutes(app: FastifyInstance, { service, activityService }: CardRoutesOptions) {
+export async function cardRoutes(app: FastifyInstance, { service, activityService, readCards }: CardRoutesOptions) {
   if (!app.hasDecorator('authenticate')) {
     throw new Error('Card routes require existing authentication decorator');
   }
@@ -36,6 +39,7 @@ export async function cardRoutes(app: FastifyInstance, { service, activityServic
     if (!request.userId) {
       throw new BoardAuthorizationError(401);
     }
+    if (request.routeOptions.url === cardListPath) return;
     const queryResult = emptyQuerySchema.safeParse(request.query);
     if (!queryResult.success) {
       throw new CardCreateError(400, 'VALIDATION_ERROR', 'Dữ liệu thẻ không hợp lệ.');
@@ -79,7 +83,9 @@ export async function cardRoutes(app: FastifyInstance, { service, activityServic
     const isPatch = request.method === 'PATCH';
     return reply.code(500).send({
       code: 'INTERNAL_ERROR',
-      message: isMove
+      message: request.routeOptions.url === cardListPath
+        ? 'Đã xảy ra lỗi khi tải danh sách thẻ. Vui lòng thử lại sau.'
+        : isMove
         ? 'Đã xảy ra lỗi trong quá trình di chuyển thẻ. Vui lòng thử lại sau.'
         : (isDueDate
           ? 'Đã xảy ra lỗi trong quá trình cập nhật hạn chót. Vui lòng thử lại sau.'
@@ -88,6 +94,17 @@ export async function cardRoutes(app: FastifyInstance, { service, activityServic
             : 'Đã xảy ra lỗi trong quá trình tạo thẻ. Vui lòng thử lại sau.')),
     });
   });
+
+  if (readCards) {
+    app.get(cardListPath, async request => {
+      const params = cardListParamsSchema.safeParse(request.params);
+      const query = cardListQuerySchema.safeParse(request.query);
+      if (!params.success || !query.success) {
+        throw new CardCreateError(400, 'VALIDATION_ERROR', 'Tham số danh sách thẻ không hợp lệ.');
+      }
+      return readCards(request.userId!, params.data.boardId.toLowerCase(), query.data);
+    });
+  }
 
   app.post('/api/boards/:boardId/lists/:listId/cards', async (request, reply) => {
     const paramsParsed = cardCreateParamsSchema.safeParse(request.params);

@@ -1,0 +1,13 @@
+$kind: collection
+description: ""
+variables:
+  baseUrl: http://localhost:3001
+  boardId: ""
+  accessToken: ""
+  nextOffset: ""
+auth:
+  - id: 6c1d3f5d-d02d-47b7-823d-8ab402e38992
+    type: bearer
+    name: bearer auth
+    credentials:
+      token: "{{accessToken}}"
