@@ -12,6 +12,7 @@ import { CardDetailsContext } from '../labels/CardDetailsContext'
 import { LabelManagerModal } from '../labels/LabelManagerModal'
 import { CardDetailsModal } from './CardDetailsModal'
 import { LABELS_UNSAVED } from '../labels/labelData'
+import { BoardViews } from '../table/BoardViews'
 
 export interface KanbanBoardProps {
   board: Board
@@ -73,6 +74,7 @@ function KanbanBoardSession({ board, onBack }: KanbanBoardProps) {
         </div>
       </header>
 
+      <BoardViews boardId={board.id}>
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <button type="button" className="label-button" onClick={() => setManagingLabels(true)}>Quản lý nhãn</button>
         {board.labelsUnsaved && <p role="status" className="text-xs">{LABELS_UNSAVED}</p>}
@@ -98,6 +100,7 @@ function KanbanBoardSession({ board, onBack }: KanbanBoardProps) {
 
         {canCreateList && <AddListForm boardId={board.id} />}
       </div>
+      </BoardViews>
     </div>
     </BoardDragDrop>
     {managingLabels && <LabelManagerModal key={board.id} board={board} onClose={() => setManagingLabels(false)} />}
