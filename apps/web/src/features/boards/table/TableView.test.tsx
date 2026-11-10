@@ -6,6 +6,7 @@ import * as api from '../../../api'
 import { TableView } from './TableView'
 import { KanbanBoard } from '../components/KanbanBoard'
 import { formatDueDate } from '../due-date/dueDate'
+import { useBoardStore } from '../stores/useBoardStore'
 import type { TableCard } from './tableApi'
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
@@ -40,6 +41,46 @@ describe('Table View', () => {
     expect(screen.getByText('Ưu tiên').style.backgroundColor).toBe('rgb(255, 0, 0)')
     expect(within(screen.getByText('Thẻ 2').closest('tr')!).getAllByText('—')).toHaveLength(4)
     expect(screen.queryByRole('button', { name: 'Tải thêm' })).toBeNull()
+  })
+
+  it('falls back to client-side local labels when server returns empty labels', async () => {
+    useBoardStore.setState({
+      boards: [
+        {
+          id: 'board-local-labels',
+          name: 'Board Local',
+          workspaceId: 'ws-1',
+          labels: [
+            { id: id(501), name: 'uqe', color: 'red' },
+          ],
+          lists: [
+            {
+              id: id(601),
+              title: 'To Do',
+              cards: [
+                {
+                  id: id(1),
+                  title: '123',
+                  position: 'a0',
+                  labelIds: [id(501)],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    })
+
+    vi.spyOn(api, 'apiRequest').mockResolvedValue(page([
+      card(1, { title: '123', labels: [] }),
+    ]))
+
+    render(<TableView boardId="board-local-labels" />)
+    await screen.findByText('123')
+
+    const labelBadge = screen.getByText('uqe')
+    expect(labelBadge).toBeTruthy()
+    expect(labelBadge.getAttribute('data-label-color')).toBe('red')
   })
 
   it('preserves the entire long title and provides a focusable horizontal scroll region', async () => {
