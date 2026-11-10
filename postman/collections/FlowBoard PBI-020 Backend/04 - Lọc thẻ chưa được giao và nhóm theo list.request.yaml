@@ -1,0 +1,31 @@
+$kind: http-request
+url: "{{baseUrl}}/api/boards/{{boardId}}/cards?sortBy=dueDate&sortDirection=asc&limit=2&assigneeId=unassigned&groupBy=list"
+method: GET
+queryParams:
+  sortBy: dueDate
+  sortDirection: asc
+  limit: "2"
+  assigneeId: unassigned
+  groupBy: list
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP 200', () => pm.response.to.have.status(200));
+      if (pm.response.code === 200) {
+        const { cards, nextOffset } = pm.response.json().data;
+        pm.test('Danh sách phẳng, tối đa 2 thẻ', () => {
+          pm.expect(cards).to.be.an('array');
+          pm.expect(cards.length).to.be.at.most(2);
+          cards.forEach(card => {
+            pm.expect(card).to.include.all.keys('id', 'title', 'listId', 'listTitle', 'dueDate', 'assignees', 'labels');
+            pm.expect(card.assignees).to.be.an('array');
+            pm.expect(card.labels).to.be.an('array');
+          });
+        });
+        pm.test('nextOffset hợp lệ', () => {
+          pm.expect(nextOffset === null || (Number.isInteger(nextOffset) && nextOffset > 0)).to.equal(true);
+        });
+        pm.collectionVariables.set('nextOffset', nextOffset === null ? '' : String(nextOffset));
+      }
+    language: text/javascript
+order: 4000

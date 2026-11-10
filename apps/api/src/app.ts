@@ -15,7 +15,7 @@ import type { BoardOperationsRepository } from './authorization/operations.js';
 import type { CardCreateRepository, CardKeyAllocator } from './cards/card.contracts.js';
 import { createFractionalCardKeyAllocator } from './cards/card.allocator.js';
 import { createCardService } from './cards/card.service.js';
-import { cardRoutes } from './cards/card.routes.js';
+import { cardRoutes, type CardRoutesOptions } from './cards/card.routes.js';
 import type { CardAssigneeRepository, CardAssigneeService } from './cards/card.assignees.contracts.js';
 import { createCardAssigneeService } from './cards/card.assignees.service.js';
 import { cardAssigneeRoutes } from './cards/card.assignees.routes.js';
@@ -56,6 +56,7 @@ export async function buildApp(options: {
   boardRepo?: BoardRepository;
   boardOperationsRepo?: BoardOperationsRepository;
   cardRepo?: CardCreateRepository<string>;
+  readCards?: CardRoutesOptions['readCards'];
   cardAllocator?: CardKeyAllocator<string>;
   cardService?: ReturnType<typeof createCardService<string>>;
   listService?: ReturnType<typeof createListService>;
@@ -173,7 +174,7 @@ export async function buildApp(options: {
 
   if (options.cardRepo || options.cardService) {
     const cardService = options.cardService ?? createCardService(options.cardRepo!, options.cardAllocator ?? createFractionalCardKeyAllocator());
-    app.register(cardRoutes, { service: cardService, activityService });
+    app.register(cardRoutes, { service: cardService, activityService, readCards: options.readCards });
   }
 
   if (options.cardAssigneeRepo || options.cardAssigneeService) {

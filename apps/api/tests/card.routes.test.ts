@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../src/app.js';
 import type { BoardRole } from '../src/authorization/contracts.js';
 import { createFractionalCardKeyAllocator } from '../src/cards/card.allocator.js';
+import { createCardListReader } from '../src/cards/card-list.js';
+import type { Pool } from 'pg';
 import type { CardCreateRepository, CardCreateTransaction, CardRecord } from '../src/cards/card.contracts.js';
 import { cardRoutes } from '../src/cards/card.routes.js';
 import { createCardService } from '../src/cards/card.service.js';
@@ -15,7 +17,7 @@ afterEach(async () => {
   await Promise.all(apps.splice(0).map(app => app.close()));
 });
 
-async function fixture(role: BoardRole | null = 'Member') {
+async function fixture(role: BoardRole | null = 'Member', readCards?: ReturnType<typeof createCardListReader>) {
   const settings = config();
   const user = fixtureUser(null);
   const authRepo = new MemoryRepository();
@@ -64,7 +66,7 @@ async function fixture(role: BoardRole | null = 'Member') {
   const allocator = createFractionalCardKeyAllocator();
   const service = createCardService(repository, allocator);
 
-  app.register(cardRoutes, { service });
+  app.register(cardRoutes, { service, readCards });
   await app.ready();
 
   const url = `/api/boards/${boardId}/lists/${listId}/cards`;
@@ -72,6 +74,36 @@ async function fixture(role: BoardRole | null = 'Member') {
 
   return { app, user, session, boardId, listId, tx, repository, allocator, service, url, headers };
 }
+
+describe('Board card listing', () => {
+  it('returns a flat page and validates the query before reading the board', async () => {
+    const readCards = vi.fn(async () => ({ cards: [], nextOffset: null }));
+    const { app, boardId, headers, user } = await fixture('Observer', readCards);
+    const url = `/api/boards/${boardId}/cards`;
+
+    expect((await app.inject({ url })).statusCode).toBe(401);
+    expect((await app.inject({ url: `${url}?limit=101`, headers })).statusCode).toBe(400);
+    expect(readCards).not.toHaveBeenCalled();
+
+    const response = await app.inject({ url: `${url}?groupBy=list&sortBy=dueDate&assigneeId=unassigned`, headers });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ data: { cards: [], nextOffset: null } });
+    expect(readCards).toHaveBeenCalledWith(user.id, boardId, {
+      groupBy: 'list', sortBy: 'dueDate', assigneeId: 'unassigned', limit: 50, offset: 0,
+    });
+  });
+
+  it('denies a non-member before querying cards', async () => {
+    const query = vi.fn(async () => ({ rows: [] }));
+    const readCards = createCardListReader({ query } as unknown as Pick<Pool, 'query'>);
+    const { app, boardId, headers } = await fixture(null, readCards);
+    const response = await app.inject({ url: `/api/boards/${boardId}/cards`, headers });
+
+    expect(response.statusCode).toBe(403);
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(query.mock.calls).toEqual([[expect.stringContaining('FROM board_members'), [expect.any(String), boardId]]]);
+  });
+});
 
 describe('Card HTTP Routes and Error Mapping', () => {
   it('creates a card and returns 201 with DTO when authorized and valid', async () => {
