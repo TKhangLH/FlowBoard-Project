@@ -14,9 +14,20 @@ export const cardListQuerySchema = z.object({
   sortBy: z.enum(['title', 'dueDate']).optional(),
   sortDirection: z.enum(['asc', 'desc']).optional(),
   groupBy: z.literal('list').optional(),
+  start: z.iso.datetime({ offset: true }).optional(),
+  end: z.iso.datetime({ offset: true }).optional(),
   limit: pageNumber(1, 100).default(50),
   offset: pageNumber(0, 2_147_483_647).default(0),
-}).strict().refine(query => !query.sortDirection || query.sortBy);
+}).strict().refine(query => !query.sortDirection || query.sortBy)
+  .refine(query => (query.start === undefined) === (query.end === undefined), {
+    message: 'start và end phải được truyền cùng nhau.',
+    path: ['end'],
+  })
+  .refine(query => query.start === undefined || query.end === undefined
+    || Date.parse(query.start) < Date.parse(query.end), {
+    message: 'start phải là thời điểm trước end.',
+    path: ['end'],
+  });
 
 type CardListQuery = z.infer<typeof cardListQuerySchema>;
 type CardListRow = {
@@ -50,6 +61,10 @@ export function createCardListReader(pool: Pick<Pool, 'query'>) {
     } else if (query.assigneeId) {
       filters.push(`EXISTS (SELECT 1 FROM card_assignees ca WHERE ${assigneeScope}
         AND ca.user_id = $${params.push(query.assigneeId)})`);
+    }
+    if (query.start !== undefined && query.end !== undefined) {
+      filters.push(`c.due_date >= $${params.push(query.start)}`);
+      filters.push(`c.due_date < $${params.push(query.end)}`);
     }
 
     const order: string[] = [];
