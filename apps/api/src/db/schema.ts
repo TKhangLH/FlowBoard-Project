@@ -115,7 +115,7 @@ export type Board = typeof boards.$inferSelect;
 export type BoardMember = typeof boardMembers.$inferSelect;
 
 
-// --- PBI-010 & PBI-011: Bảng List và Card ---
+// --- PBI-010 & PBI-011 & PBI-020: Bảng List và Card (chuẩn hóa schema & index cho đa View: lọc/sắp xếp/nhóm) ---
 export const lists = pgTable('lists', {
   id: uuid('id').defaultRandom().primaryKey(),
   boardId: uuid('board_id')
@@ -123,10 +123,13 @@ export const lists = pgTable('lists', {
     .notNull(),
   title: text('title').notNull(),
   position: integer('position').notNull().default(0),
+  isArchived: boolean('is_archived').notNull().default(false),
   createdAt: time('created_at').notNull().defaultNow(),
   updatedAt: time('updated_at').notNull().defaultNow(),
 }, t => [
   index('idx_lists_board').on(t.boardId),
+  index('idx_lists_board_position').on(t.boardId, t.position),
+  index('idx_lists_board_archived').on(t.boardId, t.isArchived),
 ]);
 
 export type List = typeof lists.$inferSelect;
@@ -137,13 +140,20 @@ export const cards = pgTable('cards', {
     .references(() => lists.id, { onDelete: 'cascade' })
     .notNull(),
   title: text('title').notNull(),
+  description: text('description'),
   position: text('position').notNull(),
   dueDate: time('due_date'),
+  isArchived: boolean('is_archived').notNull().default(false),
   createdAt: time('created_at').notNull().defaultNow(),
   updatedAt: time('updated_at').notNull().defaultNow(),
 }, t => [
   uniqueIndex('cards_list_id_position_unique').on(t.listId, t.position),
   index('idx_cards_list_id').on(t.listId),
+  index('idx_cards_due_date').on(t.dueDate),
+  index('idx_cards_list_due_date').on(t.listId, t.dueDate),
+  index('idx_cards_list_title').on(t.listId, t.title),
+  index('idx_cards_list_created_at').on(t.listId, t.createdAt),
+  index('idx_cards_list_archived').on(t.listId, t.isArchived),
 ]);
 
 export type Card = typeof cards.$inferSelect;
@@ -167,7 +177,9 @@ export const cardAssignees = pgTable('card_assignees', {
     foreignColumns: [boardMembers.boardId, boardMembers.userId],
   }).onDelete('cascade'),
   index('idx_card_assignees_card').on(t.cardId),
+  index('idx_card_assignees_user_id').on(t.userId),
   index('idx_card_assignees_board_user').on(t.boardId, t.userId),
+  index('idx_card_assignees_board_user_card').on(t.boardId, t.userId, t.cardId),
 ]);
 
 export type CardAssignee = typeof cardAssignees.$inferSelect;
