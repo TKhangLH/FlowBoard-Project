@@ -20,6 +20,7 @@ export function useCalendarCards(boardId: string) {
 
   const abortControllerRef = useRef<AbortController | null>(null)
   const currentRangeRef = useRef<{ start: string; end: string } | null>(null)
+  const lastRangeRef = useRef<{ start: Date; end: Date } | null>(null)
 
   const board = useBoardStore(state => state.getBoardById(boardId))
   const canEdit = board ? canEditDueDate(board) : false
@@ -56,6 +57,7 @@ export function useCalendarCards(boardId: string) {
    */
   const loadRange = useCallback(
     async (start: Date, end: Date) => {
+      lastRangeRef.current = { start, end }
       if (abortControllerRef.current) {
         abortControllerRef.current.abort()
       }
@@ -220,6 +222,12 @@ export function useCalendarCards(boardId: string) {
     }
   }, [])
 
+  const retry = useCallback(() => {
+    if (lastRangeRef.current) {
+      void loadRange(lastRangeRef.current.start, lastRangeRef.current.end)
+    }
+  }, [loadRange])
+
   return {
     events,
     unscheduledCards,
@@ -227,6 +235,7 @@ export function useCalendarCards(boardId: string) {
     error,
     canEdit,
     loadRange,
+    retry,
     rescheduleCard,
     unscheduleCard,
     clearError: () => setError(null),
