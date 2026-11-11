@@ -1,4 +1,10 @@
 .table-scroll { max-width: 100%; overflow-x: auto; }
+.table-filter-controls, .table-filter-chips { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
+.table-filter-controls label { display: grid; gap: 4px; }
+.table-filter-controls select { padding: 6px; border: 1px solid var(--clr-border); border-radius: 4px; background: var(--clr-surface-column); color: var(--clr-text); }
+.table-filter-chip { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--clr-border); border-radius: 16px; padding: 4px 10px; }
+.table-sort { color: inherit; font: inherit; font-weight: inherit; background: transparent; border: 0; padding: 0; cursor: pointer; }
+.table-sort:focus-visible, .table-filter-chip button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 .table-preferences { margin-bottom: 16px; }
 .table-preferences fieldset { margin-top: 8px; padding: 12px; border: 1px solid var(--clr-border); }
 .table-preferences label { display: block; margin-bottom: 8px; }
