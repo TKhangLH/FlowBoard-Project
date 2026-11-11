@@ -5,6 +5,7 @@ test('Table tab uses the open Board, five columns, truncation, keyboard full tit
   const network = await setupMainApp(page)
   const title = 'Đây là tiêu đề thẻ rất dài để kiểm tra Table View '.repeat(12)
   const requests: string[] = []
+  await page.route('**/api/boards/*/table-view/preferences', route => route.fulfill({ json: { data: { hiddenColumns: [] } } }))
   await page.route('**/api/boards/*/cards?**', async route => {
     requests.push(new URL(route.request().url()).pathname + new URL(route.request().url()).search)
     await route.fulfill({ json: { data: { cards: [{

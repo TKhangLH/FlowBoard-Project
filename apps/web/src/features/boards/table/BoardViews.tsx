@@ -1,5 +1,6 @@
 import { useId, useState, type ReactNode } from 'react'
 import { TableView } from './TableView'
+import { ListView } from '../list/ListView'
 import { CalendarView } from '../calendar/CalendarView'
 
 export type ViewMode = 'kanban' | 'table' | 'list' | 'calendar'
@@ -69,15 +70,7 @@ export function BoardViews({ boardId, children }: { boardId: string; children: R
       <div role="tabpanel" id={`${baseId}-panel`} aria-labelledby={`${baseId}-${view}`}>
         {view === 'kanban' && children}
         {view === 'table' && <TableView boardId={boardId} />}
-        {view === 'list' && (
-          <div
-            role="region"
-            aria-label="Chế độ xem Danh sách"
-            className="p-4 rounded border border-[var(--clr-border-medium)] bg-[var(--clr-surface-card)] text-[var(--clr-text-muted)] text-sm"
-          >
-            Chế độ xem Danh sách (List View) đang được phát triển...
-          </div>
-        )}
+        {view === 'list' && <ListView boardId={boardId} />}
         {view === 'calendar' && <CalendarView boardId={boardId} />}
       </div>
     </>

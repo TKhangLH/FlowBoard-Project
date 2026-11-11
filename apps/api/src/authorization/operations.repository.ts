@@ -1,8 +1,8 @@
 import type { Pool } from 'pg';
 import { randomUUID } from 'node:crypto';
-import type { BoardTarget } from './contracts.js';
 import { createDbBoardReaders } from './repository.js';
-import { BoardOperationError, notFound, type BoardOperationsRepository, type Operation } from './operations.js';
+import { BoardOperationError, notFound, type BoardOperationsRepository } from './operations.js';
+import { BoardAuthorizationError } from './service.js';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Construct a repository without opening a connection. Invalid UUID selectors
@@ -24,11 +24,32 @@ export function createBoardOperationsRepository(pool: Pick<Pool, 'connect'>): Bo
             findCard: cardId => uuid.test(cardId) ? readers.resources.findCard(cardId) : Promise.resolve(null),
           },
           findBoard: async id => id === boardId ? board : null,
-          async execute(resolvedBoardId: string, target: BoardTarget, operation: Operation) {
+          async execute(resolvedBoardId, target, operation, actor) {
             let sql: string;
             let params: unknown[];
             switch (operation.type) {
               case 'readBoard': return board;
+              case 'readTableViewPreferences': {
+                if (!actor) throw new BoardAuthorizationError(401);
+                const result = await client.query<{ hiddenColumns: string[] }>(
+                  'SELECT hidden_columns AS "hiddenColumns" FROM table_view_preferences WHERE board_id = $1 AND user_id = $2',
+                  [resolvedBoardId, actor.userId],
+                );
+                return result.rows[0] ?? { hiddenColumns: [] };
+              }
+              case 'saveTableViewPreferences': {
+                if (!actor) throw new BoardAuthorizationError(401);
+                const result = await client.query<{ hiddenColumns: string[] }>(
+                  `INSERT INTO table_view_preferences (board_id, user_id, hidden_columns)
+                   VALUES ($1, $2, $3)
+                   ON CONFLICT (board_id, user_id) DO UPDATE SET hidden_columns = EXCLUDED.hidden_columns
+                   RETURNING hidden_columns AS "hiddenColumns"`,
+                  [resolvedBoardId, actor.userId, operation.data.hiddenColumns],
+                );
+                const preferences = result.rows[0];
+                if (!preferences) throw new Error('Table View preferences were not saved');
+                return preferences;
+              }
               case 'deleteBoard': sql = 'DELETE FROM boards WHERE id = $1 RETURNING id'; params = [resolvedBoardId]; break;
               case 'addMember': {
                 if (!uuid.test(operation.data.userId)) throw notFound();

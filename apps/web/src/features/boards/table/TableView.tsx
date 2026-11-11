@@ -1,13 +1,16 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { formatDueDate } from '../due-date/dueDate'
 import { LABEL_COLORS } from '../labels/labelData'
 import { useBoardStore } from '../stores/useBoardStore'
-import { getTableCards, type TableCard } from './tableApi'
+import { getTableCards, getTableSessionRevision, subscribeTableSession, type TableCard } from './tableApi'
+import { TablePreferences } from './TablePreferences'
+import type { HiddenColumn } from './tablePreferencesApi'
 import './table.css'
 
 export function TableView({ boardId }: { boardId: string }) {
   // Remount synchronously on Board change so even the first render has no old rows.
-  return <TableSession key={boardId} boardId={boardId} />
+  const revision = useSyncExternalStore(subscribeTableSession, getTableSessionRevision)
+  return <TableSession key={JSON.stringify([boardId, revision])} boardId={boardId} />
 }
 
 function TableSession({ boardId }: { boardId: string }) {
@@ -16,6 +19,7 @@ function TableSession({ boardId }: { boardId: string }) {
   const [loaded, setLoaded] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
+  const [hiddenColumns, setHiddenColumns] = useState<HiddenColumn[]>([])
   const active = useRef(false)
   const inFlight = useRef(false)
 
@@ -73,20 +77,21 @@ function TableSession({ boardId }: { boardId: string }) {
   }, [])
 
   return <section aria-label="Table View" aria-busy={loading}>
+    <TablePreferences boardId={boardId} onChange={setHiddenColumns} />
     {loading && <p role="status">Đang tải thẻ…</p>}
     {error && <p role="alert">Không thể tải danh sách thẻ. Vui lòng thử lại.</p>}
     {loaded && cards.length === 0 && !loading && !error && <p role="status">Không có thẻ nào để hiển thị</p>}
     <div className="table-scroll" role="region" aria-label="Bảng thẻ, cuộn ngang để xem tất cả cột" tabIndex={0}>
       <table className="card-table">
         <caption className="sr-only">Danh sách thẻ của Board đang mở</caption>
-        <thead><tr>{['Tên thẻ', 'List', 'Người được gán', 'Hạn chót', 'Nhãn'].map(title => <th key={title} scope="col">{title}</th>)}</tr></thead>
+        <thead><tr>{['Tên thẻ', 'List', ...(!hiddenColumns.includes('assignees') ? ['Người được gán'] : []), ...(!hiddenColumns.includes('dueDate') ? ['Hạn chót'] : []), 'Nhãn'].map(title => <th key={title} scope="col">{title}</th>)}</tr></thead>
         <tbody>{cards.map(card => {
           const displayLabels = resolveCardLabels(card)
           return <tr key={card.id} data-table-card-id={card.id}>
             <td><span className="table-card-title" title={card.title} tabIndex={0}>{card.title}</span></td>
             <td>{card.listTitle || '—'}</td>
-            <td>{card.assignees.length ? card.assignees.map(person => person.fullName).join(', ') : '—'}</td>
-            <td>{card.dueDate ? <time dateTime={card.dueDate}>{formatDueDate(card.dueDate)}</time> : '—'}</td>
+            {!hiddenColumns.includes('assignees') && <td>{card.assignees.length ? card.assignees.map(person => person.fullName).join(', ') : '—'}</td>}
+            {!hiddenColumns.includes('dueDate') && <td>{card.dueDate ? <time dateTime={card.dueDate}>{formatDueDate(card.dueDate)}</time> : '—'}</td>}
             <td>{displayLabels.length ? <div className="table-labels">{displayLabels.map(label => {
               const palette = Object.hasOwn(LABEL_COLORS, label.color) ? LABEL_COLORS[label.color as keyof typeof LABEL_COLORS] : null
               return <span key={label.id} className="table-label" data-label-color={label.color} title={`${label.name} (${label.color})`}
