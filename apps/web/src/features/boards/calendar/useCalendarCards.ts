@@ -1,0 +1,234 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { EventInput } from '@fullcalendar/core'
+import { ApiError } from '../../../api'
+import { useBoardStore } from '../stores/useBoardStore'
+import { canEditDueDate } from '../due-date/dueDate'
+import { dueDateApi } from '../due-date/dueDateApi'
+import { fetchAllCalendarCards, fetchUnscheduledCards } from './calendarApi'
+import type { CalendarCard } from './calendarTypes'
+import {
+  calculateRescheduledDueDate,
+  formatLocalIsoWithOffset,
+  mapCardToCalendarEvent,
+} from './calendarUtils'
+
+export function useCalendarCards(boardId: string) {
+  const [events, setEvents] = useState<EventInput[]>([])
+  const [unscheduledCards, setUnscheduledCards] = useState<CalendarCard[]>([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const abortControllerRef = useRef<AbortController | null>(null)
+  const currentRangeRef = useRef<{ start: string; end: string } | null>(null)
+
+  const board = useBoardStore(state => state.getBoardById(boardId))
+  const canEdit = board ? canEditDueDate(board) : false
+
+  /**
+   * Synchronizes updated due date with useBoardStore so Kanban and Modal views stay in sync.
+   */
+  const syncWithBoardStore = useCallback(
+    (cardId: string, newDueDate: string | null) => {
+      useBoardStore.setState(state => ({
+        boards: state.boards.map(b =>
+          b.id === boardId
+            ? {
+                ...b,
+                lists: b.lists.map(list => ({
+                  ...list,
+                  cards: list.cards.map(card =>
+                    card.id === cardId
+                      ? { ...card, dueDate: newDueDate, dueDateUnsaved: false }
+                      : card,
+                  ),
+                })),
+              }
+            : b,
+        ),
+      }))
+    },
+    [boardId],
+  )
+
+  /**
+   * Loads all cards within [start, end) and unscheduled cards for the board.
+   * Cancels any ongoing fetch if dates change rapidly.
+   */
+  const loadRange = useCallback(
+    async (start: Date, end: Date) => {
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort()
+      }
+      const controller = new AbortController()
+      abortControllerRef.current = controller
+
+      const startIso = formatLocalIsoWithOffset(start)
+      const endIso = formatLocalIsoWithOffset(end)
+      currentRangeRef.current = { start: startIso, end: endIso }
+
+      setLoading(true)
+      setError(null)
+
+      try {
+        const [cards, unscheduled] = await Promise.all([
+          fetchAllCalendarCards(boardId, startIso, endIso, controller.signal),
+          fetchUnscheduledCards(boardId, controller.signal),
+        ])
+
+        if (controller.signal.aborted) return
+
+        const mappedEvents = cards.map(mapCardToCalendarEvent)
+        setEvents(mappedEvents)
+        setUnscheduledCards(unscheduled)
+      } catch (err: unknown) {
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          return
+        }
+        const message =
+          err instanceof ApiError
+            ? err.message
+            : 'Đã xảy ra lỗi khi tải dữ liệu lịch. Vui lòng thử lại sau.'
+        setError(message)
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false)
+        }
+      }
+    },
+    [boardId],
+  )
+
+  /**
+   * Updates a card's due date to a target Date.
+   * Calls dueDateApi.update() and handles optimistic UI update / error rollback.
+   */
+  const rescheduleCard = useCallback(
+    async (
+      cardId: string,
+      targetDate: Date,
+      existingCard?: CalendarCard,
+    ): Promise<{ success: boolean; error?: string }> => {
+      if (!canEdit) {
+        const message = 'Bạn không có quyền thay đổi hạn chót.'
+        setError(message)
+        return { success: false, error: message }
+      }
+
+      setError(null)
+      const oldDueDate =
+        existingCard?.dueDate ??
+        (events.find(e => e.id === cardId)?.start as string | undefined)
+
+      const newDueDateIso = calculateRescheduledDueDate(oldDueDate, targetDate)
+
+      try {
+        const updatedDto = await dueDateApi.update(cardId, newDueDateIso)
+
+        // Sync with BoardStore
+        syncWithBoardStore(cardId, updatedDto.dueDate)
+
+        // If card was in unscheduled list, move it to calendar events
+        setUnscheduledCards(prev => prev.filter(c => c.id !== cardId))
+
+        // Update local events
+        const updatedCard: CalendarCard = existingCard ?? {
+          id: updatedDto.id,
+          title: updatedDto.title,
+          listId: updatedDto.listId,
+          listTitle: '',
+          position: updatedDto.position,
+          dueDate: updatedDto.dueDate,
+          assignees: [],
+          labels: [],
+        }
+        const eventInput = mapCardToCalendarEvent({
+          ...updatedCard,
+          dueDate: updatedDto.dueDate,
+        })
+
+        setEvents(prev => {
+          const index = prev.findIndex(e => e.id === cardId)
+          if (index >= 0) {
+            const next = [...prev]
+            next[index] = eventInput
+            return next
+          }
+          return [...prev, eventInput]
+        })
+
+        return { success: true }
+      } catch (err: unknown) {
+        const message =
+          err instanceof ApiError
+            ? err.message
+            : 'Đã xảy ra lỗi khi cập nhật hạn chót. Vui lòng thử lại sau.'
+        setError(message)
+        return { success: false, error: message }
+      }
+    },
+    [canEdit, events, syncWithBoardStore],
+  )
+
+  /**
+   * Clears a card's due date, removing it from Calendar and adding it to Unscheduled list.
+   */
+  const unscheduleCard = useCallback(
+    async (cardId: string): Promise<{ success: boolean; error?: string }> => {
+      if (!canEdit) {
+        const message = 'Bạn không có quyền thay đổi hạn chót.'
+        setError(message)
+        return { success: false, error: message }
+      }
+
+      setError(null)
+      try {
+        await dueDateApi.update(cardId, null)
+
+        syncWithBoardStore(cardId, null)
+
+        // Find existing event to retain card metadata for unscheduled list
+        const existingEvent = events.find(e => e.id === cardId)
+        const rawCard = existingEvent?.extendedProps?.card as CalendarCard | undefined
+
+        setEvents(prev => prev.filter(e => e.id !== cardId))
+
+        if (rawCard) {
+          setUnscheduledCards(prev => [
+            ...prev.filter(c => c.id !== cardId),
+            { ...rawCard, dueDate: null },
+          ])
+        }
+
+        return { success: true }
+      } catch (err: unknown) {
+        const message =
+          err instanceof ApiError
+            ? err.message
+            : 'Đã xảy ra lỗi khi xóa hạn chót. Vui lòng thử lại sau.'
+        setError(message)
+        return { success: false, error: message }
+      }
+    },
+    [canEdit, events, syncWithBoardStore],
+  )
+
+  useEffect(() => {
+    return () => {
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort()
+      }
+    }
+  }, [])
+
+  return {
+    events,
+    unscheduledCards,
+    loading,
+    error,
+    canEdit,
+    loadRange,
+    rescheduleCard,
+    unscheduleCard,
+    clearError: () => setError(null),
+  }
+}

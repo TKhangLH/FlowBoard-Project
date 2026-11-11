@@ -1,0 +1,156 @@
+/* FullCalendar FlowBoard theme integration */
+.calendar-container {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+}
+
+@media (min-width: 1024px) {
+  .calendar-layout {
+    display: grid;
+    grid-template-columns: 1fr 280px;
+    gap: 16px;
+    align-items: start;
+  }
+}
+
+.calendar-main {
+  min-width: 0;
+  background: var(--clr-surface-card);
+  border: 1px solid var(--clr-border-medium);
+  border-radius: 8px;
+  padding: 16px;
+}
+
+/* FullCalendar variables override */
+.fc {
+  --fc-page-bg-color: transparent;
+  --fc-default-bg-color: var(--clr-surface-card);
+  --fc-neutral-bg-color: var(--clr-surface-column);
+  --fc-neutral-text-color: var(--clr-text-muted);
+  --fc-border-color: var(--clr-border-medium);
+  --fc-button-text-color: var(--clr-text);
+  --fc-button-bg-color: var(--clr-surface-column);
+  --fc-button-border-color: var(--clr-border-medium);
+  --fc-button-hover-bg-color: var(--clr-surface-hover);
+  --fc-button-hover-border-color: var(--clr-border-input-hover);
+  --fc-button-active-bg-color: var(--clr-surface-input);
+  --fc-button-active-border-color: var(--clr-border-input);
+  --fc-event-bg-color: #3b82f6;
+  --fc-event-border-color: #2563eb;
+  --fc-event-text-color: #ffffff;
+  --fc-today-bg-color: rgba(59, 130, 246, 0.08);
+  font-family: inherit;
+  color: var(--clr-text);
+}
+
+.fc .fc-toolbar-title {
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: var(--clr-text);
+}
+
+.fc .fc-button {
+  font-size: 0.875rem;
+  font-weight: 500;
+  border-radius: 6px;
+  padding: 6px 12px;
+  transition: all 0.15s ease;
+}
+
+.fc .fc-col-header-cell {
+  background: var(--clr-surface-column);
+  padding: 8px 0;
+  font-weight: 600;
+  color: var(--clr-text-muted);
+}
+
+.fc .fc-daygrid-day-number {
+  color: var(--clr-text);
+  font-size: 0.875rem;
+  padding: 4px 8px;
+}
+
+.fc .fc-day-today .fc-daygrid-day-number {
+  font-weight: bold;
+  color: #3b82f6;
+}
+
+/* Calendar Event styling */
+.fc-event {
+  cursor: grab;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  padding: 2px 4px;
+  margin: 1px 2px;
+}
+
+.fc-event:active {
+  cursor: grabbing;
+}
+
+.fc .fc-more-link {
+  color: #3b82f6;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.fc .fc-popover {
+  background: var(--clr-surface-card);
+  border: 1px solid var(--clr-border-medium);
+  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3);
+  border-radius: 8px;
+  z-index: 50;
+}
+
+.fc .fc-popover-header {
+  background: var(--clr-surface-column);
+  color: var(--clr-text);
+  font-weight: 600;
+  padding: 8px;
+}
+
+/* Unscheduled cards sidebar */
+.unscheduled-sidebar {
+  background: var(--clr-surface-card);
+  border: 1px solid var(--clr-border-medium);
+  border-radius: 8px;
+  padding: 16px;
+}
+
+.unscheduled-card {
+  background: var(--clr-surface-column);
+  border: 1px solid var(--clr-border-subtle);
+  border-radius: 6px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  cursor: grab;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.unscheduled-card:hover {
+  border-color: var(--clr-border-input-hover);
+  transform: translateY(-1px);
+}
+
+.unscheduled-card:active {
+  cursor: grabbing;
+}
+
+.unscheduled-dropzone {
+  border: 2px dashed var(--clr-border-subtle);
+  border-radius: 6px;
+  padding: 12px;
+  text-align: center;
+  color: var(--clr-text-muted);
+  font-size: 0.8125rem;
+  transition: all 0.2s ease;
+  margin-top: 12px;
+}
+
+.unscheduled-dropzone.active {
+  border-color: #3b82f6;
+  background: rgba(59, 130, 246, 0.08);
+  color: #3b82f6;
+}
