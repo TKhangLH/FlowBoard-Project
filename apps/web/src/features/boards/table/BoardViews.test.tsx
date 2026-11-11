@@ -2,6 +2,16 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BoardViews } from './BoardViews'
+import { useBoardStore } from '../stores/useBoardStore'
+import type { Board } from '../types/board.types'
+
+const mockBoard: Board = {
+  id: 'board-123',
+  name: 'Test Board',
+  workspaceId: 'ws-1',
+  role: 'Member',
+  lists: [],
+}
 
 afterEach(() => {
   cleanup()
@@ -10,6 +20,8 @@ afterEach(() => {
 
 describe('BoardViews (View Switcher Framework)', () => {
   it('renders all four view tabs and defaults to Kanban view', () => {
+    useBoardStore.setState({ boards: [mockBoard] })
+
     render(
       <BoardViews boardId="board-123">
         <div data-testid="kanban-content">Nội dung Kanban</div>
@@ -36,6 +48,8 @@ describe('BoardViews (View Switcher Framework)', () => {
   })
 
   it('switches between tabs on click and renders the respective panel', () => {
+    useBoardStore.setState({ boards: [mockBoard] })
+
     render(
       <BoardViews boardId="board-123">
         <div data-testid="kanban-content">Nội dung Kanban</div>
@@ -47,7 +61,7 @@ describe('BoardViews (View Switcher Framework)', () => {
     fireEvent.click(listTab)
     expect(listTab.getAttribute('aria-selected')).toBe('true')
     expect(screen.queryByTestId('kanban-content')).toBeNull()
-    expect(screen.getByRole('region', { name: 'Chế độ xem Danh sách' })).toBeDefined()
+    expect(screen.getByRole('region', { name: /Chế độ xem Danh sách/i })).toBeDefined()
 
     // Switch to Calendar View
     const calendarTab = screen.getByRole('tab', { name: 'Calendar View' })
@@ -63,6 +77,8 @@ describe('BoardViews (View Switcher Framework)', () => {
   })
 
   it('navigates through tabs with keyboard Arrow keys, Home and End', () => {
+    useBoardStore.setState({ boards: [mockBoard] })
+
     render(
       <BoardViews boardId="board-123">
         <div data-testid="kanban-content">Nội dung Kanban</div>
