@@ -9,6 +9,9 @@ import { formatDueDate } from '../due-date/dueDate'
 import { useBoardStore } from '../stores/useBoardStore'
 import type { TableCard } from './tableApi'
 
+// These PBI-020 tests isolate card pagination/rendering; preferences have their own integration suite.
+vi.mock('./TablePreferences', () => ({ TablePreferences: () => null }))
+
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const card = (n: number, extra: Partial<TableCard> = {}): TableCard => ({
   id: id(n), title: `Thẻ ${n}`, listId: id(100), listTitle: 'Cần làm', position: 'a0',
