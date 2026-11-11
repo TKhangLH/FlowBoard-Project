@@ -114,6 +114,15 @@ export const boardMembers = pgTable('board_members', {
 export type Board = typeof boards.$inferSelect;
 export type BoardMember = typeof boardMembers.$inferSelect;
 
+export const tableViewPreferences = pgTable('table_view_preferences', {
+  boardId: uuid('board_id').notNull().references(() => boards.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  hiddenColumns: text('hidden_columns').array().notNull(),
+}, t => [
+  primaryKey({ columns: [t.boardId, t.userId] }),
+  index('idx_table_view_preferences_user').on(t.userId),
+]);
+
 
 // --- PBI-010 & PBI-011 & PBI-020: Bảng List và Card (chuẩn hóa schema & index cho đa View: lọc/sắp xếp/nhóm) ---
 export const lists = pgTable('lists', {

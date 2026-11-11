@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import type { BoardTarget } from './contracts.js';
-import { createBoardOperations, type BoardOperationsRepository, type Operation, type OperationName } from './operations.js';
+import { createBoardOperations, type BoardOperationsRepository, type OperationName } from './operations.js';
 
 /** Mounted by buildApp; authentication is the existing access-token verifier. */
 export async function registerMemberRoutes(app: FastifyInstance, options: { repo: BoardOperationsRepository; listCardFixtures?: true }) {
@@ -24,7 +24,7 @@ export async function registerMemberRoutes(app: FastifyInstance, options: { repo
         data = { ...data, userId: p.userId };
       }
       const result = await service.run({ actor: request.userId ? { userId: request.userId } : null,
-        boardId: p.boardId, target, operation: { type, data } as Operation });
+        boardId: p.boardId, target, operation: { type, data } });
       return reply.code(type === 'addMember' || type === 'createList' || type === 'createCard' ? 201 : 200).send({ data: result });
     } });
   }
@@ -33,6 +33,26 @@ export async function registerMemberRoutes(app: FastifyInstance, options: { repo
   route('POST', '/api/boards/:boardId/members', 'addMember', 'board');
   route('PATCH', '/api/boards/:boardId/members/:userId', 'changeRole', 'board');
   route('DELETE', '/api/boards/:boardId/members/:userId', 'removeMember', 'board');
+  const preferencesPath = '/api/boards/:boardId/table-view/preferences';
+  for (const method of ['GET', 'PUT'] as const) {
+    app.route<{ Params: { boardId: string } }>({
+      method,
+      url: preferencesPath,
+      handler: async (request, reply) => {
+        reply.header('Cache-Control', 'no-store');
+        const boardId = request.params.boardId.toLowerCase();
+        const data = await service.run({
+          actor: request.userId ? { userId: request.userId } : null,
+          boardId,
+          target: { kind: 'board', boardId },
+          operation: method === 'GET'
+            ? { type: 'readTableViewPreferences', data: {} }
+            : { type: 'saveTableViewPreferences', data: request.body },
+        });
+        return { data };
+      },
+    });
+  }
   // 010/011 schema and migrations are not approved/deployed. Never mount these
   // from index.ts; official feature steps use explicit, test-only storage fixtures.
   if (!options.listCardFixtures) return;
