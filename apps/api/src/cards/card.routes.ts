@@ -81,10 +81,13 @@ export async function cardRoutes(app: FastifyInstance, { service, activityServic
     const isMove = request.url.includes('/move');
     const isDueDate = request.url.includes('/due-date');
     const isPatch = request.method === 'PATCH';
+    const hasSortBy = typeof (request.query as Record<string, unknown> | undefined)?.sortBy === 'string';
     return reply.code(500).send({
       code: 'INTERNAL_ERROR',
       message: request.routeOptions.url === cardListPath
-        ? 'Đã xảy ra lỗi khi tải danh sách thẻ. Vui lòng thử lại sau.'
+        ? (hasSortBy
+          ? 'Đã xảy ra lỗi trong quá trình sắp xếp. Vui lòng thử lại sau.'
+          : 'Đã xảy ra lỗi khi tải danh sách thẻ. Vui lòng thử lại sau.')
         : isMove
         ? 'Đã xảy ra lỗi trong quá trình di chuyển thẻ. Vui lòng thử lại sau.'
         : (isDueDate

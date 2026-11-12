@@ -6,6 +6,8 @@
 | --- | --- |
 | `listId` | UUID của list cần lọc. |
 | `assigneeId` | UUID người phụ trách hoặc `unassigned` để lọc thẻ chưa được giao. |
+| `labelId` | UUID của nhãn cần lọc hoặc `unlabeled` để lọc thẻ chưa gắn nhãn nào. |
+| `dueDateFilter` | `overdue` (quá hạn, trừ cột Done/Hoàn thành), `upcoming` (sắp tới hạn), `no_due_date` (chưa đặt hạn chót) hoặc `has_due_date` (đã có hạn chót). |
 | `sortBy` | `title` hoặc `dueDate`. Khi bỏ qua, API trả thứ tự Kanban. |
 | `sortDirection` | `asc` mặc định hoặc `desc`. Chỉ dùng cùng `sortBy`. Hạn chót trống luôn ở cuối thứ tự sắp xếp. |
 | `groupBy` | `list` để xếp các thẻ cùng list liền nhau theo thứ tự list. Response vẫn là danh sách phẳng. |

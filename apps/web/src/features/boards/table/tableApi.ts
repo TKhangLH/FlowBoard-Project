@@ -54,8 +54,25 @@ export async function tableRequest(path: string, init: RequestInit) {
   return response
 }
 
-export async function getTableCards(boardId: string, offset: number) {
-  const response = await tableRequest(`/api/boards/${encodeURIComponent(boardId)}/cards?limit=50&offset=${offset}`, { method: 'GET' })
+export type TableSort = { sortBy: 'title' | 'dueDate'; sortDirection: 'asc' | 'desc' }
+export type TableFilters = {
+  listId?: string
+  assigneeId?: string
+  labelId?: string
+  dueDateFilter?: 'overdue' | 'upcoming' | 'no_due_date' | 'has_due_date'
+}
+export type TableQuery = TableFilters & { groupBy?: 'list' } & Partial<TableSort>
+
+export async function getTableCards(boardId: string, offset: number, query: TableQuery = {}) {
+  const params = new URLSearchParams({ limit: '50', offset: String(offset) })
+  for (const key of ['listId', 'assigneeId', 'labelId', 'dueDateFilter', 'groupBy'] as const) {
+    if (query[key]) params.set(key, query[key])
+  }
+  if (query.sortBy) {
+    params.set('sortBy', query.sortBy)
+    params.set('sortDirection', query.sortDirection ?? 'asc')
+  }
+  const response = await tableRequest(`/api/boards/${encodeURIComponent(boardId)}/cards?${params}`, { method: 'GET' })
   const parsed = tableResponseSchema.safeParse(response)
   if (!parsed.success) throw new ApiError('Phản hồi danh sách thẻ từ máy chủ không hợp lệ.', 502, 'INVALID_RESPONSE')
   return parsed.data.data
