@@ -15,7 +15,7 @@ export const cardListQuerySchema = z.object({
   dueDateFilter: z.enum(['overdue', 'upcoming', 'no_due_date', 'has_due_date']).optional(),
   sortBy: z.enum(['title', 'dueDate']).optional(),
   sortDirection: z.enum(['asc', 'desc']).optional(),
-  groupBy: z.literal('list').optional(),
+  groupBy: z.enum(['list', 'assignee']).optional(),
   start: z.iso.datetime({ offset: true }).optional(),
   end: z.iso.datetime({ offset: true }).optional(),
   limit: pageNumber(1, 100).default(50),
@@ -42,6 +42,29 @@ type CardListRow = {
   assignees: { userId: string; fullName: string }[];
   labels: { id: string; name: string; color: string }[];
 };
+type BoardListRow = {
+  id: string;
+  title: string;
+  position: number;
+};
+
+export type CardListGroupByListItem = {
+  groupKey: string;
+  listId: string;
+  title: string;
+  position: number;
+  isEmpty: boolean;
+  emptyMessage: string | null;
+  cards: CardListRow[];
+};
+
+export type CardListGroupByAssigneeItem = {
+  groupKey: string;
+  assigneeId: string | null;
+  title: string;
+  isUnassigned: boolean;
+  cards: CardListRow[];
+};
 
 export function createCardListReader(pool: Pick<Pool, 'query'>) {
   const authorization = createBoardAuthorization(createDbBoardReaders(pool));
@@ -58,10 +81,13 @@ export function createCardListReader(pool: Pick<Pool, 'query'>) {
       filters.push(`l.id = $${params.push(query.listId)}`);
     }
     const assigneeScope = 'ca.card_id = c.id AND ca.board_id = l.board_id';
+    const activeMemberScope = `${assigneeScope}
+      AND EXISTS (SELECT 1 FROM board_members bm WHERE bm.board_id = l.board_id AND bm.user_id = ca.user_id)`;
+    const effectiveAssigneeScope = query.groupBy === 'assignee' ? activeMemberScope : assigneeScope;
     if (query.assigneeId === 'unassigned') {
-      filters.push(`NOT EXISTS (SELECT 1 FROM card_assignees ca WHERE ${assigneeScope})`);
+      filters.push(`NOT EXISTS (SELECT 1 FROM card_assignees ca WHERE ${effectiveAssigneeScope})`);
     } else if (query.assigneeId) {
-      filters.push(`EXISTS (SELECT 1 FROM card_assignees ca WHERE ${assigneeScope}
+      filters.push(`EXISTS (SELECT 1 FROM card_assignees ca WHERE ${effectiveAssigneeScope}
         AND ca.user_id = $${params.push(query.assigneeId)})`);
     }
     if (query.start !== undefined && query.end !== undefined) {
@@ -88,6 +114,12 @@ export function createCardListReader(pool: Pick<Pool, 'query'>) {
     }
 
     const order: string[] = [];
+    if (query.groupBy === 'assignee') {
+      order.push(
+        `CASE WHEN EXISTS (SELECT 1 FROM card_assignees ca WHERE ${activeMemberScope}) THEN 0 ELSE 1 END ASC`,
+        `(SELECT lower(u.full_name) FROM card_assignees ca JOIN users u ON u.id = ca.user_id WHERE ${activeMemberScope} ORDER BY ca.assigned_at, u.id LIMIT 1) ASC NULLS LAST`,
+      );
+    }
     if (query.groupBy === 'list' || !query.sortBy) order.push('l.position', 'l.id');
     const direction = query.sortDirection === 'desc' ? 'DESC' : 'ASC';
     if (query.sortBy === 'title') order.push(`lower(c.title) ${direction}`);
@@ -103,7 +135,7 @@ export function createCardListReader(pool: Pick<Pool, 'query'>) {
                 SELECT jsonb_agg(jsonb_build_object('userId', u.id, 'fullName', u.full_name)
                                  ORDER BY ca.assigned_at, u.id)
                 FROM card_assignees ca JOIN users u ON u.id = ca.user_id
-                WHERE ${assigneeScope}
+                WHERE ${effectiveAssigneeScope}
               ), '[]'::jsonb) AS assignees,
               COALESCE((
                 SELECT jsonb_agg(jsonb_build_object('id', label.id, 'name', label.name, 'color', label.color)
@@ -118,9 +150,109 @@ export function createCardListReader(pool: Pick<Pool, 'query'>) {
       params,
     );
 
+    const cards = rows.slice(0, query.limit);
+    const nextOffset = rows.length > query.limit ? query.offset + query.limit : null;
+
+    if (query.groupBy === 'list' && query.start === undefined && query.end === undefined) {
+      const listParams: string[] = [boardId];
+      const listFilters = ['l.board_id = $1'];
+      if (query.listId) {
+        listFilters.push(`l.id = $${listParams.push(query.listId)}`);
+      }
+      const listRes = await pool.query<BoardListRow>(
+        `SELECT l.id, l.title, l.position
+         FROM lists l
+         WHERE ${listFilters.join(' AND ')}
+         ORDER BY l.position ASC, l.id ASC`,
+        listParams,
+      );
+      const boardLists = listRes.rows;
+      const cardsByListId = new Map<string, CardListRow[]>();
+      for (const card of cards) {
+        const bucket = cardsByListId.get(card.listId);
+        if (bucket) {
+          bucket.push(card);
+        } else {
+          cardsByListId.set(card.listId, [card]);
+        }
+      }
+
+      const groups: CardListGroupByListItem[] = boardLists.map(list => {
+        const groupCards = cardsByListId.get(list.id) ?? [];
+        return {
+          groupKey: list.id,
+          listId: list.id,
+          title: list.title,
+          position: list.position,
+          isEmpty: groupCards.length === 0,
+          emptyMessage: groupCards.length === 0 ? 'Không có thẻ' : null,
+          cards: groupCards,
+        };
+      });
+
+      return {
+        cards,
+        nextOffset,
+        lists: boardLists,
+        groups,
+        emptyBoardListsMessage: boardLists.length === 0
+          ? 'Board này chưa có danh sách nào để gom nhóm'
+          : null,
+      };
+    }
+
+    if (query.groupBy === 'assignee') {
+      const assigneeMap = new Map<string, { fullName: string; cards: CardListRow[] }>();
+      const unassignedCards: CardListRow[] = [];
+
+      for (const card of cards) {
+        if (!card.assignees || card.assignees.length === 0) {
+          unassignedCards.push(card);
+          continue;
+        }
+        for (const assignee of card.assignees) {
+          const existing = assigneeMap.get(assignee.userId);
+          if (existing) {
+            existing.cards.push(card);
+          } else {
+            assigneeMap.set(assignee.userId, {
+              fullName: assignee.fullName,
+              cards: [card],
+            });
+          }
+        }
+      }
+
+      const groups: CardListGroupByAssigneeItem[] = Array.from(assigneeMap.entries()).map(
+        ([assigneeId, entry]) => ({
+          groupKey: assigneeId,
+          assigneeId,
+          title: entry.fullName,
+          isUnassigned: false,
+          cards: entry.cards,
+        }),
+      );
+
+      if (unassignedCards.length > 0) {
+        groups.push({
+          groupKey: 'unassigned',
+          assigneeId: null,
+          title: 'Không có người được gán',
+          isUnassigned: true,
+          cards: unassignedCards,
+        });
+      }
+
+      return {
+        cards,
+        nextOffset,
+        groups,
+      };
+    }
+
     return {
-      cards: rows.slice(0, query.limit),
-      nextOffset: rows.length > query.limit ? query.offset + query.limit : null,
+      cards,
+      nextOffset,
     };
   };
 }
