@@ -7,6 +7,8 @@ import { TableFilters } from './TableFilters'
 import { TablePreferences } from './TablePreferences'
 import type { HiddenColumn } from './tablePreferencesApi'
 import './table.css'
+import { GroupByMenu } from './GroupByMenu'
+import { useListCatalog } from './useListCatalog'
 
 export function TableView({ boardId }: { boardId: string }) {
   // Remount synchronously on Board change so even the first render has no old rows.
@@ -29,6 +31,25 @@ function TableSession({ boardId }: { boardId: string }) {
   const [hiddenColumns, setHiddenColumns] = useState<HiddenColumn[]>([])
   const active = useRef(false)
   const inFlight = useRef(false)
+  const [collapsedMap, setCollapsedMap] = useState<Record<string, boolean>>({})
+  const catalog = useListCatalog(boardId)
+  const grouped = successfulQuery.groupBy === 'list'
+  const catalogReady = catalog.status === 'ready'
+  const groups = new Map<string, { list: { id: string; title: string }; cards: TableCard[] }>(
+    catalog.lists.map(list => [list.id, { list, cards: [] }]),
+  )
+  for (const card of cards) {
+    // Without an authoritative catalog, Map insertion order follows the BE response.
+    // Rebuilding from accumulated pages merges List IDs without resetting collapse.
+    if (!catalogReady && !groups.has(card.listId)) {
+      groups.set(card.listId, { list: { id: card.listId, title: card.listTitle }, cards: [] })
+    }
+    groups.get(card.listId)?.cards.push(card)
+  }
+  const catalogMismatch = catalogReady && cards.some(card => !groups.has(card.listId))
+  const showGroups = grouped && !catalogMismatch
+  const filtered = Boolean(successfulQuery.listId || successfulQuery.assigneeId || successfulQuery.labelId || successfulQuery.dueDateFilter)
+  const columnCount = 5 - hiddenColumns.length
 
   const board = useBoardStore(state => state.getBoardById(boardId))
 
@@ -87,6 +108,20 @@ function TableSession({ boardId }: { boardId: string }) {
     setQuery(next)
     void load(0, next, reason, true)
   }
+  function renderCard(card: TableCard) {
+    const displayLabels = resolveCardLabels(card)
+    return <tr key={card.id} data-table-card-id={card.id}>
+      <td><span className="table-card-title" title={card.title} tabIndex={0}>{card.title}</span></td>
+      <td>{card.listTitle || '—'}</td>
+      {!hiddenColumns.includes('assignees') && <td>{card.assignees.length ? card.assignees.map(person => person.fullName).join(', ') : '—'}</td>}
+      {!hiddenColumns.includes('dueDate') && <td>{card.dueDate ? <time dateTime={card.dueDate}>{formatDueDate(card.dueDate)}</time> : '—'}</td>}
+      <td>{displayLabels.length ? <div className="table-labels">{displayLabels.map(label => {
+        const palette = Object.hasOwn(LABEL_COLORS, label.color) ? LABEL_COLORS[label.color as keyof typeof LABEL_COLORS] : null
+        return <span key={label.id} className="table-label" data-label-color={label.color} title={`${label.name} (${label.color})`}
+          style={{ backgroundColor: palette?.background ?? label.color, color: palette?.text ?? 'var(--clr-text)' }}>{label.name}</span>
+      })}</div> : '—'}</td>
+    </tr>
+  }
   function sort(sortBy: TableSort['sortBy']) {
     const previous = requestedQuery.current
     changeQuery({ ...previous, sortBy, sortDirection: previous.sortBy === sortBy && previous.sortDirection === 'asc' ? 'desc' : 'asc' }, 'sort')
@@ -110,9 +145,13 @@ function TableSession({ boardId }: { boardId: string }) {
 
   return <section aria-label="Table View" aria-busy={loading}>
     <TablePreferences boardId={boardId} onChange={setHiddenColumns} />
+    <GroupByMenu grouped={query.groupBy === 'list'} onChange={enabled => {
+      const { groupBy: _groupBy, ...rest } = requestedQuery.current
+      changeQuery(enabled ? { ...rest, groupBy: 'list' } : rest, 'load')
+    }} />
     <TableFilters boardId={boardId} value={query} onChange={filters => {
-      const { sortBy, sortDirection } = requestedQuery.current
-      changeQuery({ ...filters, sortBy, sortDirection }, 'load')
+      const { sortBy, sortDirection, groupBy } = requestedQuery.current
+      changeQuery({ ...filters, sortBy, sortDirection, groupBy }, 'load')
     }} />
     {query.sortBy && <button type="button" className="label-button" onClick={() => {
       const { sortBy: _sortBy, sortDirection: _sortDirection, ...filters } = requestedQuery.current
@@ -120,9 +159,11 @@ function TableSession({ boardId }: { boardId: string }) {
     }}>Thứ tự Kanban</button>}
     {loading && <p role="status">Đang tải thẻ…</p>}
     {error && <p role="alert">{error === 'sort' ? 'Đã xảy ra lỗi trong quá trình sắp xếp. Vui lòng thử lại sau.' : 'Không thể tải danh sách thẻ. Vui lòng thử lại.'}</p>}
-    {loaded && cards.length === 0 && !loading && !error && <p role="status">{
-      successfulQuery.listId || successfulQuery.assigneeId || successfulQuery.labelId || successfulQuery.dueDateFilter
-        ? 'Không tìm thấy thẻ nào phù hợp với bộ lọc' : 'Không có thẻ nào để hiển thị'
+    {grouped && catalog.status === 'ready' && catalogMismatch && <p role="alert">Danh mục List không khớp các thẻ đã tải. Cần tải lại danh mục đầy đủ; đang hiển thị thẻ dạng phẳng.</p>}
+    {showGroups && catalogReady && catalog.lists.length === 0 && <p role="status">Board này chưa có danh sách nào để gom nhóm</p>}
+    {(!grouped || !catalogReady) && loaded && cards.length === 0 && !loading && !error && <p role="status">{
+      filtered ? 'Không tìm thấy thẻ nào phù hợp với bộ lọc'
+        : grouped ? 'Không tìm thấy thẻ nào phù hợp với truy vấn' : 'Không có thẻ nào để hiển thị'
     }</p>}
     <div className="table-scroll" role="region" aria-label="Bảng thẻ, cuộn ngang để xem tất cả cột" tabIndex={0}>
       <table className="card-table">
@@ -131,20 +172,21 @@ function TableSession({ boardId }: { boardId: string }) {
           {!hiddenColumns.includes('assignees') && <th scope="col">Người được gán</th>}
           {!hiddenColumns.includes('dueDate') && sortHeader('Hạn chót', 'dueDate')}<th scope="col">Nhãn</th>
         </tr></thead>
-        <tbody>{cards.map(card => {
-          const displayLabels = resolveCardLabels(card)
-          return <tr key={card.id} data-table-card-id={card.id}>
-            <td><span className="table-card-title" title={card.title} tabIndex={0}>{card.title}</span></td>
-            <td>{card.listTitle || '—'}</td>
-            {!hiddenColumns.includes('assignees') && <td>{card.assignees.length ? card.assignees.map(person => person.fullName).join(', ') : '—'}</td>}
-            {!hiddenColumns.includes('dueDate') && <td>{card.dueDate ? <time dateTime={card.dueDate}>{formatDueDate(card.dueDate)}</time> : '—'}</td>}
-            <td>{displayLabels.length ? <div className="table-labels">{displayLabels.map(label => {
-              const palette = Object.hasOwn(LABEL_COLORS, label.color) ? LABEL_COLORS[label.color as keyof typeof LABEL_COLORS] : null
-              return <span key={label.id} className="table-label" data-label-color={label.color} title={`${label.name} (${label.color})`}
-                style={{ backgroundColor: palette?.background ?? label.color, color: palette?.text ?? 'var(--clr-text)' }}>{label.name}</span>
-            })}</div> : '—'}</td>
-          </tr>
-        })}</tbody>
+        {showGroups ? [...groups.values()].map(({ list, cards: groupCards }) => <tbody key={list.id} aria-label={`Nhóm danh sách ${list.title}`}>
+          <tr><th scope="rowgroup" colSpan={columnCount}>
+            <button type="button" className="table-sort" aria-expanded={!collapsedMap[list.id]}
+              aria-label={`${collapsedMap[list.id] ? 'Mở rộng' : 'Thu gọn'} danh sách ${list.title}`}
+              onClick={() => setCollapsedMap(previous => ({ ...previous, [list.id]: !previous[list.id] }))}>
+              {list.title}
+            </button>
+          </th></tr>
+          {!collapsedMap[list.id] && (groupCards.length ? groupCards.map(renderCard) :
+            <tr><td colSpan={columnCount}>{
+                loaded && !loading && !error && nextOffset === null && query === successfulQuery
+                  ? filtered ? 'Không có thẻ phù hợp với bộ lọc' : 'Không có thẻ'
+                  : 'Chưa tải đủ thẻ của danh sách'
+              }</td></tr>)}
+        </tbody>) : <tbody>{cards.map(renderCard)}</tbody>}
       </table>
     </div>
     {(error || nextOffset !== null) && <button type="button" className="label-button mt-4" disabled={loading}
