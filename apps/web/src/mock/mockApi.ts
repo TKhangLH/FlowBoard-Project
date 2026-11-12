@@ -1,4 +1,4 @@
-import { mockAssigneeRequest } from './assignees'
+import { mockAssigneeRequest, mockAssignableMembers } from './assignees'
 import { canWriteComments, commentRequestSchema, getInitials, type CardCommentDto } from '../features/boards/comments/comment'
 import { canEditDueDate, isDoneList, isOverdue } from '../features/boards/due-date/dueDate'
 import { mockDueDateId } from './dueDateIds'
@@ -147,7 +147,10 @@ export async function mockApiRequest(path: string, init: RequestInit): Promise<R
       id: mockDueDateId(card.id), title: card.title,
       listId: mockDueDateId(list.id), listTitle: list.title, position: card.position ?? 'a0',
       dueDate: card.dueDate ?? null,
-      assignees: (card.assignees ?? []).map(person => ({ userId: mockDueDateId(person.id), fullName: person.fullName })),
+      assignees: (card.assignees ?? [])
+        .filter(person => url.searchParams.get('groupBy') !== 'assignee'
+          || mockAssignableMembers(board.id).some(member => mockDueDateId(member.id) === mockDueDateId(person.id)))
+        .map(person => ({ userId: mockDueDateId(person.id), fullName: person.fullName })),
       labels: (board.labels ?? []).filter(label => card.labelIds?.includes(label.id))
         .map(label => ({ ...label, id: mockDueDateId(label.id) })),
     })))
@@ -179,8 +182,23 @@ export async function mockApiRequest(path: string, init: RequestInit): Promise<R
       })
     }
     // Pagination belongs to this mock server boundary, never to TableView.
-    return Response.json({ data: { cards: cards.slice(offset, offset + limit),
-      nextOffset: offset + limit < cards.length ? offset + limit : null } })
+    const page = cards.slice(offset, offset + limit)
+    const groups = new Map<string, { groupKey: string; assigneeId: string | null; title: string;
+      isUnassigned: boolean; cards: typeof page }>()
+    if (q.get('groupBy') === 'assignee') {
+      for (const card of page) {
+        for (const person of card.assignees.length ? card.assignees : [{ userId: 'unassigned', fullName: 'Không có người được gán' }]) {
+          const group = groups.get(person.userId) ?? { groupKey: person.userId,
+            assigneeId: person.userId === 'unassigned' ? null : person.userId, title: person.fullName,
+            isUnassigned: person.userId === 'unassigned', cards: [] }
+          group.cards.push(card)
+          groups.set(person.userId, group)
+        }
+      }
+    }
+    return Response.json({ data: { cards: page,
+      nextOffset: offset + limit < cards.length ? offset + limit : null,
+      ...(q.get('groupBy') === 'assignee' ? { groups: [...groups.values()] } : {}) } })
   }
   const method = (init.method ?? 'GET').toUpperCase()
   const assigneeResponse = await mockAssigneeRequest(url.pathname, init)

@@ -2,6 +2,7 @@ import { useId, useState, type ReactNode } from 'react'
 import { TableView } from './TableView'
 import { ListView } from '../list/ListView'
 import { CalendarView } from '../calendar/CalendarView'
+import { GroupableKanban } from './AssigneeGroupedView'
 
 export type ViewMode = 'kanban' | 'table' | 'list' | 'calendar'
 
@@ -68,7 +69,7 @@ export function BoardViews({ boardId, children }: { boardId: string; children: R
       </div>
 
       <div role="tabpanel" id={`${baseId}-panel`} aria-labelledby={`${baseId}-${view}`}>
-        {view === 'kanban' && children}
+        {view === 'kanban' && <GroupableKanban boardId={boardId}>{children}</GroupableKanban>}
         {view === 'table' && <TableView boardId={boardId} />}
         {view === 'list' && <ListView boardId={boardId} />}
         {view === 'calendar' && <CalendarView boardId={boardId} />}

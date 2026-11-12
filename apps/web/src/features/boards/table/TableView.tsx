@@ -2,7 +2,10 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { formatDueDate } from '../due-date/dueDate'
 import { LABEL_COLORS } from '../labels/labelData'
 import { useBoardStore } from '../stores/useBoardStore'
-import { getTableCards, getTableSessionRevision, subscribeTableSession, type TableCard, type TableQuery, type TableSort } from './tableApi'
+import { getTableCards, getTableSessionRevision, subscribeTableSession, type AssigneeGroup, type TableCard, type TableQuery, type TableSort } from './tableApi'
+import { mergeAssigneeGroups } from './assigneeGroups'
+import { subscribeAssigneeChanges } from '../assignees/assigneeChanges'
+import { useAssigneeMutation } from './useAssigneeMutation'
 import { TableFilters } from './TableFilters'
 import { TablePreferences } from './TablePreferences'
 import type { HiddenColumn } from './tablePreferencesApi'
@@ -18,6 +21,8 @@ export function TableView({ boardId }: { boardId: string }) {
 
 function TableSession({ boardId }: { boardId: string }) {
   const [cards, setCards] = useState<TableCard[]>([])
+  const [assigneeGroups, setAssigneeGroups] = useState<AssigneeGroup[]>([])
+  const mutation = useAssigneeMutation(boardId)
   const [nextOffset, setNextOffset] = useState<number | null>(0)
   const [loaded, setLoaded] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -34,6 +39,7 @@ function TableSession({ boardId }: { boardId: string }) {
   const [collapsedMap, setCollapsedMap] = useState<Record<string, boolean>>({})
   const catalog = useListCatalog(boardId)
   const grouped = successfulQuery.groupBy === 'list'
+  const groupedByAssignee = successfulQuery.groupBy === 'assignee'
   const catalogReady = catalog.status === 'ready'
   const groups = new Map<string, { list: { id: string; title: string }; cards: TableCard[] }>(
     catalog.lists.map(list => [list.id, { list, cards: [] }]),
@@ -81,6 +87,7 @@ function TableSession({ boardId }: { boardId: string }) {
     try {
       const page = await getTableCards(boardId, offset, selectedQuery)
       if (!active.current || currentRequest !== requestId.current) return
+      setAssigneeGroups(previous => offset === 0 ? page.groups ?? [] : mergeAssigneeGroups(previous, page.groups ?? []))
       setCards(previous => {
         if (offset === 0) return page.cards
         const ids = new Set(previous.map(card => card.id))
@@ -113,7 +120,11 @@ function TableSession({ boardId }: { boardId: string }) {
     return <tr key={card.id} data-table-card-id={card.id}>
       <td><span className="table-card-title" title={card.title} tabIndex={0}>{card.title}</span></td>
       <td>{card.listTitle || '—'}</td>
-      {!hiddenColumns.includes('assignees') && <td>{card.assignees.length ? card.assignees.map(person => person.fullName).join(', ') : '—'}</td>}
+      {!hiddenColumns.includes('assignees') && <td>{card.assignees.length ? card.assignees.map((person, index) => <span key={person.userId}>
+        {person.fullName}{groupedByAssignee && mutation.canEdit && <button type="button" disabled={mutation.pending || loading}
+          aria-label={`Bỏ gán ${person.fullName} khỏi ${card.title}`} onClick={() => void mutation.remove(card, person.userId)}> × </button>}
+        {index < card.assignees.length - 1 ? ', ' : ''}
+      </span>) : '—'}</td>}
       {!hiddenColumns.includes('dueDate') && <td>{card.dueDate ? <time dateTime={card.dueDate}>{formatDueDate(card.dueDate)}</time> : '—'}</td>}
       <td>{displayLabels.length ? <div className="table-labels">{displayLabels.map(label => {
         const palette = Object.hasOwn(LABEL_COLORS, label.color) ? LABEL_COLORS[label.color as keyof typeof LABEL_COLORS] : null
@@ -138,16 +149,19 @@ function TableSession({ boardId }: { boardId: string }) {
   useEffect(() => {
     active.current = true
     void load(0)
-    return () => { active.current = false }
+    const unsubscribe = subscribeAssigneeChanges(changedBoardId => {
+      if (changedBoardId === boardId) void load(0, requestedQuery.current, 'load', true)
+    })
+    return () => { active.current = false; unsubscribe() }
     // boardId is fixed for this keyed session; retries use the saved API offset.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   return <section aria-label="Table View" aria-busy={loading}>
     <TablePreferences boardId={boardId} onChange={setHiddenColumns} />
-    <GroupByMenu grouped={query.groupBy === 'list'} onChange={enabled => {
+    <GroupByMenu value={query.groupBy ?? ''} onChange={mode => {
       const { groupBy: _groupBy, ...rest } = requestedQuery.current
-      changeQuery(enabled ? { ...rest, groupBy: 'list' } : rest, 'load')
+      changeQuery(mode ? { ...rest, groupBy: mode } : rest, 'load')
     }} />
     <TableFilters boardId={boardId} value={query} onChange={filters => {
       const { sortBy, sortDirection, groupBy } = requestedQuery.current
@@ -158,6 +172,7 @@ function TableSession({ boardId }: { boardId: string }) {
       changeQuery(filters, 'sort')
     }}>Thứ tự Kanban</button>}
     {loading && <p role="status">Đang tải thẻ…</p>}
+    {mutation.error && <p role="alert">{mutation.error}</p>}
     {error && <p role="alert">{error === 'sort' ? 'Đã xảy ra lỗi trong quá trình sắp xếp. Vui lòng thử lại sau.' : 'Không thể tải danh sách thẻ. Vui lòng thử lại.'}</p>}
     {grouped && catalog.status === 'ready' && catalogMismatch && <p role="alert">Danh mục List không khớp các thẻ đã tải. Cần tải lại danh mục đầy đủ; đang hiển thị thẻ dạng phẳng.</p>}
     {showGroups && catalogReady && catalog.lists.length === 0 && <p role="status">Board này chưa có danh sách nào để gom nhóm</p>}
@@ -172,7 +187,15 @@ function TableSession({ boardId }: { boardId: string }) {
           {!hiddenColumns.includes('assignees') && <th scope="col">Người được gán</th>}
           {!hiddenColumns.includes('dueDate') && sortHeader('Hạn chót', 'dueDate')}<th scope="col">Nhãn</th>
         </tr></thead>
-        {showGroups ? [...groups.values()].map(({ list, cards: groupCards }) => <tbody key={list.id} aria-label={`Nhóm danh sách ${list.title}`}>
+        {groupedByAssignee ? assigneeGroups.map(group => {
+          const key = `assignee:${group.groupKey}`
+          return <tbody key={group.groupKey} aria-label={`Nhóm người được gán ${group.title}`}>
+            <tr><th scope="rowgroup" colSpan={columnCount}><button type="button" className="table-sort"
+              aria-expanded={!collapsedMap[key]} aria-label={`${collapsedMap[key] ? 'Mở rộng' : 'Thu gọn'} nhóm ${group.title}`}
+              onClick={() => setCollapsedMap(previous => ({ ...previous, [key]: !previous[key] }))}>{group.title}</button></th></tr>
+            {!collapsedMap[key] && group.cards.map(renderCard)}
+          </tbody>
+        }) : showGroups ? [...groups.values()].map(({ list, cards: groupCards }) => <tbody key={list.id} aria-label={`Nhóm danh sách ${list.title}`}>
           <tr><th scope="rowgroup" colSpan={columnCount}>
             <button type="button" className="table-sort" aria-expanded={!collapsedMap[list.id]}
               aria-label={`${collapsedMap[list.id] ? 'Mở rộng' : 'Thu gọn'} danh sách ${list.title}`}

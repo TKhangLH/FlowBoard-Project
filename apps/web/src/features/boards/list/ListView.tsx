@@ -3,6 +3,7 @@ import { useBoardStore } from '../stores/useBoardStore'
 import { ListGroupSection } from './ListGroupSection'
 import './list.css'
 import { GroupByMenu } from '../table/GroupByMenu'
+import { AssigneeGroupedView } from '../table/AssigneeGroupedView'
 import { LIST_CATALOG_UNAVAILABLE, useListCatalog } from '../table/useListCatalog'
 
 export function ListView({ boardId }: { boardId: string }) {
@@ -12,7 +13,7 @@ export function ListView({ boardId }: { boardId: string }) {
 function ListSession({ boardId }: { boardId: string }) {
   const board = useBoardStore((state) => state.boards.find((b) => b.id === boardId))
   const catalog = useListCatalog(boardId)
-  const [grouped, setGrouped] = useState(true)
+  const [grouped, setGrouped] = useState<'list' | 'assignee'>('list')
 
   const [collapsedMap, setCollapsedMap] = useState<Record<string, boolean>>({})
 
@@ -25,7 +26,7 @@ function ListSession({ boardId }: { boardId: string }) {
   const handleToggleCollapse = (listId: string) => {
     setCollapsedMap((prev) => ({
       ...prev,
-      [listId]: !prev[listId],
+      [listId]: !(prev[listId] ?? (listId.startsWith('assignee:') ? prev['assignee:*'] : false)),
     }))
   }
 
@@ -38,7 +39,7 @@ function ListSession({ boardId }: { boardId: string }) {
     board.lists.forEach((list) => {
       allCollapsed[list.id] = true
     })
-    setCollapsedMap(allCollapsed)
+    setCollapsedMap({ ...allCollapsed, 'assignee:*': true })
   }
 
   return (
@@ -48,7 +49,7 @@ function ListSession({ boardId }: { boardId: string }) {
       className="list-view-container"
     >
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <GroupByMenu grouped={grouped} onChange={setGrouped} allowFlat={false} />
+        <GroupByMenu value={grouped} onChange={value => setGrouped(value === 'assignee' ? 'assignee' : 'list')} allowFlat={false} />
         <div className="text-xs text-[var(--clr-text-muted)]">
           {board.lists.length} danh sách · {totalCards} thẻ
         </div>
@@ -70,6 +71,8 @@ function ListSession({ boardId }: { boardId: string }) {
         </div>
       </div>
 
+      {grouped === 'assignee' ? <AssigneeGroupedView boardId={boardId} layout="list" collapsed={collapsedMap}
+        onCollapse={handleToggleCollapse} /> : <>
       {catalog.status !== 'ready' && <p role={catalog.status === 'error' ? 'alert' : 'status'}>{
         catalog.status === 'loading' ? 'Đang tải danh mục List…' : LIST_CATALOG_UNAVAILABLE
       }</p>}
@@ -90,6 +93,7 @@ function ListSession({ boardId }: { boardId: string }) {
           emptyStatus={catalog.status === 'ready' ? 'Không có thẻ' : 'Chưa xác nhận danh sách rỗng'}
         />
       ))}
+      </>}
     </div>
   )
 }
