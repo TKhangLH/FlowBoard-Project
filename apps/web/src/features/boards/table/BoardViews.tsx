@@ -1,9 +1,7 @@
 import { useId, useState, type ReactNode } from 'react'
 import { TableView } from './TableView'
 import { ListView } from '../list/ListView'
-import FullCalendar from '@fullcalendar/react'
-import dayGridPlugin from '@fullcalendar/daygrid'
-import interactionPlugin from '@fullcalendar/interaction'
+import { CalendarView } from '../calendar/CalendarView'
 
 export type ViewMode = 'kanban' | 'table' | 'list' | 'calendar'
 
@@ -73,26 +71,7 @@ export function BoardViews({ boardId, children }: { boardId: string; children: R
         {view === 'kanban' && children}
         {view === 'table' && <TableView boardId={boardId} />}
         {view === 'list' && <ListView boardId={boardId} />}
-        {view === 'calendar' && (
-          <div
-            role="region"
-            aria-label="Chế độ xem Lịch"
-            className="p-4 rounded border border-[var(--clr-border-medium)] bg-[var(--clr-surface-card)] text-[var(--clr-text)]"
-          >
-            <FullCalendar
-              plugins={[dayGridPlugin, interactionPlugin]}
-              initialView="dayGridMonth"
-              headerToolbar={{
-                left: 'prev,next today',
-                center: 'title',
-                right: 'dayGridMonth,dayGridWeek',
-              }}
-              events={[]}
-              editable={true}
-              height="auto"
-            />
-          </div>
-        )}
+        {view === 'calendar' && <CalendarView boardId={boardId} />}
       </div>
     </>
   )
