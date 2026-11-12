@@ -11,6 +11,8 @@ export const cardListParamsSchema = z.object({ boardId: uuid }).strict();
 export const cardListQuerySchema = z.object({
   listId: uuid.optional(),
   assigneeId: z.union([uuid, z.literal('unassigned')]).optional(),
+  labelId: z.union([uuid, z.literal('unlabeled')]).optional(),
+  dueDateFilter: z.enum(['overdue', 'upcoming', 'no_due_date', 'has_due_date']).optional(),
   sortBy: z.enum(['title', 'dueDate']).optional(),
   sortDirection: z.enum(['asc', 'desc']).optional(),
   groupBy: z.literal('list').optional(),
@@ -50,6 +52,24 @@ export function createCardListReader(pool: Pick<Pool, 'query'>) {
     } else if (query.assigneeId) {
       filters.push(`EXISTS (SELECT 1 FROM card_assignees ca WHERE ${assigneeScope}
         AND ca.user_id = $${params.push(query.assigneeId)})`);
+    }
+
+    const labelScope = 'cl.card_id = c.id AND lbl.board_id = l.board_id';
+    if (query.labelId === 'unlabeled') {
+      filters.push(`NOT EXISTS (SELECT 1 FROM card_labels cl JOIN labels lbl ON lbl.id = cl.label_id WHERE ${labelScope})`);
+    } else if (query.labelId) {
+      filters.push(`EXISTS (SELECT 1 FROM card_labels cl JOIN labels lbl ON lbl.id = cl.label_id WHERE ${labelScope}
+        AND cl.label_id = $${params.push(query.labelId)})`);
+    }
+
+    if (query.dueDateFilter === 'no_due_date') {
+      filters.push('c.due_date IS NULL');
+    } else if (query.dueDateFilter === 'has_due_date') {
+      filters.push('c.due_date IS NOT NULL');
+    } else if (query.dueDateFilter === 'overdue') {
+      filters.push("c.due_date IS NOT NULL AND c.due_date < NOW() AND lower(btrim(l.title)) NOT IN ('done', 'hoàn thành')");
+    } else if (query.dueDateFilter === 'upcoming') {
+      filters.push('c.due_date IS NOT NULL AND c.due_date >= NOW()');
     }
 
     const order: string[] = [];

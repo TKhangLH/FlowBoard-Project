@@ -422,6 +422,8 @@ describe('[PBI-020 & PBI-024] API Danh sách thẻ dùng chung cho Table View & 
       'offset=-1',
       'listId=not-a-uuid',
       'assigneeId=not-a-uuid',
+      'labelId=not-a-uuid',
+      'dueDateFilter=invalid_filter',
       'unknownParam=1',
     ]) {
       const res = await f.app.inject({
@@ -434,6 +436,111 @@ describe('[PBI-020 & PBI-024] API Danh sách thẻ dùng chung cho Table View & 
     }
 
     expect(f.recordedCardQueries).toHaveLength(0);
+  });
+
+  it('[PBI-022] hỗ trợ lọc thẻ theo nhãn cụ thể (labelId=<UUID>) và thẻ chưa gắn nhãn (labelId=unlabeled)', async () => {
+    const labelId = randomUUID();
+    const f = await setupCardListTest({ role: 'Member', rows: [] });
+
+    const resByLabel = await f.app.inject({
+      method: 'GET',
+      url: `${f.url}?labelId=${labelId}`,
+      headers: f.headers,
+    });
+    expect(resByLabel.statusCode).toBe(200);
+    expect(f.recordedCardQueries[0].sql).toContain('EXISTS (SELECT 1 FROM card_labels cl JOIN labels lbl ON lbl.id = cl.label_id');
+    expect(f.recordedCardQueries[0].sql).toContain('cl.label_id = $2');
+    expect(f.recordedCardQueries[0].params).toEqual([f.boardId, labelId, 51, 0]);
+
+    const resUnlabeled = await f.app.inject({
+      method: 'GET',
+      url: `${f.url}?labelId=unlabeled`,
+      headers: f.headers,
+    });
+    expect(resUnlabeled.statusCode).toBe(200);
+    expect(f.recordedCardQueries[1].sql).toContain('NOT EXISTS (SELECT 1 FROM card_labels cl JOIN labels lbl ON lbl.id = cl.label_id');
+    expect(f.recordedCardQueries[1].params).toEqual([f.boardId, 51, 0]);
+  });
+
+  it('[PBI-022] hỗ trợ lọc thẻ theo trạng thái hạn chót (dueDateFilter: overdue, upcoming, no_due_date, has_due_date)', async () => {
+    const f = await setupCardListTest({ role: 'Member', rows: [] });
+
+    const resOverdue = await f.app.inject({
+      method: 'GET',
+      url: `${f.url}?dueDateFilter=overdue`,
+      headers: f.headers,
+    });
+    expect(resOverdue.statusCode).toBe(200);
+    expect(f.recordedCardQueries[0].sql).toContain("c.due_date IS NOT NULL AND c.due_date < NOW() AND lower(btrim(l.title)) NOT IN ('done', 'hoàn thành')");
+
+    const resUpcoming = await f.app.inject({
+      method: 'GET',
+      url: `${f.url}?dueDateFilter=upcoming`,
+      headers: f.headers,
+    });
+    expect(resUpcoming.statusCode).toBe(200);
+    expect(f.recordedCardQueries[1].sql).toContain('c.due_date IS NOT NULL AND c.due_date >= NOW()');
+
+    const resNoDueDate = await f.app.inject({
+      method: 'GET',
+      url: `${f.url}?dueDateFilter=no_due_date`,
+      headers: f.headers,
+    });
+    expect(resNoDueDate.statusCode).toBe(200);
+    expect(f.recordedCardQueries[2].sql).toContain('c.due_date IS NULL');
+
+    const resHasDueDate = await f.app.inject({
+      method: 'GET',
+      url: `${f.url}?dueDateFilter=has_due_date`,
+      headers: f.headers,
+    });
+    expect(resHasDueDate.statusCode).toBe(200);
+    expect(f.recordedCardQueries[3].sql).toContain('c.due_date IS NOT NULL');
+  });
+
+  it('[PBI-022 Scenario 5] hỗ trợ kết hợp đồng thời nhiều bộ lọc (listId + assigneeId + labelId + dueDateFilter + sortBy)', async () => {
+    const listId = randomUUID();
+    const assigneeId = randomUUID();
+    const labelId = randomUUID();
+    const f = await setupCardListTest({ role: 'Member', rows: [] });
+
+    const response = await f.app.inject({
+      method: 'GET',
+      url: `${f.url}?listId=${listId}&assigneeId=${assigneeId}&labelId=${labelId}&dueDateFilter=upcoming&sortBy=dueDate&sortDirection=asc`,
+      headers: f.headers,
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(f.recordedCardQueries).toHaveLength(1);
+    const { sql, params } = f.recordedCardQueries[0];
+    expect(sql).toContain('l.board_id = $1');
+    expect(sql).toContain('l.id = $2');
+    expect(sql).toContain('ca.user_id = $3');
+    expect(sql).toContain('cl.label_id = $4');
+    expect(sql).toContain('c.due_date IS NOT NULL AND c.due_date >= NOW()');
+    expect(sql).toContain('ORDER BY c.due_date ASC NULLS LAST, c.position COLLATE "C", c.id');
+    expect(params).toEqual([f.boardId, listId, assigneeId, labelId, 51, 0]);
+  });
+
+  it('[PBI-022 Scenario 9] trả về thông báo lỗi chuẩn BDD khi gặp lỗi 500 trong quá trình sắp xếp (có sortBy)', async () => {
+    const f = await setupCardListTest({
+      role: 'Member',
+      failCardQuery: true,
+    });
+
+    const response = await f.app.inject({
+      method: 'GET',
+      url: `${f.url}?sortBy=title&sortDirection=desc`,
+      headers: f.headers,
+    });
+
+    expect(response.statusCode).toBe(500);
+    expect(response.json()).toEqual({
+      error: {
+        code: 'INTERNAL_ERROR',
+        message: 'Đã xảy ra lỗi trong quá trình sắp xếp. Vui lòng thử lại sau.',
+      },
+    });
   });
 
   it('xử lý lỗi hệ thống khi truy vấn DB thất bại: trả về 500 kèm thông báo tiếng Việt chuẩn', async () => {
