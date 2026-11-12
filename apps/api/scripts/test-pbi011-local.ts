@@ -20,7 +20,10 @@ function detectDefaultBin(): string {
   return '/usr/lib/postgresql/18/bin';
 }
 
-const bin = process.argv[2] ?? detectDefaultBin();
+const pbi027 = process.argv.includes('--pbi027');
+const verification = pbi027 ? 'PBI-027' : 'PBI-011';
+const testFile = pbi027 ? 'tests/card.list.due-date.postgres.test.ts' : 'tests/card.postgres.test.ts';
+const bin = process.argv[2] && !process.argv[2].startsWith('--') ? process.argv[2] : detectDefaultBin();
 const executable = (name: string) => join(bin, `${name}${process.platform === 'win32' ? '.exe' : ''}`);
 const childEnv: NodeJS.ProcessEnv = {};
 for (const key of ['PATH', 'SystemRoot', 'WINDIR', 'TEMP', 'TMP']) {
@@ -30,7 +33,7 @@ for (const key of ['PATH', 'SystemRoot', 'WINDIR', 'TEMP', 'TMP']) {
 async function main() {
   if (!process.argv.includes('--isolated-child')) {
     try {
-      const result = await exec(process.execPath, [process.argv[1], bin, '--isolated-child'], {
+      const result = await exec(process.execPath, [process.argv[1], bin, '--isolated-child', ...(pbi027 ? ['--pbi027'] : [])], {
         env: childEnv,
         windowsHide: true,
         timeout: 180000,
@@ -121,11 +124,11 @@ async function main() {
     testPool = undefined;
 
     const version = (await maintenance.query('SHOW server_version')).rows[0].server_version;
-    console.log(`PBI-011 disposable PostgreSQL ${version}; loopback guard and cluster identity verified.`);
+    console.log(`${verification} disposable PostgreSQL ${version}; loopback guard and cluster identity verified.`);
     const require = createRequire(import.meta.url);
     const vitest = join(dirname(require.resolve('vitest/package.json')), 'vitest.mjs');
     stage = 'vitest';
-    const result = await exec(process.execPath, [vitest, 'run', 'tests/card.postgres.test.ts'], {
+    const result = await exec(process.execPath, [vitest, 'run', testFile], {
       env: guardedEnv,
       windowsHide: true,
       timeout: 120000,
@@ -144,7 +147,7 @@ async function main() {
       process.stderr.write(child.stderr ?? '');
     }
     const code = /^[A-Z0-9_-]+$/i.test(String(child.code)) ? String(child.code) : 'withheld';
-    console.error(`PBI-011 disposable verification failed at ${stage} (code ${code}); no external configuration was used.`);
+    console.error(`${verification} disposable verification failed at ${stage} (code ${code}); no external configuration was used.`);
     process.exitCode = 1;
   } finally {
     await testPool?.end();

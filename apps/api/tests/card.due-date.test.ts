@@ -223,6 +223,22 @@ describe('PBI-017: Đặt Hạn chót (Due Date) cho thẻ', () => {
   });
 
   describe('HTTP Route: PATCH /api/cards/:id/due-date', () => {
+    it('[PBI-027] giữ chính xác millisecond cuối ngày khi kéo vào Today (repository mock)', async () => {
+      const ctx = await createDueDateContext();
+      // 23:59:59.999 ở Asia/Ho_Chi_Minh, gửi dưới dạng UTC.
+      const dueDate = '2026-11-13T16:59:59.999Z';
+      const response = await ctx.app.inject({
+        method: 'PATCH',
+        url: `/api/cards/${ctx.cardId}/due-date`,
+        headers: ctx.headers,
+        payload: { dueDate },
+      });
+      expect(response.statusCode).toBe(200);
+      expect(response.json().data.dueDate).toBe(dueDate);
+      expect(ctx.tx.updateDueDate).toHaveBeenCalledWith(ctx.cardId, new Date(dueDate));
+      expect(ctx.cardRecord.dueDate?.toISOString()).toBe(dueDate);
+    });
+
     it('cập nhật dueDate thành công qua HTTP trả về 200 và DTO', async () => {
       const ctx = await createDueDateContext({ listTitle: 'In Progress' });
       const dueDateIso = '2026-12-30T17:00:00.000Z';

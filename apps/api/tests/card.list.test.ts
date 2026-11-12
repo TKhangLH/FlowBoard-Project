@@ -4,7 +4,7 @@ import type { Pool } from 'pg';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../src/app.js';
 import type { BoardRole } from '../src/authorization/contracts.js';
-import { createCardListReader } from '../src/cards/card-list.js';
+import { createCardListReader, type DueDateGroup } from '../src/cards/card-list.js';
 import { createFractionalCardKeyAllocator } from '../src/cards/card.allocator.js';
 import type { CardCreateRepository, CardCreateTransaction, CardRecord } from '../src/cards/card.contracts.js';
 import { cardRoutes } from '../src/cards/card.routes.js';
@@ -17,6 +17,154 @@ afterEach(async () => {
   await Promise.all(apps.splice(0).map(app => app.close()));
 });
 
+// These mocks verify HTTP contracts and generated SQL; they do not execute SQL.
+// Calendar/DST classification is covered by card.list.due-date.postgres.test.ts.
+describe('[PBI-027] dueDate grouping (SQL mock)', () => {
+  const groupedQuery = 'groupBy=dueDate&timeZone=Asia%2FHo_Chi_Minh';
+  const makeRow = (dueDateGroup: DueDateGroup): MockCardRow => ({
+    id: randomUUID(), listId: randomUUID(), listTitle: 'Done',
+    title: `Synthetic ${dueDateGroup}`, position: 'a0',
+    dueDate: dueDateGroup === 'no_due_date' ? null : new Date('2026-11-10T00:00:00Z'),
+    dueDateGroup,
+    assignees: [{ userId: randomUUID(), fullName: 'Synthetic member' }],
+    labels: [{ id: randomUUID(), name: 'Synthetic label', color: 'green' }],
+  });
+
+  it('giữ đủ trường Card và 5 nhãn nhóm từ SQL trong response phẳng', async () => {
+    const rows = (['overdue', 'today', 'this_week', 'later', 'no_due_date'] as const).map(makeRow);
+    const f = await setupCardListTest({ rows });
+    const response = await f.app.inject({ url: `${f.url}?${groupedQuery}`, headers: f.headers });
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.json()).toEqual(JSON.parse(JSON.stringify({ data: { cards: rows, nextOffset: null } })));
+    const { sql, params } = f.recordedCardQueries[0];
+    expect(params).toEqual([f.boardId, 'Asia/Ho_Chi_Minh', '2026-11-10T00:00:00.000Z', 51, 0]);
+    expect(sql).not.toContain('Asia/Ho_Chi_Minh');
+    expect(sql).toContain('$3::timestamptz AT TIME ZONE $2::text');
+    expect(sql).toContain("date_trunc('week'");
+    expect(sql).toContain("+ INTERVAL '1 week'");
+    expect(sql).toContain("bounds.today + INTERVAL '1 day'");
+    expect(sql).toContain("ARRAY['overdue', 'today', 'this_week', 'later', 'no_due_date']");
+    expect(sql).toContain('ORDER BY due_date_group.rank, l.position, l.id, c.position COLLATE "C", c.id');
+    expect(sql.indexOf('END AS rank')).toBeLessThan(sql.indexOf('ORDER BY due_date_group.rank'));
+    expect(sql.indexOf('ORDER BY due_date_group.rank')).toBeLessThan(sql.indexOf('LIMIT $4 OFFSET $5'));
+    expect(sql).not.toContain('NOT IN'); // Grouping includes Done lists.
+  });
+
+  it.each(['', 'groupBy=list'])('không thêm trường nhóm hoặc SQL múi giờ cho chế độ cũ (%s)', async query => {
+    const { dueDateGroup: _group, ...row } = makeRow('today');
+    const f = await setupCardListTest({ rows: [row] });
+    const response = await f.app.inject({ url: `${f.url}?${query}`, headers: f.headers });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().data.cards[0]).not.toHaveProperty('dueDateGroup');
+    expect(f.recordedCardQueries[0].sql).not.toContain('due_date_group');
+    expect(f.recordedCardQueries[0].params).toEqual([f.boardId, 51, 0]);
+  });
+
+  it.each([
+    'groupBy=dueDate', 'groupBy=dueDate&timeZone=',
+    'groupBy=dueDate&timeZone=Invalid%2FZone',
+    'groupBy=dueDate&timeZone=%2B07%3A00',
+    'groupBy=dueDate&timeZone=Asia%2FHo_Chi_Minh%27%3BSELECT%201',
+    'groupBy=dueDate&timeZone=UTC&timeZone=America%2FNew_York',
+    'groupBy=list&timeZone=Invalid', 'timeZone=Invalid',
+    `${groupedQuery}&sortDirection=desc`, `${groupedQuery}&limit=0`,
+    `${groupedQuery}&offset=-1`, `${groupedQuery}&unexpected=1`,
+    `${groupedQuery}&start=2026-11-01T00:00:00Z`,
+  ])('trả 400 trước khi đọc cards khi query sai: %s', async query => {
+    const f = await setupCardListTest();
+    const response = await f.app.inject({ url: `${f.url}?${query}`, headers: f.headers });
+    expect(response.statusCode).toBe(400);
+    expect(response.json().error.code).toBe('VALIDATION_ERROR');
+    expect(f.recordedCardQueries).toHaveLength(0);
+  });
+
+  it.each(['UTC', 'America/New_York', 'Pacific/Auckland', 'Etc/GMT+7'])('chấp nhận múi giờ %s', async timeZone => {
+    const f = await setupCardListTest();
+    const response = await f.app.inject({
+      url: `${f.url}?groupBy=dueDate&timeZone=${encodeURIComponent(timeZone)}`, headers: f.headers,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(f.recordedCardQueries[0].params[1]).toBe(timeZone);
+  });
+
+  it.each(['Admin', 'Member', 'Observer'] as const)('cho %s đọc nhóm', async role => {
+    const f = await setupCardListTest({ role });
+    const response = await f.app.inject({ url: `${f.url}?${groupedQuery}`, headers: f.headers });
+    expect(response.statusCode).toBe(200);
+  });
+
+  it('trả 401 khi thiếu xác thực và 403 khi không thuộc board, không truy vấn cards', async () => {
+    const f = await setupCardListTest({ role: null });
+    const anonymous = await f.app.inject({ url: `${f.url}?${groupedQuery}` });
+    expect(anonymous.statusCode).toBe(401);
+    const forbidden = await f.app.inject({ url: `${f.url}?${groupedQuery}`, headers: f.headers });
+    expect(forbidden.statusCode).toBe(403);
+    expect(f.recordedCardQueries).toHaveLength(0);
+  });
+
+  it.each([
+    ['title', 'asc', 'lower(c.title) ASC'], ['title', 'desc', 'lower(c.title) DESC'],
+    ['dueDate', 'asc', 'c.due_date ASC NULLS LAST'], ['dueDate', 'desc', 'c.due_date DESC NULLS LAST'],
+  ])('xếp nhóm trước sortBy=%s %s và giữ thứ tự phụ ổn định', async (sortBy, direction, order) => {
+    const f = await setupCardListTest();
+    const response = await f.app.inject({
+      url: `${f.url}?${groupedQuery}&sortBy=${sortBy}&sortDirection=${direction}`, headers: f.headers,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(f.recordedCardQueries[0].sql).toContain(`ORDER BY due_date_group.rank, ${order}, c.position COLLATE "C", c.id`);
+  });
+
+  it('kết hợp AND tất cả bộ lọc trước phân trang, giữ quy tắc overdue loại Done', async () => {
+    const f = await setupCardListTest();
+    const listId = randomUUID(), assigneeId = randomUUID(), labelId = randomUUID();
+    const response = await f.app.inject({
+      url: `${f.url}?${groupedQuery}&listId=${listId}&assigneeId=${assigneeId}&labelId=${labelId}`
+        + '&dueDateFilter=overdue&start=2026-11-01T00:00:00Z&end=2026-12-01T00:00:00Z&limit=2&offset=4',
+      headers: f.headers,
+    });
+    expect(response.statusCode).toBe(200);
+    const { sql, params } = f.recordedCardQueries[0];
+    expect(sql).toContain('WHERE l.board_id = $1 AND l.id = $2 AND EXISTS');
+    expect(sql).toContain('ca.user_id = $3');
+    expect(sql).toContain('AND c.due_date >= $4 AND c.due_date < $5 AND EXISTS');
+    expect(sql).toContain('cl.label_id = $6');
+    expect(sql).toContain("AND c.due_date IS NOT NULL AND c.due_date < NOW() AND lower(btrim(l.title)) NOT IN ('done', 'hoàn thành')");
+    expect(sql).toContain('LIMIT $9 OFFSET $10');
+    expect(params).toEqual([f.boardId, listId, assigneeId, '2026-11-01T00:00:00Z',
+      '2026-12-01T00:00:00Z', labelId, 'Asia/Ho_Chi_Minh', '2026-11-10T00:00:00.000Z', 3, 4]);
+  });
+
+  it.each(['unassigned', 'unlabeled', 'no_due_date', 'has_due_date', 'upcoming'])('giữ bộ lọc %s trong chế độ nhóm', async filter => {
+    const f = await setupCardListTest();
+    const param = filter === 'unassigned' ? 'assigneeId' : filter === 'unlabeled' ? 'labelId' : 'dueDateFilter';
+    const response = await f.app.inject({ url: `${f.url}?${groupedQuery}&${param}=${filter}`, headers: f.headers });
+    expect(response.statusCode).toBe(200);
+    const sql = f.recordedCardQueries[0].sql;
+    const expected = {
+      unassigned: 'NOT EXISTS (SELECT 1 FROM card_assignees',
+      unlabeled: 'NOT EXISTS (SELECT 1 FROM card_labels',
+      no_due_date: 'AND c.due_date IS NULL', has_due_date: 'AND c.due_date IS NOT NULL',
+      upcoming: 'AND c.due_date IS NOT NULL AND c.due_date >= NOW()',
+    }[filter];
+    expect(sql).toContain(expected!);
+  });
+
+  it('giữ nextOffset khi nhóm trải qua nhiều trang và null ở trang cuối/board trống', async () => {
+    for (const [rows, expectedOffset] of [
+      [[makeRow('today'), makeRow('today'), makeRow('later')], 6],
+      [[makeRow('no_due_date'), makeRow('no_due_date')], null],
+      [[], null],
+    ] as const) {
+      const f = await setupCardListTest({ rows: [...rows] });
+      const response = await f.app.inject({ url: `${f.url}?${groupedQuery}&limit=2&offset=4`, headers: f.headers });
+      expect(response.statusCode).toBe(200);
+      expect(response.json().data.cards).toHaveLength(Math.min(rows.length, 2));
+      expect(response.json().data.nextOffset).toBe(expectedOffset);
+      expect(f.recordedCardQueries[0].params.slice(-2)).toEqual([3, 4]);
+    }
+  });
+});
 interface MockCardRow {
   id: string;
   listId: string;
@@ -24,6 +172,7 @@ interface MockCardRow {
   title: string;
   position: string;
   dueDate: Date | string | null;
+  dueDateGroup?: DueDateGroup;
   assignees: { userId: string; fullName: string }[];
   labels: { id: string; name: string; color: string }[];
 }
@@ -65,7 +214,7 @@ async function setupCardListTest(options: {
     throw new Error(`Unexpected SQL query in test: ${sql}`);
   });
 
-  const readCards = createCardListReader({ query } as unknown as Pick<Pool, 'query'>);
+  const readCards = createCardListReader({ query } as unknown as Pick<Pool, 'query'>, now);
 
   const app = await buildApp({
     config: settings,
