@@ -143,7 +143,7 @@ export async function mockApiRequest(path: string, init: RequestInit): Promise<R
     if (!board) return Response.json({ error: { message: 'Không tìm thấy Board.' } }, { status: 404 })
     const limit = Number(url.searchParams.get('limit') ?? 50)
     const offset = Number(url.searchParams.get('offset') ?? 0)
-    const cards = board.lists.flatMap(list => list.cards.map(card => ({
+    let cards = board.lists.flatMap(list => list.cards.map(card => ({
       id: mockDueDateId(card.id), title: card.title,
       listId: mockDueDateId(list.id), listTitle: list.title, position: card.position ?? 'a0',
       dueDate: card.dueDate ?? null,
@@ -151,6 +151,33 @@ export async function mockApiRequest(path: string, init: RequestInit): Promise<R
       labels: (board.labels ?? []).filter(label => card.labelIds?.includes(label.id))
         .map(label => ({ ...label, id: mockDueDateId(label.id) })),
     })))
+    const q = url.searchParams
+    const now = Date.now()
+    cards = cards.filter(card => {
+      if (q.get('listId') && card.listId !== q.get('listId')) return false
+      const assignee = q.get('assigneeId')
+      if (assignee && (assignee === 'unassigned' ? card.assignees.length > 0 : !card.assignees.some(person => person.userId === assignee))) return false
+      const label = q.get('labelId')
+      if (label && (label === 'unlabeled' ? card.labels.length > 0 : !card.labels.some(item => item.id === label))) return false
+      switch (q.get('dueDateFilter')) {
+        case 'no_due_date': return card.dueDate === null
+        case 'has_due_date': return card.dueDate !== null
+        case 'overdue': return isOverdue(card.dueDate, isDoneList({ id: card.listId, title: card.listTitle, cards: [] }), now)
+        case 'upcoming': return card.dueDate !== null && Date.parse(card.dueDate) >= now
+        default: return true
+      }
+    })
+    if (q.get('sortBy')) {
+      const listOrder = new Map(board.lists.map((list, index) => [mockDueDateId(list.id), index]))
+      cards.sort((a, b) => {
+        if (q.get('groupBy') === 'list' && a.listId !== b.listId) return listOrder.get(a.listId)! - listOrder.get(b.listId)!
+        const direction = q.get('sortDirection') === 'desc' ? -1 : 1
+        if (q.get('sortBy') === 'title') return a.title.toLowerCase().localeCompare(b.title.toLowerCase()) * direction
+        if (a.dueDate === null) return b.dueDate === null ? 0 : 1
+        if (b.dueDate === null) return -1
+        return (Date.parse(a.dueDate) - Date.parse(b.dueDate)) * direction
+      })
+    }
     // Pagination belongs to this mock server boundary, never to TableView.
     return Response.json({ data: { cards: cards.slice(offset, offset + limit),
       nextOffset: offset + limit < cards.length ? offset + limit : null } })

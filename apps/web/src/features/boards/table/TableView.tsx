@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { formatDueDate } from '../due-date/dueDate'
 import { LABEL_COLORS } from '../labels/labelData'
 import { useBoardStore } from '../stores/useBoardStore'
-import { getTableCards, getTableSessionRevision, subscribeTableSession, type TableCard } from './tableApi'
+import { getTableCards, getTableSessionRevision, subscribeTableSession, type TableCard, type TableQuery, type TableSort } from './tableApi'
+import { TableFilters } from './TableFilters'
 import { TablePreferences } from './TablePreferences'
 import type { HiddenColumn } from './tablePreferencesApi'
 import './table.css'
@@ -18,7 +19,13 @@ function TableSession({ boardId }: { boardId: string }) {
   const [nextOffset, setNextOffset] = useState<number | null>(0)
   const [loaded, setLoaded] = useState(false)
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(false)
+  const [error, setError] = useState<'sort' | 'load' | null>(null)
+  const [query, setQuery] = useState<TableQuery>({})
+  const [successfulQuery, setSuccessfulQuery] = useState<TableQuery>({})
+  // Keep requested controls separate from the query that produced the visible rows.
+  const requestedQuery = useRef<TableQuery>({})
+  const requestId = useRef(0)
+  const retry = useRef({ offset: 0, query: {} as TableQuery, reason: 'load' as 'sort' | 'load' })
   const [hiddenColumns, setHiddenColumns] = useState<HiddenColumn[]>([])
   const active = useRef(false)
   const inFlight = useRef(false)
@@ -42,15 +49,19 @@ function TableSession({ boardId }: { boardId: string }) {
       .map(l => ({ id: l.id, name: l.name, color: l.color }))
   }
 
-  async function load(offset: number) {
-    if (inFlight.current) return
+  async function load(offset: number, selectedQuery = requestedQuery.current, reason: 'sort' | 'load' = 'load', replace = false) {
+    if (inFlight.current && !replace) return
+    // Query changes may overtake pagination; only the latest request can commit.
+    const currentRequest = ++requestId.current
+    retry.current = { offset, query: selectedQuery, reason }
     inFlight.current = true
     setLoading(true)
-    setError(false)
+    setError(null)
     try {
-      const page = await getTableCards(boardId, offset)
-      if (!active.current) return
+      const page = await getTableCards(boardId, offset, selectedQuery)
+      if (!active.current || currentRequest !== requestId.current) return
       setCards(previous => {
+        if (offset === 0) return page.cards
         const ids = new Set(previous.map(card => card.id))
         return [...previous, ...page.cards.filter(card => {
           if (ids.has(card.id)) return false
@@ -60,12 +71,33 @@ function TableSession({ boardId }: { boardId: string }) {
       })
       setNextOffset(page.nextOffset)
       setLoaded(true)
+      setSuccessfulQuery(selectedQuery)
     } catch {
-      if (active.current) setError(true)
+      if (active.current && currentRequest === requestId.current) setError(reason)
     } finally {
-      inFlight.current = false
-      if (active.current) setLoading(false)
+      if (currentRequest === requestId.current) {
+        inFlight.current = false
+        if (active.current) setLoading(false)
+      }
     }
+  }
+
+  function changeQuery(next: TableQuery, reason: 'sort' | 'load') {
+    requestedQuery.current = next
+    setQuery(next)
+    void load(0, next, reason, true)
+  }
+  function sort(sortBy: TableSort['sortBy']) {
+    const previous = requestedQuery.current
+    changeQuery({ ...previous, sortBy, sortDirection: previous.sortBy === sortBy && previous.sortDirection === 'asc' ? 'desc' : 'asc' }, 'sort')
+  }
+  function sortHeader(title: string, sortBy: TableSort['sortBy']) {
+    const direction = successfulQuery.sortBy === sortBy ? successfulQuery.sortDirection : undefined
+    return <th scope="col" aria-label={title} aria-sort={direction === 'asc' ? 'ascending' : direction === 'desc' ? 'descending' : 'none'}>
+      <button type="button" className="table-sort" aria-label={sortBy === 'title' ? 'Tiêu đề thẻ' : title} onClick={() => sort(sortBy)}>
+        {title}{direction && <span aria-hidden="true">{direction === 'asc' ? ' ↑' : ' ↓'}</span>}
+      </button>
+    </th>
   }
 
   useEffect(() => {
@@ -78,13 +110,27 @@ function TableSession({ boardId }: { boardId: string }) {
 
   return <section aria-label="Table View" aria-busy={loading}>
     <TablePreferences boardId={boardId} onChange={setHiddenColumns} />
+    <TableFilters boardId={boardId} value={query} onChange={filters => {
+      const { sortBy, sortDirection } = requestedQuery.current
+      changeQuery({ ...filters, sortBy, sortDirection }, 'load')
+    }} />
+    {query.sortBy && <button type="button" className="label-button" onClick={() => {
+      const { sortBy: _sortBy, sortDirection: _sortDirection, ...filters } = requestedQuery.current
+      changeQuery(filters, 'sort')
+    }}>Thứ tự Kanban</button>}
     {loading && <p role="status">Đang tải thẻ…</p>}
-    {error && <p role="alert">Không thể tải danh sách thẻ. Vui lòng thử lại.</p>}
-    {loaded && cards.length === 0 && !loading && !error && <p role="status">Không có thẻ nào để hiển thị</p>}
+    {error && <p role="alert">{error === 'sort' ? 'Đã xảy ra lỗi trong quá trình sắp xếp. Vui lòng thử lại sau.' : 'Không thể tải danh sách thẻ. Vui lòng thử lại.'}</p>}
+    {loaded && cards.length === 0 && !loading && !error && <p role="status">{
+      successfulQuery.listId || successfulQuery.assigneeId || successfulQuery.labelId || successfulQuery.dueDateFilter
+        ? 'Không tìm thấy thẻ nào phù hợp với bộ lọc' : 'Không có thẻ nào để hiển thị'
+    }</p>}
     <div className="table-scroll" role="region" aria-label="Bảng thẻ, cuộn ngang để xem tất cả cột" tabIndex={0}>
       <table className="card-table">
         <caption className="sr-only">Danh sách thẻ của Board đang mở</caption>
-        <thead><tr>{['Tên thẻ', 'List', ...(!hiddenColumns.includes('assignees') ? ['Người được gán'] : []), ...(!hiddenColumns.includes('dueDate') ? ['Hạn chót'] : []), 'Nhãn'].map(title => <th key={title} scope="col">{title}</th>)}</tr></thead>
+        <thead><tr>{sortHeader('Tên thẻ', 'title')}<th scope="col">List</th>
+          {!hiddenColumns.includes('assignees') && <th scope="col">Người được gán</th>}
+          {!hiddenColumns.includes('dueDate') && sortHeader('Hạn chót', 'dueDate')}<th scope="col">Nhãn</th>
+        </tr></thead>
         <tbody>{cards.map(card => {
           const displayLabels = resolveCardLabels(card)
           return <tr key={card.id} data-table-card-id={card.id}>
@@ -101,7 +147,7 @@ function TableSession({ boardId }: { boardId: string }) {
         })}</tbody>
       </table>
     </div>
-    {nextOffset !== null && <button type="button" className="label-button mt-4" disabled={loading}
-      onClick={() => void load(nextOffset)}>{error ? 'Thử lại' : 'Tải thêm'}</button>}
+    {(error || nextOffset !== null) && <button type="button" className="label-button mt-4" disabled={loading}
+      onClick={() => error ? void load(retry.current.offset, retry.current.query, retry.current.reason) : void load(nextOffset!)}>{error ? 'Thử lại' : 'Tải thêm'}</button>}
   </section>
 }

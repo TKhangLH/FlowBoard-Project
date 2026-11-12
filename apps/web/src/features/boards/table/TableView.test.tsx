@@ -81,7 +81,7 @@ describe('Table View', () => {
     render(<TableView boardId="board-local-labels" />)
     await screen.findByText('123')
 
-    const labelBadge = screen.getByText('uqe')
+    const labelBadge = within(screen.getByRole('table')).getByText('uqe')
     expect(labelBadge).toBeTruthy()
     expect(labelBadge.getAttribute('data-label-color')).toBe('red')
   })
@@ -115,7 +115,7 @@ describe('Table View', () => {
     await act(async () => pending.resolve(page([card(1), ...incoming, card(4)])))
     expect(screen.getAllByRole('row')).toHaveLength(58)
     expect(screen.getAllByRole('row').slice(1, 4).map(row => row.firstChild?.textContent)).toEqual(['Thẻ 3', 'Thẻ 1', 'Thẻ 4'])
-    expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Tải thêm|Thử lại/ })).toBeNull()
   })
 
   it('keeps rows on load-more failure and retries the same server offset', async () => {
@@ -145,7 +145,7 @@ describe('Table View', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }))
     await screen.findByText('Không có thẻ nào để hiển thị')
     expect(request.mock.calls[1][0]).toContain('offset=0')
-    expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Tải thêm|Thử lại/ })).toBeNull()
   })
 
   it.each(['success', 'error'])('clears rows and offset and ignores late Board A %s after switching to B', async result => {
@@ -165,7 +165,7 @@ describe('Table View', () => {
     expect(screen.getByText('Thẻ 2')).toBeTruthy()
     expect(screen.queryByText('Thẻ 3')).toBeNull()
     expect(screen.queryByRole('alert')).toBeNull()
-    expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Tải thêm|Thử lại/ })).toBeNull()
   })
 
   it('integrates into the open Board and supports keyboard view switching', async () => {

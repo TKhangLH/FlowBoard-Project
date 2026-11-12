@@ -35,6 +35,25 @@ describe('Table API transport and contract (synthetic responses)', () => {
     expect(useAuthStore.getState().token).toBe('synthetic-refreshed')
   })
 
+  it('sends filters together, preserves groupBy=list and encodes the single sort for subsequent pages', async () => {
+    const fetcher = vi.fn().mockImplementation(async () => Response.json(payload))
+    vi.stubGlobal('fetch', fetcher)
+    const query = { listId: id, assigneeId: 'unassigned', labelId: 'unlabeled', dueDateFilter: 'overdue',
+      sortBy: 'dueDate', sortDirection: 'desc', groupBy: 'list' } as const
+    await getTableCards(id, 0, query)
+    await getTableCards(id, 87, query)
+    const params = new URL(fetcher.mock.calls[1][0], 'http://localhost').searchParams
+    expect(Object.fromEntries(params)).toEqual({ limit: '50', offset: '87', ...query })
+    expect(params.getAll('sortBy')).toEqual(['dueDate'])
+  })
+
+  it('omits sortDirection without sortBy for default Kanban order', async () => {
+    const fetcher = vi.fn().mockResolvedValue(Response.json(payload))
+    vi.stubGlobal('fetch', fetcher)
+    await getTableCards(id, 0, { sortDirection: 'desc', groupBy: 'list' })
+    expect(fetcher.mock.calls[0][0]).toBe(`/api/boards/${id}/cards?limit=50&offset=0&groupBy=list`)
+  })
+
   it.each([
     { cards: [], nextOffset: null },
     { data: { cards: [] } },
