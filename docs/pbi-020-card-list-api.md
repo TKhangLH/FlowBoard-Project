@@ -11,6 +11,8 @@
 | `sortBy` | `title` hoặc `dueDate`. Khi bỏ qua, API trả thứ tự Kanban. |
 | `sortDirection` | `asc` mặc định hoặc `desc`. Chỉ dùng cùng `sortBy`. Hạn chót trống luôn ở cuối thứ tự sắp xếp. |
 | `groupBy` | `list` để xếp các thẻ cùng list liền nhau theo thứ tự list. Response vẫn là danh sách phẳng. |
+| `start` | Mốc bắt đầu khoảng hạn chót của PBI-028, dạng ISO 8601 có múi giờ (`Z` hoặc offset như `+07:00`). Phải truyền cùng `end`. |
+| `end` | Mốc kết thúc khoảng hạn chót, cùng định dạng với `start`. Phải truyền cùng `start` và thỏa `start < end` theo thời điểm thực. |
 | `limit` | Số nguyên từ 1 đến 100, mặc định 50. |
 | `offset` | Số nguyên không âm, mặc định 0. |
 
@@ -19,3 +21,13 @@ Kết hợp bộ lọc theo điều kiện AND. Khi tải trang tiếp theo, gi�
 Response 200 có dạng `{ data: { cards, nextOffset } }`. Mỗi thẻ có `id`, `title`, `listId`, `listTitle`, `position`, `dueDate` (ISO 8601 hoặc `null`), `assignees` (mảng `{ userId, fullName }`) và `labels` (mảng `{ id, name, color }`).
 
 Board trống hoặc bộ lọc không có kết quả trả `cards: []` và `nextOffset: null`. `nextOffset: null` cũng đánh dấu trang cuối. Tham số sai trả 400, thiếu xác thực trả 401 và thiếu quyền đọc board trả 403.
+
+## Lọc khoảng hạn chót cho Calendar View — PBI-028
+
+`start` và `end` phải được truyền cùng nhau. API từ chối với 400 khi thiếu một mốc, sai định dạng, thiếu múi giờ hoặc `start >= end`. Hai mốc được so sánh theo thời điểm thực, không theo thứ tự chuỗi; hai chuỗi có offset khác nhau nhưng cùng biểu diễn một thời điểm cũng bị từ chối.
+
+Khi có cả hai mốc, API lọc theo `start <= dueDate < end`. Thẻ có hạn chót đúng `start` thuộc kết quả, đúng `end` không thuộc kết quả. Thẻ chưa có hạn chót (`dueDate=null`) nằm ngoài kết quả theo khoảng. Điều kiện này kết hợp AND với phạm vi board và các bộ lọc hiện có, được áp dụng trong SQL trước `LIMIT/OFFSET`.
+
+Khi bỏ cả hai mốc, API giữ hành vi Table/List hiện tại: không lọc theo khoảng hạn chót và không tự loại thẻ có `dueDate=null`. Nếu sắp xếp theo `dueDate`, các thẻ chưa có hạn chót vẫn ở cuối. Quy tắc `sortDirection` phải đi cùng `sortBy` không thay đổi.
+
+Ví dụ gọi API theo giờ Việt Nam, cách encode query, phân trang Calendar và checklist kiểm chứng được tập trung trong (./README-PBI-028-calendar-fe.md).
