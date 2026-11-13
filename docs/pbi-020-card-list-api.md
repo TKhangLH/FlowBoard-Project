@@ -10,7 +10,7 @@
 | `dueDateFilter` | `overdue` (quá hạn, trừ cột Done/Hoàn thành), `upcoming` (sắp tới hạn), `no_due_date` (chưa đặt hạn chót) hoặc `has_due_date` (đã có hạn chót). |
 | `sortBy` | `title` hoặc `dueDate`. Khi bỏ qua, API trả thứ tự Kanban. |
 | `sortDirection` | `asc` mặc định hoặc `desc`. Chỉ dùng cùng `sortBy`. Hạn chót trống luôn ở cuối thứ tự sắp xếp. |
-| `groupBy` | `list` để xếp các thẻ cùng list liền nhau theo thứ tự list. Response vẫn là danh sách phẳng. |
+| `groupBy` | `list` (PBI-025) để gom nhóm thẻ theo từng cột (List) hoặc `assignee` (PBI-026) để gom nhóm thẻ theo thành viên phụ trách. Response vẫn giữ `cards` và `nextOffset`, đồng thời bổ sung `groups` (và `lists`, `emptyBoardListsMessage` khi `groupBy=list`). |
 | `start` | Mốc bắt đầu khoảng hạn chót của PBI-028, dạng ISO 8601 có múi giờ (`Z` hoặc offset như `+07:00`). Phải truyền cùng `end`. |
 | `end` | Mốc kết thúc khoảng hạn chót, cùng định dạng với `start`. Phải truyền cùng `start` và thỏa `start < end` theo thời điểm thực. |
 | `limit` | Số nguyên từ 1 đến 100, mặc định 50. |
