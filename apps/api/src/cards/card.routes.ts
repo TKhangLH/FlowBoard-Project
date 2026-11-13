@@ -4,6 +4,7 @@ import type { createActivityService } from '../activities/activity.service.js';
 import { BoardAuthorizationError } from '../authorization/service.js';
 import type { CardDto } from './card.contracts.js';
 import {
+  cardArchiveBodySchema,
   cardCreateBodySchema,
   cardCreateParamsSchema,
   cardDueDateBodySchema,
@@ -14,18 +15,24 @@ import {
 } from './card.schema.js';
 import { CardCreateError, type createCardService } from './card.service.js';
 import { CardMoveError } from './card.contracts.js';
-import { cardListParamsSchema, cardListQuerySchema, type createCardListReader } from './card-list.js';
+import {
+  cardListParamsSchema,
+  cardListQuerySchema,
+  type createArchivedItemsReader,
+  type createCardListReader,
+} from './card-list.js';
 
 export interface CardRoutesOptions {
   service: ReturnType<typeof createCardService<string>>;
   activityService?: ReturnType<typeof createActivityService>;
   readCards?: ReturnType<typeof createCardListReader>;
+  readArchivedItems?: ReturnType<typeof createArchivedItemsReader>;
 }
 
 const emptyQuerySchema = z.object({}).strict();
 const cardListPath = '/api/boards/:boardId/cards';
 
-export async function cardRoutes(app: FastifyInstance, { service, activityService, readCards }: CardRoutesOptions) {
+export async function cardRoutes(app: FastifyInstance, { service, activityService, readCards, readArchivedItems }: CardRoutesOptions) {
   if (!app.hasDecorator('authenticate')) {
     throw new Error('Card routes require existing authentication decorator');
   }
@@ -80,6 +87,7 @@ export async function cardRoutes(app: FastifyInstance, { service, activityServic
 
     const isMove = request.url.includes('/move');
     const isDueDate = request.url.includes('/due-date');
+    const isArchive = request.url.includes('/archive') || request.url.includes('/restore');
     const isPatch = request.method === 'PATCH';
     const hasSortBy = typeof (request.query as Record<string, unknown> | undefined)?.sortBy === 'string';
     return reply.code(500).send({
@@ -88,6 +96,8 @@ export async function cardRoutes(app: FastifyInstance, { service, activityServic
         ? (hasSortBy
           ? 'Đã xảy ra lỗi trong quá trình sắp xếp. Vui lòng thử lại sau.'
           : 'Đã xảy ra lỗi khi tải danh sách thẻ. Vui lòng thử lại sau.')
+        : isArchive
+        ? 'Đã xảy ra lỗi trong quá trình lưu trữ. Vui lòng thử lại sau.'
         : isMove
         ? 'Đã xảy ra lỗi trong quá trình di chuyển thẻ. Vui lòng thử lại sau.'
         : (isDueDate
@@ -106,6 +116,17 @@ export async function cardRoutes(app: FastifyInstance, { service, activityServic
         throw new CardCreateError(400, 'VALIDATION_ERROR', 'Tham số danh sách thẻ không hợp lệ.');
       }
       return readCards(request.userId!, params.data.boardId.toLowerCase(), query.data);
+    });
+  }
+
+  if (readArchivedItems) {
+    app.get('/api/boards/:boardId/archived', async request => {
+      const params = cardListParamsSchema.safeParse(request.params);
+      if (!params.success) {
+        throw new CardCreateError(400, 'VALIDATION_ERROR', 'Mã bảng không hợp lệ.');
+      }
+      const data = await readArchivedItems(request.userId!, params.data.boardId.toLowerCase());
+      return { data };
     });
   }
 
@@ -353,4 +374,46 @@ export async function cardRoutes(app: FastifyInstance, { service, activityServic
 
     return reply.code(200).send({ data: dto });
   });
+
+  // --- PBI-035: Lưu trữ (Archive) / Khôi phục (Restore) thẻ ---
+  async function handleCardArchive(
+    request: { params: unknown; body: unknown; userId?: string | null },
+    reply: { code: (status: number) => { send: (payload: unknown) => unknown } },
+    defaultArchived: boolean,
+  ) {
+    const paramsParsed = cardIdParamSchema.safeParse(request.params);
+    if (!paramsParsed.success) {
+      throw new CardCreateError(400, 'VALIDATION_ERROR', 'Mã thẻ không hợp lệ.');
+    }
+
+    let isArchived = defaultArchived;
+    if (request.body !== undefined && request.body !== null) {
+      const bodyParsed = cardArchiveBodySchema.safeParse(request.body);
+      if (!bodyParsed.success) {
+        throw new CardCreateError(400, 'VALIDATION_ERROR', 'Dữ liệu lưu trữ thẻ không hợp lệ.');
+      }
+      isArchived = bodyParsed.data.isArchived;
+    }
+
+    if (!service.setArchived) {
+      throw new Error('setArchived is not implemented on service');
+    }
+
+    const record = await service.setArchived({ userId: request.userId! }, paramsParsed.data.id, isArchived);
+    const dto: CardDto<string> = {
+      id: record.id,
+      listId: record.listId,
+      title: record.title,
+      position: record.position,
+      dueDate: record.dueDate ? record.dueDate.toISOString() : null,
+      isArchived: record.isArchived ?? isArchived,
+      createdAt: record.createdAt.toISOString(),
+      updatedAt: record.updatedAt.toISOString(),
+    };
+
+    return reply.code(200).send({ data: dto });
+  }
+
+  app.patch('/api/cards/:id/archive', async (request, reply) => handleCardArchive(request, reply, true));
+  app.patch('/api/cards/:id/restore', async (request, reply) => handleCardArchive(request, reply, false));
 }
