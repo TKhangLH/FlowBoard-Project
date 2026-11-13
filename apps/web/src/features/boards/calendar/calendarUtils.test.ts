@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   calculateRescheduledDueDate,
   formatLocalIsoWithOffset,
+  isPastDate,
   mapCardToCalendarEvent,
 } from './calendarUtils'
 import type { CalendarCard } from './calendarTypes'
@@ -123,6 +124,34 @@ describe('calendarUtils', () => {
       const event = mapCardToCalendarEvent(card)
 
       expect(event.allDay).toBe(true)
+    })
+  })
+
+  describe('isPastDate', () => {
+    it('UT-CAL-009: trả về true nếu targetDate là ngày hôm qua (hoặc trước đó)', () => {
+      const yesterday = new Date()
+      yesterday.setDate(yesterday.getDate() - 1)
+      expect(isPastDate(yesterday)).toBe(true)
+    })
+
+    it('UT-CAL-010: trả về false nếu targetDate là hôm nay bất kể giờ phút', () => {
+      const todayEarly = new Date()
+      todayEarly.setHours(0, 0, 1)
+      expect(isPastDate(todayEarly)).toBe(false)
+
+      const todayLate = new Date()
+      todayLate.setHours(23, 59, 59)
+      expect(isPastDate(todayLate)).toBe(false)
+    })
+
+    it('UT-CAL-011: trả về false nếu targetDate là ngày trong tương lai', () => {
+      const tomorrow = new Date()
+      tomorrow.setDate(tomorrow.getDate() + 1)
+      expect(isPastDate(tomorrow)).toBe(false)
+
+      const nextYear = new Date()
+      nextYear.setFullYear(nextYear.getFullYear() + 1)
+      expect(isPastDate(nextYear)).toBe(false)
     })
   })
 })

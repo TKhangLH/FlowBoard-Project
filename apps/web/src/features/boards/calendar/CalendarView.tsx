@@ -7,6 +7,8 @@ import { useCalendarCards } from './useCalendarCards'
 import { UnscheduledSidebar } from './UnscheduledSidebar'
 import { CardDetailsContext } from '../labels/CardDetailsContext'
 import { CardDetailsModal } from '../components/CardDetailsModal'
+import { RescheduleConfirmModal } from './RescheduleConfirmModal'
+import { isPastDate } from './calendarUtils'
 import { useBoardStore } from '../stores/useBoardStore'
 import type { BoardCardItem } from '../types/board.types'
 import './calendar.css'
@@ -32,15 +34,25 @@ function CalendarSession({ boardId, onCardClick }: CalendarViewProps) {
     unscheduledCards,
     loading,
     error,
+    lastReschedule,
     canEdit,
     loadRange,
     retry,
     rescheduleCard,
+    undoReschedule,
+    clearLastReschedule,
     unscheduleCard,
   } = useCalendarCards(boardId)
 
   const calendarRef = useRef<FullCalendar>(null)
   const [selectedCard, setSelectedCard] = useState<BoardCardItem | null>(null)
+  const [pendingPastDateDrop, setPendingPastDateDrop] = useState<{
+    cardId: string
+    cardTitle: string
+    targetDate: Date
+    revert: () => void
+  } | null>(null)
+
   const board = useBoardStore(state => state.getBoardById(boardId))
   const { openCard } = useContext(CardDetailsContext)
 
@@ -52,6 +64,15 @@ function CalendarSession({ boardId, onCardClick }: CalendarViewProps) {
     }
   }, [])
 
+  // Auto-dismiss undo toast after 5 seconds
+  useEffect(() => {
+    if (!lastReschedule) return
+    const timer = setTimeout(() => {
+      clearLastReschedule()
+    }, 5000)
+    return () => clearTimeout(timer)
+  }, [lastReschedule, clearLastReschedule])
+
   const handleDatesSet = (dateInfo: DatesSetArg) => {
     void loadRange(dateInfo.start, dateInfo.end)
   }
@@ -59,9 +80,42 @@ function CalendarSession({ boardId, onCardClick }: CalendarViewProps) {
   const handleEventDrop = async (info: EventDropArg) => {
     if (!info.event.start) return
 
-    const result = await rescheduleCard(info.event.id, info.event.start)
+    const targetDate = info.event.start
+    const cardId = info.event.id
+    const cardTitle = info.event.title
+
+    // Edge Case: Kéo vào ngày quá khứ -> mở Modal xác nhận
+    if (isPastDate(targetDate)) {
+      setPendingPastDateDrop({
+        cardId,
+        cardTitle,
+        targetDate,
+        revert: info.revert,
+      })
+      return
+    }
+
+    const result = await rescheduleCard(cardId, targetDate)
     if (!result.success) {
       info.revert()
+    }
+  }
+
+  const handleConfirmPastDate = async () => {
+    if (!pendingPastDateDrop) return
+    const { cardId, targetDate, revert } = pendingPastDateDrop
+    setPendingPastDateDrop(null)
+
+    const result = await rescheduleCard(cardId, targetDate)
+    if (!result.success) {
+      revert()
+    }
+  }
+
+  const handleCancelPastDate = () => {
+    if (pendingPastDateDrop) {
+      pendingPastDateDrop.revert()
+      setPendingPastDateDrop(null)
     }
   }
 
@@ -164,6 +218,44 @@ function CalendarSession({ boardId, onCardClick }: CalendarViewProps) {
           card={selectedCard}
           onClose={() => setSelectedCard(null)}
         />
+      )}
+
+      {/* Past-Date Confirmation Modal (Edge Case) */}
+      {pendingPastDateDrop && (
+        <RescheduleConfirmModal
+          cardTitle={pendingPastDateDrop.cardTitle}
+          targetDateIso={pendingPastDateDrop.targetDate.toISOString()}
+          onConfirm={handleConfirmPastDate}
+          onCancel={handleCancelPastDate}
+        />
+      )}
+
+      {/* Undo Toast Notification */}
+      {lastReschedule && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="undo-toast"
+        >
+          <span>
+            Đã dời hạn chót thẻ <strong>"{lastReschedule.cardTitle}"</strong>.
+          </span>
+          <button
+            type="button"
+            className="font-semibold text-blue-400 hover:text-blue-300 underline underline-offset-2 ml-2 cursor-pointer"
+            onClick={() => void undoReschedule()}
+          >
+            Hoàn tác
+          </button>
+          <button
+            type="button"
+            className="text-gray-400 hover:text-gray-200 ml-1 text-xs cursor-pointer"
+            aria-label="Đóng thông báo"
+            onClick={clearLastReschedule}
+          >
+            ✕
+          </button>
+        </div>
       )}
     </section>
   )
