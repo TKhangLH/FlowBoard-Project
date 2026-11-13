@@ -87,9 +87,9 @@ describe('login and middleware', () => {
     f.repo.users.delete(f.user.id);
     expect((await f.app.inject({ url: '/fixture-protected', headers: { authorization: `Bearer ${response.json().accessToken}` } })).statusCode).toBe(401);
   });
-  it('does not add public registration, Google, reset or workspace endpoints', async () => {
+  it('does not add Google, reset or email-verify endpoints', async () => {
     const f = await setup();
-    for (const path of ['register', 'google', 'forgot-password', 'verify-email']) {
+    for (const path of ['google', 'forgot-password', 'verify-email']) {
       expect((await f.app.inject({ method: 'POST', url: `/api/auth/${path}`, headers: origin })).statusCode).toBe(404);
     }
   });

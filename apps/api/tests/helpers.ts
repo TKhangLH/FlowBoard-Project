@@ -45,6 +45,22 @@ export class MemoryRepository implements Repository {
           return structuredClone(this.attempts.get(identifierHash)!);
         },
         findUser: async email => structuredClone([...this.users.values()].find(u => u.email.trim().toLowerCase() === email)),
+        createUser: async ({ fullName, email, passwordHash, now }) => {
+          if (this.failInsert) throw new Error('Synthetic write failure');
+          const user: User = {
+            id: randomUUID(),
+            email,
+            fullName,
+            passwordHash,
+            emailVerifiedAt: null,
+            failedLoginCount: 0,
+            lockedUntil: null,
+            createdAt: now,
+            updatedAt: now,
+          };
+          this.users.set(user.id, user);
+          return structuredClone(user);
+        },
         lockUser: async id => structuredClone(this.users.get(id)),
         saveAttempt: async row => { if (this.failSave) throw new Error('Synthetic write failure'); this.attempts.set(row.identifierHash, row); },
         saveLoginState: async row => { this.users.set(row.id, row); },
