@@ -28,12 +28,19 @@ interface MockCardRow {
   labels: { id: string; name: string; color: string }[];
 }
 
+interface MockBoardListRow {
+  id: string;
+  title: string;
+  position: number;
+}
+
 async function setupCardListTest(options: {
   role?: BoardRole | null;
   rows?: MockCardRow[];
+  boardLists?: MockBoardListRow[];
   failCardQuery?: boolean;
 } = {}) {
-  const { role = 'Member', rows = [], failCardQuery = false } = options;
+  const { role = 'Member', rows = [], boardLists = [], failCardQuery = false } = options;
   const settings = config();
   const user = fixtureUser(null);
   const authRepo = new MemoryRepository();
@@ -45,21 +52,27 @@ async function setupCardListTest(options: {
   const listId = randomUUID();
 
   const recordedCardQueries: { sql: string; params: unknown[] }[] = [];
+  const recordedListQueries: { sql: string; params: unknown[] }[] = [];
 
   const query = vi.fn(async (sql: string, params: unknown[] = []) => {
-    if (sql.includes('FROM board_members')) {
-      if (role === null) return { rows: [] };
-      return {
-        rows: [{ user_id: params[0], board_id: params[1], role }],
-      };
-    }
-
     if (sql.includes('FROM lists l JOIN cards c ON c.list_id = l.id')) {
       recordedCardQueries.push({ sql, params });
       if (failCardQuery) {
         throw new Error('Simulated database query failure');
       }
       return { rows };
+    }
+
+    if (sql.includes('SELECT l.id, l.title, l.position') && sql.includes('FROM lists l')) {
+      recordedListQueries.push({ sql, params });
+      return { rows: boardLists };
+    }
+
+    if (sql.includes('FROM board_members')) {
+      if (role === null) return { rows: [] };
+      return {
+        rows: [{ user_id: params[0], board_id: params[1], role }],
+      };
     }
 
     throw new Error(`Unexpected SQL query in test: ${sql}`);
@@ -115,6 +128,7 @@ async function setupCardListTest(options: {
     headers,
     query,
     recordedCardQueries,
+    recordedListQueries,
   };
 }
 
@@ -562,6 +576,258 @@ describe('[PBI-020 & PBI-024] API Danh sách thẻ dùng chung cho Table View & 
         message: 'Đã xảy ra lỗi khi tải danh sách thẻ. Vui lòng thử lại sau.',
       },
     });
+  });
+
+  it('[PBI-025 Scenario 1, 2 & 4] gom nhóm thẻ theo từng List (groupBy=list) và giữ nguyên nhóm List rỗng với trạng thái "Không có thẻ"', async () => {
+    const listTodoId = randomUUID();
+    const listDoingId = randomUUID();
+    const listDoneId = randomUUID();
+    const cardUiId = randomUUID();
+    const cardApiId = randomUUID();
+
+    const f = await setupCardListTest({
+      role: 'Member',
+      boardLists: [
+        { id: listTodoId, title: 'Cần làm', position: 0 },
+        { id: listDoingId, title: 'Đang thực hiện', position: 1 },
+        { id: listDoneId, title: 'Hoàn thành', position: 2 },
+      ],
+      rows: [
+        {
+          id: cardUiId,
+          listId: listTodoId,
+          listTitle: 'Cần làm',
+          title: 'Thiết kế UI',
+          position: 'a0',
+          dueDate: null,
+          assignees: [],
+          labels: [],
+        },
+        {
+          id: cardApiId,
+          listId: listDoingId,
+          listTitle: 'Đang thực hiện',
+          title: 'Phát triển API',
+          position: 'a0',
+          dueDate: null,
+          assignees: [],
+          labels: [],
+        },
+      ],
+    });
+
+    const response = await f.app.inject({
+      method: 'GET',
+      url: `${f.url}?groupBy=list`,
+      headers: f.headers,
+    });
+
+    expect(response.statusCode).toBe(200);
+    const body = response.json();
+    expect(body.data.emptyBoardListsMessage).toBeNull();
+    expect(body.data.lists).toEqual([
+      { id: listTodoId, title: 'Cần làm', position: 0 },
+      { id: listDoingId, title: 'Đang thực hiện', position: 1 },
+      { id: listDoneId, title: 'Hoàn thành', position: 2 },
+    ]);
+    expect(body.data.groups).toHaveLength(3);
+    expect(body.data.groups[0]).toMatchObject({
+      groupKey: listTodoId,
+      listId: listTodoId,
+      title: 'Cần làm',
+      position: 0,
+      isEmpty: false,
+      emptyMessage: null,
+    });
+    expect(body.data.groups[0].cards).toHaveLength(1);
+    expect(body.data.groups[0].cards[0].title).toBe('Thiết kế UI');
+
+    expect(body.data.groups[1]).toMatchObject({
+      groupKey: listDoingId,
+      listId: listDoingId,
+      title: 'Đang thực hiện',
+      position: 1,
+      isEmpty: false,
+      emptyMessage: null,
+    });
+    expect(body.data.groups[1].cards).toHaveLength(1);
+    expect(body.data.groups[1].cards[0].title).toBe('Phát triển API');
+
+    // List "Hoàn thành" rỗng vẫn xuất hiện với emptyMessage = "Không có thẻ"
+    expect(body.data.groups[2]).toEqual({
+      groupKey: listDoneId,
+      listId: listDoneId,
+      title: 'Hoàn thành',
+      position: 2,
+      isEmpty: true,
+      emptyMessage: 'Không có thẻ',
+      cards: [],
+    });
+  });
+
+  it('[PBI-025 Scenario 3] trả về thông báo "Board này chưa có danh sách nào để gom nhóm" khi Board không có List nào', async () => {
+    const f = await setupCardListTest({
+      role: 'Member',
+      boardLists: [],
+      rows: [],
+    });
+
+    const response = await f.app.inject({
+      method: 'GET',
+      url: `${f.url}?groupBy=list`,
+      headers: f.headers,
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      data: {
+        cards: [],
+        nextOffset: null,
+        lists: [],
+        groups: [],
+        emptyBoardListsMessage: 'Board này chưa có danh sách nào để gom nhóm',
+      },
+    });
+  });
+
+  it('[PBI-026 Scenario 1 & 2] gom nhóm thẻ theo Thành viên phụ trách (groupBy=assignee) và nhóm "Không có người được gán"', async () => {
+    const listTodoId = randomUUID();
+    const userAId = randomUUID();
+    const userBId = randomUUID();
+    const cardDesignId = randomUUID();
+    const cardTestId = randomUUID();
+    const cardApiId = randomUUID();
+    const cardReviewId = randomUUID();
+
+    const f = await setupCardListTest({
+      role: 'Member',
+      rows: [
+        {
+          id: cardDesignId,
+          listId: listTodoId,
+          listTitle: 'Cần làm',
+          title: 'Thẻ Thiết kế',
+          position: 'a0',
+          dueDate: null,
+          assignees: [{ userId: userAId, fullName: 'Nguyễn Văn A' }],
+          labels: [],
+        },
+        {
+          id: cardTestId,
+          listId: listTodoId,
+          listTitle: 'Cần làm',
+          title: 'Thẻ Viết Test',
+          position: 'a1',
+          dueDate: null,
+          assignees: [{ userId: userAId, fullName: 'Nguyễn Văn A' }],
+          labels: [],
+        },
+        {
+          id: cardApiId,
+          listId: listTodoId,
+          listTitle: 'Cần làm',
+          title: 'Thẻ Phát triển API',
+          position: 'a2',
+          dueDate: null,
+          assignees: [{ userId: userBId, fullName: 'Trần Thị B' }],
+          labels: [],
+        },
+        {
+          id: cardReviewId,
+          listId: listTodoId,
+          listTitle: 'Cần làm',
+          title: 'Thẻ Đánh giá',
+          position: 'a3',
+          dueDate: null,
+          assignees: [],
+          labels: [],
+        },
+      ],
+    });
+
+    const response = await f.app.inject({
+      method: 'GET',
+      url: `${f.url}?groupBy=assignee`,
+      headers: f.headers,
+    });
+
+    expect(response.statusCode).toBe(200);
+    const body = response.json();
+    expect(body.data.groups).toHaveLength(3);
+    expect(body.data.groups[0]).toMatchObject({
+      groupKey: userAId,
+      assigneeId: userAId,
+      title: 'Nguyễn Văn A',
+      isUnassigned: false,
+    });
+    expect(body.data.groups[0].cards.map((c: { title: string }) => c.title)).toEqual([
+      'Thẻ Thiết kế',
+      'Thẻ Viết Test',
+    ]);
+
+    expect(body.data.groups[1]).toMatchObject({
+      groupKey: userBId,
+      assigneeId: userBId,
+      title: 'Trần Thị B',
+      isUnassigned: false,
+    });
+    expect(body.data.groups[1].cards.map((c: { title: string }) => c.title)).toEqual([
+      'Thẻ Phát triển API',
+    ]);
+
+    expect(body.data.groups[2]).toMatchObject({
+      groupKey: 'unassigned',
+      assigneeId: null,
+      title: 'Không có người được gán',
+      isUnassigned: true,
+    });
+    expect(body.data.groups[2].cards.map((c: { title: string }) => c.title)).toEqual([
+      'Thẻ Đánh giá',
+    ]);
+  });
+
+  it('[PBI-026 Scenario 3 & 4] khi không có thẻ nào được gán hoặc thành viên đã bị xóa khỏi Board, thẻ hiển thị trong nhóm "Không có người được gán" và không xuất hiện nhóm thành viên đã xóa', async () => {
+    const listTodoId = randomUUID();
+    const cardRemovedMemberId = randomUUID();
+
+    const f = await setupCardListTest({
+      role: 'Member',
+      rows: [
+        {
+          id: cardRemovedMemberId,
+          listId: listTodoId,
+          listTitle: 'Cần làm',
+          title: 'Thẻ của thành viên đã xóa',
+          position: 'a0',
+          dueDate: null,
+          // Do SQL lọc theo EXISTS (... FROM board_members bm ...), thẻ của thành viên đã rời Board có assignees = []
+          assignees: [],
+          labels: [],
+        },
+      ],
+    });
+
+    const response = await f.app.inject({
+      method: 'GET',
+      url: `${f.url}?groupBy=assignee`,
+      headers: f.headers,
+    });
+
+    expect(response.statusCode).toBe(200);
+    // Kiểm tra SQL bắt buộc kiểm tra thành viên còn thuộc board_members của Board
+    expect(f.recordedCardQueries[0].sql).toContain(
+      'EXISTS (SELECT 1 FROM board_members bm WHERE bm.board_id = l.board_id AND bm.user_id = ca.user_id)',
+    );
+
+    const body = response.json();
+    expect(body.data.groups).toHaveLength(1);
+    expect(body.data.groups[0]).toMatchObject({
+      groupKey: 'unassigned',
+      assigneeId: null,
+      title: 'Không có người được gán',
+      isUnassigned: true,
+    });
+    expect(body.data.groups[0].cards[0].title).toBe('Thẻ của thành viên đã xóa');
   });
 });
 
