@@ -145,14 +145,23 @@ function TableSession({ boardId }: { boardId: string }) {
 
   return <section aria-label="Table View" aria-busy={loading}>
     <TablePreferences boardId={boardId} onChange={setHiddenColumns} />
-    <GroupByMenu grouped={query.groupBy === 'list'} onChange={enabled => {
-      const { groupBy: _groupBy, ...rest } = requestedQuery.current
-      changeQuery(enabled ? { ...rest, groupBy: 'list' } : rest, 'load')
-    }} />
-    <TableFilters boardId={boardId} value={query} onChange={filters => {
-      const { sortBy, sortDirection, groupBy } = requestedQuery.current
-      changeQuery({ ...filters, sortBy, sortDirection, groupBy }, 'load')
-    }} />
+    <TableFilters
+      boardId={boardId}
+      value={query}
+      prefixSlot={
+        <GroupByMenu
+          grouped={query.groupBy === 'list'}
+          onChange={enabled => {
+            const { groupBy: _groupBy, ...rest } = requestedQuery.current
+            changeQuery(enabled ? { ...rest, groupBy: 'list' } : rest, 'load')
+          }}
+        />
+      }
+      onChange={filters => {
+        const { sortBy, sortDirection, groupBy } = requestedQuery.current
+        changeQuery({ ...filters, sortBy, sortDirection, groupBy }, 'load')
+      }}
+    />
     {query.sortBy && <button type="button" className="label-button" onClick={() => {
       const { sortBy: _sortBy, sortDirection: _sortDirection, ...filters } = requestedQuery.current
       changeQuery(filters, 'sort')
@@ -173,13 +182,25 @@ function TableSession({ boardId }: { boardId: string }) {
           {!hiddenColumns.includes('dueDate') && sortHeader('Hạn chót', 'dueDate')}<th scope="col">Nhãn</th>
         </tr></thead>
         {showGroups ? [...groups.values()].map(({ list, cards: groupCards }) => <tbody key={list.id} aria-label={`Nhóm danh sách ${list.title}`}>
-          <tr><th scope="rowgroup" colSpan={columnCount}>
-            <button type="button" className="table-sort" aria-expanded={!collapsedMap[list.id]}
-              aria-label={`${collapsedMap[list.id] ? 'Mở rộng' : 'Thu gọn'} danh sách ${list.title}`}
-              onClick={() => setCollapsedMap(previous => ({ ...previous, [list.id]: !previous[list.id] }))}>
-              {list.title}
-            </button>
-          </th></tr>
+          <tr className="table-group-header-row">
+            <th scope="rowgroup" colSpan={columnCount} className="table-group-header-cell">
+              <button
+                type="button"
+                className="table-group-toggle"
+                aria-expanded={!collapsedMap[list.id]}
+                aria-label={`${collapsedMap[list.id] ? 'Mở rộng' : 'Thu gọn'} danh sách ${list.title}`}
+                onClick={() => setCollapsedMap(previous => ({ ...previous, [list.id]: !previous[list.id] }))}
+              >
+                <span className={`table-group-icon ${collapsedMap[list.id] ? 'is-collapsed' : ''}`} aria-hidden="true">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <polyline points="6 9 12 15 18 9" />
+                  </svg>
+                </span>
+                <span className="table-group-title">{list.title}</span>
+                <span className="table-group-count">{groupCards.length} {groupCards.length === 1 ? 'thẻ' : 'thẻ'}</span>
+              </button>
+            </th>
+          </tr>
           {!collapsedMap[list.id] && (groupCards.length ? groupCards.map(renderCard) :
             <tr><td colSpan={columnCount}>{
                 loaded && !loading && !error && nextOffset === null && query === successfulQuery

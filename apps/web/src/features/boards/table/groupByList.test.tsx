@@ -17,8 +17,8 @@ const card = (n: number, listId = id(100)): TableCard => ({
 })
 const page = (cards: TableCard[], nextOffset: number | null = null) => ({ data: { cards, nextOffset } })
 const initial = useBoardStore.getState()
-function group() { fireEvent.change(screen.getByRole('combobox', { name: 'Group By' }), { target: { value: 'list' } }) }
-function flat() { fireEvent.change(screen.getByRole('combobox', { name: 'Group By' }), { target: { value: '' } }) }
+function group() { fireEvent.change(screen.getByRole('combobox', { name: 'Nhóm theo' }), { target: { value: 'list' } }) }
+function flat() { fireEvent.change(screen.getByRole('combobox', { name: 'Nhóm theo' }), { target: { value: '' } }) }
 function pending() {
   let resolve!: (value: unknown) => void
   const promise = new Promise<unknown>(res => { resolve = res })
@@ -145,7 +145,7 @@ describe('PBI-025 grouping (synthetic catalog and mocked API)', () => {
     await screen.findByText('Thẻ 2')
     await act(async () => late.resolve(page([card(3)])))
     expect(screen.queryByText('Thẻ 3')).toBeNull()
-    expect((screen.getByRole('combobox', { name: 'Group By' }) as HTMLSelectElement).value).toBe('')
+    expect((screen.getByRole('combobox', { name: 'Nhóm theo' }) as HTMLSelectElement).value).toBe('')
   })
 
   it.each(['unavailable', 'loading', 'error', 'wrong-board'])('does not treat %s catalog as an empty Board', async status => {
