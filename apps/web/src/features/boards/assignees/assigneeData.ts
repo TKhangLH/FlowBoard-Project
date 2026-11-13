@@ -2,6 +2,7 @@ import { canBoard, normalizeBoardRole } from '../../board-permissions'
 import type { Board } from '../types/board.types'
 import { useBoardStore } from '../stores/useBoardStore'
 import { assigneeApi, assigneeSessionRevision } from './assigneeApi'
+import { publishAssigneeChange } from './assigneeChanges'
 
 export const canAssignMembers = (board: Board) => canBoard(normalizeBoardRole(board.role), 'card:update')
 const pending = new Set<string>()
@@ -25,9 +26,7 @@ export async function toggleAssignee(boardId: string, cardId: string, userId: st
   try {
     const assignees = await assigneeApi.toggle(cardId, userId, selected)
     if (stale || revision !== assigneeSessionRevision()) throw new Error('Thẻ, quyền hoặc phiên đăng nhập đã thay đổi. Vui lòng mở lại thẻ.')
-    useBoardStore.setState(state => ({ boards: state.boards.map(item => item.id !== boardId ? item : {
-      ...item, lists: item.lists.map(list => ({ ...list, cards: list.cards.map(card => card.id !== cardId ? card : { ...card, assignees }) })),
-    }) }))
+    publishAssigneeChange(boardId, cardId, assignees)
   } finally {
     unsubscribe()
     pending.delete(key)
