@@ -8,6 +8,7 @@ interface ListGroupSectionProps {
   board: Board
   isCollapsed?: boolean
   onToggleCollapse?: (listId: string) => void
+  emptyStatus?: string
 }
 
 export function ListGroupSection({
@@ -15,6 +16,7 @@ export function ListGroupSection({
   board,
   isCollapsed = false,
   onToggleCollapse,
+  emptyStatus,
 }: ListGroupSectionProps) {
   const [internalCollapsed, setInternalCollapsed] = useState(false)
   const collapsed = onToggleCollapse ? isCollapsed : internalCollapsed
@@ -71,7 +73,8 @@ export function ListGroupSection({
         >
           {cardCount === 0 ? (
             <div className="p-3 text-xs text-[var(--clr-text-muted)] italic">
-              Chưa có thẻ nào trong danh sách này
+              {emptyStatus && <p role="status">{emptyStatus}</p>}
+              {(!emptyStatus || emptyStatus === 'Không có thẻ') && <p>Chưa có thẻ nào trong danh sách này</p>}
             </div>
           ) : (
             list.cards.map((card) => (
