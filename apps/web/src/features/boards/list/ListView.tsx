@@ -2,9 +2,17 @@ import { useState } from 'react'
 import { useBoardStore } from '../stores/useBoardStore'
 import { ListGroupSection } from './ListGroupSection'
 import './list.css'
+import { GroupByMenu } from '../table/GroupByMenu'
+import { LIST_CATALOG_UNAVAILABLE, useListCatalog } from '../table/useListCatalog'
 
 export function ListView({ boardId }: { boardId: string }) {
+  return <ListSession key={boardId} boardId={boardId} />
+}
+
+function ListSession({ boardId }: { boardId: string }) {
   const board = useBoardStore((state) => state.boards.find((b) => b.id === boardId))
+  const catalog = useListCatalog(boardId)
+  const [grouped, setGrouped] = useState(true)
 
   const [collapsedMap, setCollapsedMap] = useState<Record<string, boolean>>({})
 
@@ -40,6 +48,7 @@ export function ListView({ boardId }: { boardId: string }) {
       className="list-view-container"
     >
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <GroupByMenu grouped={grouped} onChange={setGrouped} allowFlat={false} />
         <div className="text-xs text-[var(--clr-text-muted)]">
           {board.lists.length} danh sách · {totalCards} thẻ
         </div>
@@ -61,7 +70,11 @@ export function ListView({ boardId }: { boardId: string }) {
         </div>
       </div>
 
-      {totalCards === 0 && (
+      {catalog.status !== 'ready' && <p role={catalog.status === 'error' ? 'alert' : 'status'}>{
+        catalog.status === 'loading' ? 'Đang tải danh mục List…' : LIST_CATALOG_UNAVAILABLE
+      }</p>}
+      {catalog.status === 'ready' && board.lists.length === 0 && <p role="status">Board này chưa có danh sách nào để gom nhóm</p>}
+      {catalog.status === 'ready' && totalCards === 0 && (
         <p role="status" className="mb-4 text-sm text-[var(--clr-text-muted)]">
           Không có thẻ nào để hiển thị
         </p>
@@ -74,6 +87,7 @@ export function ListView({ boardId }: { boardId: string }) {
           board={board}
           isCollapsed={Boolean(collapsedMap[list.id])}
           onToggleCollapse={handleToggleCollapse}
+          emptyStatus={catalog.status === 'ready' ? 'Không có thẻ' : 'Chưa xác nhận danh sách rỗng'}
         />
       ))}
     </div>

@@ -78,3 +78,17 @@ export function mapCardToCalendarEvent(card: CalendarCard): EventInput {
     },
   }
 }
+
+/**
+ * Checks whether a given Date is strictly before today (based on local midnight 00:00:00).
+ * Used for detecting the past-date drag-and-drop edge case.
+ */
+export function isPastDate(targetDate: Date): boolean {
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+
+  const target = new Date(targetDate)
+  target.setHours(0, 0, 0, 0)
+
+  return target.getTime() < today.getTime()
+}

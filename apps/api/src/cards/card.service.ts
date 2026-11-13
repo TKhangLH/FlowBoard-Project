@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { DueDatePublisher } from '../realtime/card-events.js';
 import type { AuthenticatedActor } from '../authorization/contracts.js';
 import { BoardAuthorizationError, createBoardAuthorization } from '../authorization/service.js';
 import type { CardCreateRepository, CardCreateTransaction, CardKeyAllocator, CardRecord } from './card.contracts.js';
@@ -56,6 +57,7 @@ export function isCardOverdue(
 export function createCardService<Key>(
   repository: CardCreateRepository<Key> | CardRepository<Key> | CardMoveRepository<Key>,
   allocator: CardKeyAllocator<Key>,
+  events?: DueDatePublisher,
 ) {
   async function requireList(tx: CardCreateTransaction<Key>, listId: string) {
     const list = await tx.resources.findList(listId);
@@ -166,7 +168,7 @@ export function createCardService<Key>(
 
       const dueDate = parsedBody.data.dueDate ? new Date(parsedBody.data.dueDate) : null;
 
-      return (repository as CardRepository<Key>).transaction(async tx => {
+      const committed = await (repository as CardRepository<Key>).transaction(async tx => {
         // 1. Tìm thẻ
         const cardResource = await tx.resources.findCard(parsedCardId.data.id);
         if (!cardResource) {
@@ -204,11 +206,26 @@ export function createCardService<Key>(
           const isOverdue = Boolean(dueDate && dueDate.getTime() < Date.now() && !isDone);
 
           return {
-            ...updated,
-            isOverdue,
+            boardId: context.boardId,
+            record: { ...updated, isOverdue },
           };
         });
       });
+
+      // Repository resolves only after COMMIT. Never convert an already persisted
+      // mutation into an HTTP failure because best-effort notification failed.
+      const { record, boardId } = committed;
+      try {
+        await events?.publish({
+          boardId,
+          cardId: record.id,
+          dueDate: record.dueDate?.toISOString() ?? null,
+          updatedAt: record.updatedAt.toISOString(),
+        });
+      } catch {
+        // A reconnect/refetch recovers missed notifications.
+      }
+      return record;
     },
 
     /** Di chuyển thẻ sang danh sách khác hoặc thay đổi thứ tự trong cùng danh sách (PBI-012). */

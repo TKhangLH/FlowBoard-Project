@@ -39,10 +39,15 @@ import { createTokens } from './tokens.js';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { safeFailure } from './diagnostics.js';
 import { normalizeApiResponse } from './api-response.js';
+import { createCardEventHub, type CardEventHub } from './realtime/card-events.js';
+import { boardEventRoutes, BOARD_EVENTS_PATH } from './realtime/board-events.routes.js';
 
 declare module 'fastify' {
   interface FastifyRequest { userId: string | null }
-  interface FastifyInstance { authenticate: (request: FastifyRequest, reply: FastifyReply) => Promise<void> }
+  interface FastifyInstance {
+    authenticate: (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
+    cardEvents: CardEventHub;
+  }
 }
 const loginSchema = z.object({
   email: z.string().trim().toLowerCase().max(254).pipe(z.email()),
@@ -81,6 +86,7 @@ export async function buildApp(options: {
 }) {
   const { config, repo } = options;
   const now = options.now ?? (() => new Date());
+  const cardEvents = createCardEventHub();
   const app = Fastify({
     bodyLimit: 16384,
     logger: options.logger ? {
@@ -100,6 +106,9 @@ export async function buildApp(options: {
 
     const statusCode = reply.statusCode;
     const contentType = reply.getHeader('content-type');
+    if (request.method === 'GET' && request.routeOptions.url === BOARD_EVENTS_PATH
+      && statusCode === 200 && typeof contentType === 'string'
+      && contentType.split(';')[0].trim() === 'text/event-stream') return payload;
     let body: unknown = null;
     if (statusCode !== 204) {
       if (payload != null && payload !== '') {
@@ -145,15 +154,24 @@ export async function buildApp(options: {
     maxAge: config.refreshTtl,
   });
 
-  app.decorate('authenticate', async (request: FastifyRequest, reply: FastifyReply) => {
+  async function verifySession(request: FastifyRequest) {
     const raw = request.headers.authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
     const claims = raw ? await tokens.verify(raw, 'access').catch(() => null) : null;
-    if (!claims || !await repo.userExists(claims.sub)) {
+    return claims && await repo.userExists(claims.sub) ? claims : null;
+  }
+  app.decorate('cardEvents', cardEvents);
+  app.decorate('authenticate', async (request: FastifyRequest, reply: FastifyReply) => {
+    const claims = await verifySession(request);
+    if (!claims) {
       reply.code(401).send({ message: 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.' });
       return;
     }
     request.userId = claims.sub;
   });
+
+  if (options.boardRoleReader) {
+    app.register(boardEventRoutes, { hub: cardEvents, roles: options.boardRoleReader, verifySession, now });
+  }
 
   if (options.workspaceRepo) {
     app.register(workspaceRoutes, { repo: options.workspaceRepo });
@@ -173,7 +191,7 @@ export async function buildApp(options: {
   }
 
   if (options.cardRepo || options.cardService) {
-    const cardService = options.cardService ?? createCardService(options.cardRepo!, options.cardAllocator ?? createFractionalCardKeyAllocator());
+    const cardService = options.cardService ?? createCardService(options.cardRepo!, options.cardAllocator ?? createFractionalCardKeyAllocator(), cardEvents);
     app.register(cardRoutes, { service: cardService, activityService, readCards: options.readCards });
   }
 

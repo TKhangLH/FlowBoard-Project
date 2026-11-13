@@ -12,11 +12,19 @@ import {
   mapCardToCalendarEvent,
 } from './calendarUtils'
 
+export interface LastRescheduleInfo {
+  cardId: string
+  previousDueDate: string | null
+  newDueDate: string
+  cardTitle: string
+}
+
 export function useCalendarCards(boardId: string) {
   const [events, setEvents] = useState<EventInput[]>([])
   const [unscheduledCards, setUnscheduledCards] = useState<CalendarCard[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [lastReschedule, setLastReschedule] = useState<LastRescheduleInfo | null>(null)
 
   const abortControllerRef = useRef<AbortController | null>(null)
   const currentRangeRef = useRef<{ start: string; end: string } | null>(null)
@@ -110,7 +118,7 @@ export function useCalendarCards(boardId: string) {
       cardId: string,
       targetDate: Date,
       existingCard?: CalendarCard,
-    ): Promise<{ success: boolean; error?: string }> => {
+    ): Promise<{ success: boolean; previousDueDate?: string | null; error?: string }> => {
       if (!canEdit) {
         const message = 'Bạn không có quyền thay đổi hạn chót.'
         setError(message)
@@ -118,9 +126,15 @@ export function useCalendarCards(boardId: string) {
       }
 
       setError(null)
+      const boardCard = useBoardStore
+        .getState()
+        .getBoardById(boardId)
+        ?.lists.flatMap(l => l.cards)
+        .find(c => c.id === cardId)
       const oldDueDate =
         existingCard?.dueDate ??
-        (events.find(e => e.id === cardId)?.start as string | undefined)
+        (events.find(e => e.id === cardId)?.start as string | undefined) ??
+        (boardCard?.dueDate ?? null)
 
       const newDueDateIso = calculateRescheduledDueDate(oldDueDate, targetDate)
 
@@ -187,7 +201,14 @@ export function useCalendarCards(boardId: string) {
           return [...prev, serverEvent]
         })
 
-        return { success: true }
+        setLastReschedule({
+          cardId,
+          previousDueDate: oldDueDate ?? null,
+          newDueDate: newDueDateIso,
+          cardTitle: updatedDto.title,
+        })
+
+        return { success: true, previousDueDate: oldDueDate ?? null }
       } catch (err: unknown) {
         // 6. Rollback snapshot on failure
         setEvents(prevEvents)
@@ -201,7 +222,7 @@ export function useCalendarCards(boardId: string) {
         return { success: false, error: message }
       }
     },
-    [canEdit, events, unscheduledCards, syncWithBoardStore],
+    [boardId, canEdit, events, unscheduledCards, syncWithBoardStore],
   )
 
   /**
@@ -267,6 +288,46 @@ export function useCalendarCards(boardId: string) {
     }
   }, [])
 
+  const undoReschedule = useCallback(async (): Promise<{ success: boolean; error?: string }> => {
+    if (!lastReschedule) return { success: false, error: 'Không có thao tác nào để hoàn tác.' }
+    const { cardId, previousDueDate } = lastReschedule
+
+    try {
+      const updatedDto = await dueDateApi.update(cardId, previousDueDate)
+      syncWithBoardStore(cardId, updatedDto.dueDate)
+
+      if (updatedDto.dueDate === null) {
+        const existingEvent = events.find(e => e.id === cardId)
+        const rawCard = existingEvent?.extendedProps?.card as CalendarCard | undefined
+        setEvents(prev => prev.filter(e => e.id !== cardId))
+        if (rawCard) {
+          setUnscheduledCards(prev => [...prev.filter(c => c.id !== cardId), { ...rawCard, dueDate: null }])
+        }
+      } else {
+        setUnscheduledCards(prev => prev.filter(c => c.id !== cardId))
+        setEvents(prev => {
+          const index = prev.findIndex(e => e.id === cardId)
+          if (index >= 0) {
+            const next = [...prev]
+            next[index] = { ...next[index], start: updatedDto.dueDate! }
+            return next
+          }
+          return prev
+        })
+      }
+
+      setLastReschedule(null)
+      return { success: true }
+    } catch (err: unknown) {
+      const message =
+        err instanceof ApiError
+          ? err.message
+          : 'Không thể hoàn tác hạn chót. Vui lòng thử lại sau.'
+      setError(message)
+      return { success: false, error: message }
+    }
+  }, [lastReschedule, events, syncWithBoardStore])
+
   const retry = useCallback(() => {
     if (lastRangeRef.current) {
       void loadRange(lastRangeRef.current.start, lastRangeRef.current.end)
@@ -278,10 +339,13 @@ export function useCalendarCards(boardId: string) {
     unscheduledCards,
     loading,
     error,
+    lastReschedule,
     canEdit,
     loadRange,
     retry,
     rescheduleCard,
+    undoReschedule,
+    clearLastReschedule: () => setLastReschedule(null),
     unscheduleCard,
     clearError: () => setError(null),
   }
