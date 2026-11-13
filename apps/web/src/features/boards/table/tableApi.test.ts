@@ -9,16 +9,21 @@ const id = '00000000-0000-4000-8000-000000000001'
 const valid = { id, title: 'Synthetic card', listId: id, listTitle: 'Todo', position: 'a0',
   dueDate: null, assignees: [{ userId: id, fullName: 'Synthetic Person' }], labels: [{ id, name: 'Bug', color: 'red' }] }
 const payload = { data: { cards: [valid], nextOffset: 87 } }
+function expectCardRequest(path: string, boardId: string, query: Record<string, string>) {
+  const url = new URL(path, 'http://localhost')
+  expect(url.pathname).toBe(`/api/boards/${encodeURIComponent(boardId)}/cards`)
+  expect(Object.fromEntries(url.searchParams)).toEqual({ limit: '50', archived: 'false', ...query })
+}
 beforeEach(() => { useAuthStore.setState({ token: 'synthetic-token', isAuthenticated: true }) })
 afterEach(() => { vi.unstubAllGlobals(); useAuthStore.setState({ token: null, isAuthenticated: false }) })
 
 describe('Table API transport and contract (synthetic responses)', () => {
-  it('uses the existing client with Bearer and only limit/offset, and accepts the envelope', async () => {
+  it('uses the existing client with Bearer, active-only pagination, and accepts the envelope', async () => {
     const fetcher = vi.fn().mockResolvedValue(Response.json(payload))
     vi.stubGlobal('fetch', fetcher)
     expect(await getTableCards('board/id', 13)).toEqual(payload.data)
     const [path, options] = fetcher.mock.calls[0]
-    expect(path).toBe('/api/boards/board%2Fid/cards?limit=50&offset=13')
+    expectCardRequest(path, 'board/id', { offset: '13' })
     expect(options.method).toBe('GET')
     expect(options.headers.get('Authorization')).toBe('Bearer synthetic-token')
     expect(options.credentials).toBe('include')
@@ -43,7 +48,7 @@ describe('Table API transport and contract (synthetic responses)', () => {
     await getTableCards(id, 0, query)
     await getTableCards(id, 87, query)
     const params = new URL(fetcher.mock.calls[1][0], 'http://localhost').searchParams
-    expect(Object.fromEntries(params)).toEqual({ limit: '50', offset: '87', ...query })
+    expectCardRequest(fetcher.mock.calls[1][0], id, { offset: '87', ...query })
     expect(params.getAll('sortBy')).toEqual(['dueDate'])
   })
 
@@ -51,7 +56,7 @@ describe('Table API transport and contract (synthetic responses)', () => {
     const fetcher = vi.fn().mockResolvedValue(Response.json(payload))
     vi.stubGlobal('fetch', fetcher)
     await getTableCards(id, 0, { sortDirection: 'desc', groupBy: 'list' })
-    expect(fetcher.mock.calls[0][0]).toBe(`/api/boards/${id}/cards?limit=50&offset=0&groupBy=list`)
+    expectCardRequest(fetcher.mock.calls[0][0], id, { offset: '0', groupBy: 'list' })
   })
 
   it.each([

@@ -6,6 +6,7 @@ import { canEditDueDate } from '../due-date/dueDate'
 import { dueDateApi } from '../due-date/dueDateApi'
 import { fetchAllCalendarCards, fetchUnscheduledCards } from './calendarApi'
 import type { CalendarCard } from './calendarTypes'
+import { useArchiveState } from '../archive/archiveStore'
 import {
   calculateRescheduledDueDate,
   formatLocalIsoWithOffset,
@@ -29,6 +30,8 @@ export function useCalendarCards(boardId: string) {
   const abortControllerRef = useRef<AbortController | null>(null)
   const currentRangeRef = useRef<{ start: string; end: string } | null>(null)
   const lastRangeRef = useRef<{ start: Date; end: Date } | null>(null)
+  const archiveRevision = useArchiveState(boardId).revision
+  const previousArchiveRevision = useRef(archiveRevision)
 
   const board = useBoardStore(state => state.getBoardById(boardId))
   const canEdit = board ? canEditDueDate(board) : false
@@ -91,6 +94,7 @@ export function useCalendarCards(boardId: string) {
         setEvents(mappedEvents)
         setUnscheduledCards(unscheduled)
       } catch (err: unknown) {
+        if (controller.signal.aborted) return
         if (err instanceof DOMException && err.name === 'AbortError') {
           return
         }
@@ -288,6 +292,17 @@ export function useCalendarCards(boardId: string) {
       void loadRange(lastRangeRef.current.start, lastRangeRef.current.end)
     }
   }, [loadRange])
+
+  useEffect(() => {
+    // datesSet owns the initial load. Only a later archive revision invalidates
+    // that range; running this on mount would issue the same GET pair twice.
+    if (previousArchiveRevision.current === archiveRevision) return
+    previousArchiveRevision.current = archiveRevision
+    setLastReschedule(null)
+    if (lastRangeRef.current) {
+      void loadRange(lastRangeRef.current.start, lastRangeRef.current.end)
+    }
+  }, [archiveRevision, loadRange])
 
   return {
     events,

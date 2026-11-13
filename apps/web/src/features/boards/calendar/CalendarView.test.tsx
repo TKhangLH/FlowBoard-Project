@@ -258,24 +258,27 @@ describe('CalendarView - Senior QA Automation Test Suite', () => {
     })
 
     it('TC-CAL-10: Nhấn nút "Thử lại" sau khi lỗi sẽ kích hoạt tải lại dữ liệu lịch', async () => {
-      let callCount = 0
-      vi.spyOn(api, 'apiRequest').mockImplementation(async () => {
-        callCount++
-        if (callCount <= 2) {
-          throw new api.ApiError('Lỗi kết nối', 500)
-        }
+      let retryClicked = false
+      const request = vi.spyOn(api, 'apiRequest').mockImplementation(async () => {
+        if (!retryClicked) throw new api.ApiError('Lỗi kết nối', 500)
         return mockPageResponse([])
       })
 
       render(<CalendarView boardId="board-test" />)
 
       const retryButton = await screen.findByRole('button', { name: 'Thử lại' })
+      // One range load consists of scheduled + unscheduled GETs. Neither may
+      // silently repeat on mount or turn an error into success before a click.
+      expect(request).toHaveBeenCalledTimes(2)
+      expect(screen.getByRole('alert').textContent).toContain('Lỗi kết nối')
+      retryClicked = true
       fireEvent.click(retryButton)
 
       // Kiểm tra API được gọi lại sau khi click retry
       await waitFor(() => {
-        expect(callCount).toBeGreaterThan(2)
+        expect(request).toHaveBeenCalledTimes(4)
       })
+      await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
     })
   })
 })
