@@ -17,8 +17,9 @@ function options(items: Option[]) {
     : z.uuid().safeParse(item.id).success ? [item] : [])
 }
 
-export function TableFilters({ boardId, value, onChange }: {
+export function TableFilters({ boardId, value, onChange, prefixSlot }: {
   boardId: string; value: Filters; onChange: (filters: Filters) => void
+  prefixSlot?: React.ReactNode
 }) {
   const board = useBoardStore(state => state.getBoardById(boardId))
   const [members, setMembers] = useState<Option[]>([])
@@ -59,14 +60,22 @@ export function TableFilters({ boardId, value, onChange }: {
   }
   return <div className="table-filters">
     <div role="group" aria-label="Bộ lọc thẻ" className="table-filter-controls">
+      {prefixSlot}
       {(Object.keys(names) as (keyof Filters)[]).map(key => <label key={key}>
-        {names[key]}
-        <select aria-label={`Lọc ${names[key]}`} value={value[key] ?? ''}
-          onFocus={key === 'assigneeId' ? () => void loadMembers() : undefined}
-          onChange={event => change(key, event.target.value)}>
-          <option value="">Tất cả</option>
-          {sources[key].map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
-        </select>
+        <span>{names[key]}</span>
+        <div className="table-select-wrapper">
+          <select aria-label={`Lọc ${names[key]}`} value={value[key] ?? ''}
+            onFocus={key === 'assigneeId' ? () => void loadMembers() : undefined}
+            onChange={event => change(key, event.target.value)}>
+            <option value="">Tất cả</option>
+            {sources[key].map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
+          </select>
+          <span className="table-select-arrow" aria-hidden="true">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="6 9 12 15 18 9" />
+            </svg>
+          </span>
+        </div>
       </label>)}
     </div>
     {memberStatus === 'loading' && <p role="status">Đang tải thành viên Board…</p>}
