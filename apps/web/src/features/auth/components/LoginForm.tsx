@@ -15,16 +15,18 @@ export interface LoginFormProps {
   onLoginSuccess: () => void
   /** Gọi khi người dùng chỉnh dữ liệu hoặc bắt đầu lần submit mới để xóa thông báo thành công cũ. */
   onFeedbackReset: () => void
+  /** Email khởi tạo nếu chuyển từ form đăng ký sang */
+  initialEmail?: string
 }
 
-export function LoginForm({ showSuccess, onLoginSuccess, onFeedbackReset }: LoginFormProps) {
+export function LoginForm({ showSuccess, onLoginSuccess, onFeedbackReset, initialEmail }: LoginFormProps) {
   const login = useAuthStore((state) => state.login)
   const isLoading = useAuthStore((state) => state.isLoading)
   const errorMessage = useAuthStore((state) => state.errorMessage)
   const errorCode = useAuthStore((state) => state.errorCode)
   const clearError = useAuthStore((state) => state.clearError)
 
-  const [email, setEmail] = useState('')
+  const [email, setEmail] = useState(initialEmail ?? '')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
