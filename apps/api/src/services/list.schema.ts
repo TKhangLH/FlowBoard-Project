@@ -12,6 +12,9 @@ export const listWriteBodySchema = z.object({ title: listTitleSchema }).strict()
 export const listDeleteBodySchema = z.object({
   confirmDeleteCards: z.boolean().default(false),
 }).strict();
+export const listArchiveBodySchema = z.object({
+  isArchived: z.boolean().default(true),
+}).strict();
 
 export const createListInputSchema = listBoardParamsSchema.extend({ title: listTitleSchema }).strict();
 export const updateListInputSchema = listParamsSchema.extend({ title: listTitleSchema }).strict();
