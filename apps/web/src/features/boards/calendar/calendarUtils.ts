@@ -1,6 +1,5 @@
 import type { EventInput } from '@fullcalendar/core'
 import type { CalendarCard } from './calendarTypes'
-import { LABEL_COLORS } from '../labels/labelData'
 
 /**
  * Formats a Date object into an ISO 8601 string with local timezone offset,
@@ -57,19 +56,18 @@ export function mapCardToCalendarEvent(card: CalendarCard): EventInput {
     }
   }
 
-  const primaryLabel = card.labels?.[0]
-  const palette = primaryLabel && Object.hasOwn(LABEL_COLORS, primaryLabel.color)
-    ? LABEL_COLORS[primaryLabel.color as keyof typeof LABEL_COLORS]
-    : null
-
+  const now = Date.now()
+  const due = Date.parse(card.dueDate)
+  const isDone = ['done', 'hoàn thành'].includes(card.listTitle.trim().toLocaleLowerCase('vi'))
+  const color = isDone ? '#15803d' : due < now ? '#b91c1c' : due - now <= 2 * 24 * 60 * 60 * 1000 ? '#b45309' : '#4b5563'
   return {
     id: card.id,
     title: card.title,
     start: card.dueDate,
     allDay: card.dueDate.includes('T00:00:00') || card.dueDate.includes('T00:00:00.000Z'),
-    backgroundColor: palette?.background ?? 'var(--clr-primary, #3b82f6)',
-    borderColor: palette?.text ?? 'var(--clr-primary, #2563eb)',
-    textColor: palette?.text ?? '#ffffff',
+    backgroundColor: color,
+    borderColor: color,
+    textColor: '#ffffff',
     extendedProps: {
       card,
       listTitle: card.listTitle,

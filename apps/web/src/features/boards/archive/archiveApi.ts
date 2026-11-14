@@ -3,8 +3,8 @@ import { ApiError } from '../../../api'
 import { tableCardSchema, tableRequest } from '../table/tableApi'
 import type { BoardList } from '../types/board.types'
 
-const archivedListSchema = z.object({ id: z.string().uuid(), title: z.string(), boardId: z.string().uuid() })
-const archivedCardSchema = z.object({ id: z.string().uuid(), title: z.string(), listId: z.string().uuid(), listTitle: z.string() })
+const archivedListSchema = z.object({ id: z.string().uuid(), title: z.string(), boardId: z.string().uuid(), updatedAt: z.iso.datetime({ offset: true }).optional() })
+const archivedCardSchema = z.object({ id: z.string().uuid(), title: z.string(), listId: z.string().uuid(), listTitle: z.string(), updatedAt: z.iso.datetime({ offset: true }).optional() })
 const archivedSchema = z.object({ data: z.object({ cards: z.array(archivedCardSchema), lists: z.array(archivedListSchema) }) })
 export type ArchivedItems = z.infer<typeof archivedSchema>['data']
 const activePageSchema = z.object({ data: z.object({

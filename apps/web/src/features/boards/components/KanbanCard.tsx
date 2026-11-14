@@ -233,7 +233,7 @@ export function KanbanCard({
             <span
               data-card-title
               onDoubleClick={canUpdate ? openEditor : undefined}
-              className="min-w-0 flex-1 font-normal text-slate-100"
+              className="min-w-0 flex-1 font-normal text-[var(--clr-text)]"
             >
               {card.title}
             </span>
@@ -247,7 +247,7 @@ export function KanbanCard({
                 }}
                 aria-label={`Chỉnh sửa tiêu đề thẻ ${card.title}`}
                 title="Chỉnh sửa tiêu đề thẻ"
-                className="shrink-0 rounded p-1 opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100 focus-visible:opacity-100 hover:bg-slate-700/50"
+                className="shrink-0 rounded p-1 opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100 focus-visible:opacity-100 hover:bg-[var(--clr-surface-hover)]"
                 style={{ color: 'var(--clr-text-muted)' }}
               >
                 <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
@@ -280,17 +280,6 @@ export function KanbanCard({
         </div>
       )}
 
-      {/* Accessible button for modal open - keeps existing test contracts intact */}
-      {board && !isEditingEffective && !externalEditing && (
-        <button
-          type="button"
-          className="sr-only"
-          aria-label={`Mở chi tiết thẻ ${card.title}`}
-          onClick={() => openCard(card.id)}
-        >
-          Chi tiết
-        </button>
-      )}
     </li>
   )
 }

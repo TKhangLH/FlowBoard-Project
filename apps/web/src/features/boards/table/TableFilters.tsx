@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { ChevronDown, Filter } from 'lucide-react'
 import { z } from 'zod'
 import { isMockMode } from '../../../dataMode'
 import { mockDueDateId } from '../../../mock/dueDateIds'
@@ -47,16 +48,24 @@ export function TableFilters({ boardId, value, onChange, prefixSlot }: {
   }
   const lists = options((board?.lists ?? []).map(list => ({ id: list.id, name: list.title })))
   const [labelStatus, setLabelStatus] = useState('idle')
+  const [filterOpen, setFilterOpen] = useState(false)
+  const filterMenu = useRef<HTMLDivElement>(null)
   const fetchingLabels = useRef(false)
   async function loadLabels() {
-    if (fetchingLabels.current) return
+    if (fetchingLabels.current || labelStatus === 'loaded') return
     fetchingLabels.current = true
     setLabelStatus('loading')
     try {
       const result = await labelApi.boardLabels(boardId)
       if (!active.current) return
+      const latest = useBoardStore.getState().getBoardById(boardId)
+      // A server read must never erase edits made locally while it was in flight.
+      if (latest?.labelsUnsaved) {
+        setLabelStatus('loaded')
+        return
+      }
       useBoardStore.setState(state => ({
-        boards: state.boards.map(item => item.id === boardId ? {
+        boards: state.boards.map(item => item.id === boardId && !item.labelsUnsaved ? {
           ...item,
           labels: result,
           labelsUnsaved: false,
@@ -71,29 +80,25 @@ export function TableFilters({ boardId, value, onChange, prefixSlot }: {
   }
 
   useEffect(() => {
-    let ignore = false
-    if (!isMockMode() && board && (!board.labels || board.labelsUnsaved)) {
-      Promise.resolve().then(() => {
-        if (!ignore) setLabelStatus('loading')
-      })
-      labelApi.boardLabels(boardId).then(result => {
-        if (ignore) return
-        useBoardStore.setState(state => ({
-          boards: state.boards.map(item => item.id === boardId ? {
-            ...item,
-            labels: result,
-            labelsUnsaved: false,
-          } : item),
-        }))
-        setLabelStatus('loaded')
-      }).catch(() => {
-        if (!ignore) setLabelStatus('error')
-      })
+    if (!isMockMode() && board && !board.labelsUnsaved && !board.labels?.length && labelStatus === 'idle') void loadLabels()
+  }, [boardId, board, labelStatus])
+
+  useEffect(() => {
+    if (!filterOpen) return
+    const closeOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !filterMenu.current?.contains(event.target)) setFilterOpen(false)
     }
-    return () => { ignore = true }
-  }, [boardId, board])
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') setFilterOpen(false) }
+    document.addEventListener('pointerdown', closeOutside)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [filterOpen])
 
   const labels = options(board?.labels ?? [])
+  const filterCount = (['listId', 'assigneeId', 'labelId', 'dueDateFilter'] as const).filter(key => Boolean(value[key])).length
   const sources: Record<keyof Filters, Option[]> = {
     listId: lists,
     assigneeId: [{ id: 'unassigned', name: 'Không có người được gán' }, ...members],
@@ -107,24 +112,27 @@ export function TableFilters({ boardId, value, onChange, prefixSlot }: {
     onChange(next)
   }
   return <div className="table-filters">
-    <div role="group" aria-label="Bộ lọc thẻ" className="table-filter-controls">
+    <div className="table-toolbar">
       {prefixSlot}
-      {(Object.keys(names) as (keyof Filters)[]).map(key => <label key={key}>
-        <span>{names[key]}</span>
-        <div className="table-select-wrapper">
-          <select aria-label={`Lọc ${names[key]}`} value={value[key] ?? ''}
-            onFocus={key === 'assigneeId' ? () => void loadMembers() : key === 'labelId' ? () => void loadLabels() : undefined}
-            onChange={event => change(key, event.target.value)}>
-            <option value="">Tất cả</option>
-            {sources[key].map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
-          </select>
-          <span className="table-select-arrow" aria-hidden="true">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <polyline points="6 9 12 15 18 9" />
-            </svg>
-          </span>
-        </div>
-      </label>)}
+      <div className="table-filter-menu" ref={filterMenu}>
+        <button type="button" className="board-tool-button" aria-expanded={filterOpen} aria-haspopup="true" onClick={() => setFilterOpen(value => !value)}>
+          <Filter size={15} aria-hidden="true" /> <span>Bộ lọc</span>{filterCount > 0 && <span className="board-tool-count" aria-label={`${filterCount} bộ lọc đang bật`}>{filterCount}</span>}<ChevronDown size={14} aria-hidden="true" />
+        </button>
+        {filterOpen && <div role="group" aria-label="Bộ lọc thẻ" className="board-tool-popover table-filter-controls">
+          {(Object.keys(names) as (keyof Filters)[]).map(key => <label key={key}>
+            <span>{names[key]}</span>
+            <div className="table-select-wrapper">
+              <select aria-label={`Lọc ${names[key]}`} value={value[key] ?? ''}
+                onFocus={key === 'assigneeId' ? () => void loadMembers() : key === 'labelId' && labelStatus !== 'loaded' ? () => void loadLabels() : undefined}
+                onChange={event => change(key, event.target.value)}>
+                <option value="">Tất cả</option>
+                {sources[key].map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
+              </select>
+              <span className="table-select-arrow" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9" /></svg></span>
+            </div>
+          </label>)}
+        </div>}
+      </div>
     </div>
     {memberStatus === 'loading' && <p role="status">Đang tải thành viên Board…</p>}
     {invalidMembers && <p>Một số thành viên chưa có UUID hợp lệ để lọc trên máy chủ.</p>}
@@ -134,7 +142,7 @@ export function TableFilters({ boardId, value, onChange, prefixSlot }: {
     {!board && <p>Chưa có nguồn danh sách List của Board.</p>}
     {board && lists.length < board.lists.length && <p>Một số List chưa có UUID hợp lệ để lọc trên máy chủ.</p>}
     {(!board?.labels || board.labelsUnsaved || labels.length < board.labels.length) && labelStatus !== 'loaded' &&
-      <p>Nhãn hiện chỉ có nguồn cục bộ, chưa có API danh sách nhãn Board đầy đủ. Chỉ nhãn có UUID hợp lệ mới dùng được để lọc.</p>}
+      <span className="ml-1 inline-flex align-middle text-[var(--clr-text-muted)]" title="Một số nhãn chưa sẵn sàng để dùng làm bộ lọc." aria-label="Thông tin về nguồn nhãn">ⓘ</span>}
     <div className="table-filter-chips" aria-label="Bộ lọc đang chọn">
       {(Object.keys(names) as (keyof Filters)[]).filter(key => value[key]).map(key => {
         const name = sources[key].find(option => option.id === value[key])?.name ?? value[key]

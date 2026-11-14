@@ -5,7 +5,8 @@ export function MemberAvatar({ member }: { member: CardAssignee }) {
   const [failed, setFailed] = useState(false)
   const safeUrl = member.avatarUrl && /^https?:\/\//i.test(member.avatarUrl) ? member.avatarUrl : null
   return <span role="img" aria-label={member.fullName || member.email} title={member.fullName || member.email}
-    className="inline-flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-indigo-400/40 bg-indigo-500/20 text-xs font-semibold text-indigo-300">
+    className="inline-flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border text-xs font-semibold"
+    style={{ backgroundColor: 'var(--clr-avatar-bg)', color: 'var(--clr-avatar-text)', borderColor: 'var(--clr-avatar-border)' }}>
     {safeUrl && !failed ? <img src={safeUrl} alt="" referrerPolicy="no-referrer" className="h-full w-full object-cover" onError={() => setFailed(true)} />
       : member.initials || (member.fullName || member.email).slice(0, 2).toUpperCase()}
   </span>

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Columns3 } from 'lucide-react'
 import { getTablePreferences, putTablePreferences, type HiddenColumn } from './tablePreferencesApi'
 
 const columns: { id: HiddenColumn; label: string }[] = [
@@ -17,10 +18,10 @@ export function TablePreferences({ boardId, onChange }: {
   const [loadError, setLoadError] = useState(false)
   const [saveError, setSaveError] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [requiredError, setRequiredError] = useState(false)
   const active = useRef(false)
   const inFlight = useRef(false)
   const loading = useRef(false)
+  const root = useRef<HTMLDivElement>(null)
 
   async function load() {
     if (loading.current) return
@@ -45,6 +46,20 @@ export function TablePreferences({ boardId, onChange }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  useEffect(() => {
+    if (!open) return
+    const closeOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !root.current?.contains(event.target)) setOpen(false)
+    }
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false) }
+    document.addEventListener('pointerdown', closeOutside)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [open])
+
   async function apply() {
     if (inFlight.current || !ready) return
     inFlight.current = true
@@ -64,23 +79,26 @@ export function TablePreferences({ boardId, onChange }: {
     }
   }
 
-  return <div className="table-preferences">
-    <button type="button" className="label-button" disabled={!ready || saving} aria-expanded={open}
-      onClick={() => { setDraft([...saved]); setSaveError(false); setRequiredError(false); setOpen(!open) }}>Tùy chỉnh cột</button>
+  return <div className="table-preferences" ref={root}>
+    <button type="button" className="board-tool-button" disabled={!ready || saving} aria-expanded={open} aria-haspopup="true"
+      onClick={() => { setDraft([...saved]); setSaveError(false); setOpen(!open) }}>
+      <Columns3 size={15} aria-hidden="true" /> <span>Cột</span>
+    </button>
     {!ready && !loadError && <p role="status">Đang tải tùy chỉnh cột…</p>}
     {loadError && <p role="alert">Không thể tải tùy chỉnh cột. <button type="button" onClick={() => void load()}>Thử lại tùy chỉnh</button></p>}
-    {open && <fieldset disabled={saving}>
+    {open && <fieldset className="board-tool-popover table-preferences-panel" disabled={saving}>
       <legend>Các cột hiển thị</legend>
-      <label><input type="checkbox" checked onChange={() => setRequiredError(true)} /> Tên thẻ (luôn hiển thị)</label>
-      {requiredError && <p role="alert">Phải có ít nhất một cột hiển thị trong Table View</p>}
+      <label><input type="checkbox" checked disabled /> Tên thẻ <span className="text-xs text-[var(--clr-text-muted)]">Luôn hiển thị</span></label>
       {columns.map(column => <label key={column.id}>
         <input type="checkbox" checked={!draft.includes(column.id)} onChange={event => {
           setDraft(previous => event.target.checked ? previous.filter(id => id !== column.id) : [...new Set([...previous, column.id])])
         }} /> {column.label}
       </label>)}
       <p>Mô tả chưa có dữ liệu trong Table View.</p>
-      <button type="button" className="label-button" onClick={() => void apply()}>{saving ? 'Đang lưu…' : 'Áp dụng'}</button>
-      <button type="button" className="label-button" onClick={() => { setOpen(false); setSaveError(false) }}>Hủy</button>
+      <div className="mt-3 flex justify-end gap-2">
+        <button type="button" className="board-tool-button" onClick={() => { setOpen(false); setSaveError(false) }}>Hủy</button>
+        <button type="button" className="board-tool-button board-tool-button--primary" disabled={saving} onClick={() => void apply()}>{saving ? 'Đang lưu…' : 'Áp dụng'}</button>
+      </div>
     </fieldset>}
     {saveError && <p role="alert">Không thể lưu tùy chỉnh. Vui lòng thử lại sau.</p>}
   </div>

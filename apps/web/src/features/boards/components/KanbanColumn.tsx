@@ -183,7 +183,8 @@ export function KanbanColumn({
                     e.preventDefault()
                     handleRenameSubmit()
                   }}
-                  className="rounded p-1 text-emerald-400 hover:bg-slate-800"
+                  className="rounded p-1 hover:bg-[var(--clr-surface-hover)]"
+                  style={{ color: 'var(--clr-success)' }}
                   title="Lưu"
                   aria-label="Lưu tên danh sách"
                 >
@@ -195,7 +196,7 @@ export function KanbanColumn({
                     e.preventDefault()
                     handleCancelEdit()
                   }}
-                  className="rounded p-1 text-slate-400 hover:bg-slate-800"
+                  className="rounded p-1 text-[var(--clr-text-muted)] hover:bg-[var(--clr-surface-hover)] hover:text-[var(--clr-text)]"
                   title="Hủy"
                   aria-label="Hủy đổi tên"
                 >
@@ -233,7 +234,7 @@ export function KanbanColumn({
             {(canUpdate || canDelete) && (
               <details className="relative">
                 <summary
-                  className="cursor-pointer list-none rounded-md px-1.5 py-0.5 text-sm font-bold text-slate-400 hover:bg-slate-700/40 hover:text-slate-200 transition-colors"
+                  className="cursor-pointer list-none rounded-md px-1.5 py-0.5 text-sm font-bold text-[var(--clr-text-muted)] transition-colors hover:bg-[var(--clr-surface-hover)] hover:text-[var(--clr-text)]"
                   aria-label={`Menu List ${list.title}`}
                 >
                   ⋯

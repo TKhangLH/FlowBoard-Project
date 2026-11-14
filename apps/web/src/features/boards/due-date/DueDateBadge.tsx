@@ -14,15 +14,15 @@ export function DueDateBadge({
   if (!formatted) return null
 
   // Calculate status: overdue (red), upcoming (yellow), done (green), normal (gray)
-  let statusStyle = 'bg-slate-700/40 text-slate-300 border-slate-600/30'
+  let status = 'normal'
   if (isDone) {
-    statusStyle = 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+    status = 'done'
   } else if (overdue) {
-    statusStyle = 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+    status = 'overdue'
   } else if (value) {
     const diff = Date.parse(value) - Date.now()
     if (diff > 0 && diff <= 48 * 3600 * 1000) {
-      statusStyle = 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+      status = 'upcoming'
     }
   }
 
@@ -30,7 +30,8 @@ export function DueDateBadge({
     <span
       data-due-date={value}
       data-overdue={overdue}
-      className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium border ${statusStyle}`}
+      data-due-status={status}
+      className="due-date-badge inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium"
     >
       <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
       <time dateTime={value!}>{formatted}</time>

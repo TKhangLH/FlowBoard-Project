@@ -12,6 +12,9 @@ import { CardTitleEditor } from '../activity/CardTitleEditor'
 import { CardAssignees } from '../assignees/CardAssignees'
 import { canBoard, normalizeBoardRole } from '../../board-permissions'
 import { ArchiveButton, ArchiveStatus } from '../archive/ArchiveControls'
+import { isMockMode } from '../../../dataMode'
+import { labelApi } from '../labels/labelApi'
+import { useBoardStore } from '../stores/useBoardStore'
 export function CardDetailsModal({ board, card, onClose, children }: {
   board: Board; card: BoardCardItem; onClose: () => void; children?: ReactNode
 }) {
@@ -20,9 +23,30 @@ export function CardDetailsModal({ board, card, onClose, children }: {
   const [error, setError] = useState('')
   const [activityRevision, setActivityRevision] = useState(0)
   const refreshActivities = () => setActivityRevision(value => value + 1)
-  const assign = (id: string, value: boolean) => {
-    const result = labelData.assign(board.id, card.id, id, value)
-    setError(result.success ? '' : result.error)
+  const assign = async (id: string, value: boolean) => {
+    setError('')
+    if (isMockMode()) {
+      const result = labelData.assign(board.id, card.id, id, value)
+      setError(result.success ? '' : result.error)
+      return
+    }
+    try {
+      if (value) await labelApi.assignLabel(card.id, id)
+      else await labelApi.unassignLabel(card.id, id)
+      useBoardStore.setState(state => ({ boards: state.boards.map(item => item.id !== board.id ? item : {
+        ...item,
+        labelsUnsaved: false,
+        lists: item.lists.map(list => ({ ...list, cards: list.cards.map(current => {
+          if (current.id !== card.id) return current
+          const ids = new Set(current.labelIds ?? [])
+          if (value) ids.add(id)
+          else ids.delete(id)
+          return { ...current, labelIds: [...ids] }
+        }) })),
+      }) }))
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Không thể cập nhật nhãn thẻ. Vui lòng thử lại.')
+    }
   }
   return <Modal title={`Chi tiết thẻ: ${card.title}`} onClose={onClose}>
     {canBoard(normalizeBoardRole(board.role), 'card:update') && <ArchiveButton boardId={board.id} kind="card" id={card.id} />}

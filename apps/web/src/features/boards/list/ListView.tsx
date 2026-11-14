@@ -1,9 +1,11 @@
 import { useState } from 'react'
+import { ChevronDown, ChevronUp } from 'lucide-react'
 import { useBoardStore } from '../stores/useBoardStore'
 import { ListGroupSection } from './ListGroupSection'
 import './list.css'
 import { GroupByMenu } from '../table/GroupByMenu'
 import { LIST_CATALOG_UNAVAILABLE, useListCatalog } from '../table/useListCatalog'
+import '../board-controls.css'
 
 export function ListView({ boardId }: { boardId: string }) {
   return <ListSession key={boardId} boardId={boardId} />
@@ -21,6 +23,8 @@ function ListSession({ boardId }: { boardId: string }) {
   }
 
   const totalCards = board.lists.reduce((sum, list) => sum + list.cards.length, 0)
+  const allExpanded = board.lists.every(list => !collapsedMap[list.id])
+  const allCollapsed = board.lists.length > 0 && board.lists.every(list => collapsedMap[list.id])
 
   const handleToggleCollapse = (listId: string) => {
     setCollapsedMap((prev) => ({
@@ -47,25 +51,27 @@ function ListSession({ boardId }: { boardId: string }) {
       aria-label={`Chế độ xem Danh sách bảng ${board.name}`}
       className="list-view-container"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <GroupByMenu grouped={grouped} onChange={setGrouped} allowFlat={false} />
-        <div className="text-xs text-[var(--clr-text-muted)]">
-          {board.lists.length} danh sách · {totalCards} thẻ
+      <div className="list-view-toolbar">
+        <div className="list-view-toolbar-main">
+          <GroupByMenu grouped={grouped} onChange={setGrouped} allowFlat={false} />
+          <div className="list-view-count">{board.lists.length} danh sách <span aria-hidden="true">·</span> {totalCards} thẻ</div>
         </div>
-        <div className="flex gap-2">
+        <div className="list-view-bulk-actions" role="group" aria-label="Điều khiển danh sách">
           <button
             type="button"
-            className="label-button text-xs"
+            className="list-view-action"
+            disabled={allExpanded}
             onClick={handleExpandAll}
           >
-            Mở rộng tất cả
+            <ChevronDown size={15} aria-hidden="true" />Mở rộng tất cả
           </button>
           <button
             type="button"
-            className="label-button text-xs"
+            className="list-view-action"
+            disabled={allCollapsed}
             onClick={handleCollapseAll}
           >
-            Thu gọn tất cả
+            <ChevronUp size={15} aria-hidden="true" />Thu gọn tất cả
           </button>
         </div>
       </div>
