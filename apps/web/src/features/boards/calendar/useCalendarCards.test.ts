@@ -9,6 +9,7 @@ import * as calendarApi from './calendarApi'
 import { useCalendarCards } from './useCalendarCards'
 import type { CalendarCard } from './calendarTypes'
 import type { Board } from '../types/board.types'
+import { useArchiveStore } from '../archive/archiveStore'
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 
@@ -55,6 +56,7 @@ const createTestBoard = (role: 'Admin' | 'Member' | 'Observer' = 'Member'): Boar
 
 describe('useCalendarCards hook', () => {
   beforeEach(() => {
+    useArchiveStore.setState({ boards: {} })
     useBoardStore.setState({
       boards: [createTestBoard('Member')],
       currentBoardId: 'board-test',
@@ -63,6 +65,39 @@ describe('useCalendarCards hook', () => {
 
   afterEach(() => {
     vi.restoreAllMocks()
+  })
+
+  it('reloads the same viewed range after archive and restore revisions without another mount load', async () => {
+    const scheduled = createMockCard(1, { dueDate: '2026-11-15T09:00:00.000Z' })
+    let visible = true
+    const request = vi.spyOn(api, 'apiRequest').mockImplementation(async (path: string) => {
+      const url = new URL(path, 'http://localhost')
+      expect(url.pathname).toBe('/api/boards/board-test/cards')
+      expect(url.searchParams.get('archived')).toBe('false')
+      return { data: { cards: visible ? [scheduled] : [], nextOffset: null } }
+    })
+    const { result } = renderHook(() => useCalendarCards('board-test'))
+    expect(request).not.toHaveBeenCalled()
+    await act(async () => {
+      await result.current.loadRange(new Date(2026, 10, 1), new Date(2026, 11, 1))
+    })
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(result.current.events.map(event => event.id)).toEqual([scheduled.id])
+    const initialRange = new URL(request.mock.calls[0][0], 'http://localhost').searchParams
+
+    for (const revision of [1, 2]) {
+      visible = revision === 2
+      await act(async () => {
+        useArchiveStore.setState({ boards: { 'board-test': {
+          loading: false, pending: false, needsRefresh: false, error: null, revision, catalogReady: true,
+        } } })
+      })
+      expect(request).toHaveBeenCalledTimes(2 + revision * 2)
+      expect(result.current.events.map(event => event.id)).toEqual(visible ? [scheduled.id] : [])
+      const refreshedRange = new URL(request.mock.calls[revision * 2][0], 'http://localhost').searchParams
+      expect(refreshedRange.get('start')).toBe(initialRange.get('start'))
+      expect(refreshedRange.get('end')).toBe(initialRange.get('end'))
+    }
   })
 
   // ── NHÓM 1: PBI-029 RESCHEDULE TRÊN LỊCH & UNDO ──

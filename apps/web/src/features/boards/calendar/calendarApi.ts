@@ -24,6 +24,7 @@ export async function getCalendarCards(boardId: string, options: CalendarQueryOp
   const currentRevision = revision
 
   const params = new URLSearchParams()
+  params.set('archived', 'false')
   if (options.start !== undefined) params.set('start', options.start)
   if (options.end !== undefined) params.set('end', options.end)
   if (options.dueDateFilter !== undefined) params.set('dueDateFilter', options.dueDateFilter)
