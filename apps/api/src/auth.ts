@@ -5,6 +5,7 @@ import { digest, type Tokens } from './tokens.js';
 import { atStep } from './diagnostics.js';
 
 export const LOGIN_MESSAGE = 'Email hoặc mật khẩu không đúng. Vui lòng thử lại.';
+export const EMAIL_EXISTS_MESSAGE = 'Email này đã được sử dụng. Bạn có muốn đăng nhập không?';
 
 export class AuthError extends Error {
   constructor(public status: number, message: string, public retryAfter?: number) {
@@ -74,6 +75,47 @@ export function createAuth(
           },
         };
       }));
+
+      if (result instanceof AuthError) throw result;
+      return result;
+    },
+
+    async register(fullName: string, email: string, password: string) {
+      const result = await repo.transaction(async tx => {
+        const existing = await tx.findUser(email);
+        if (existing) {
+          return new AuthError(409, EMAIL_EXISTS_MESSAGE);
+        }
+
+        const passwordHash = await passwords.hash(password);
+        if (!tx.createUser) {
+          throw new Error('createUser is not implemented on transaction');
+        }
+
+        let user;
+        try {
+          user = await tx.createUser({ fullName, email, passwordHash, now: now() });
+        } catch (error) {
+          const pgCode = (error as { code?: string; cause?: { code?: string } }).code
+            ?? (error as { cause?: { code?: string } }).cause?.code;
+          if (pgCode === '23505') {
+            return new AuthError(409, EMAIL_EXISTS_MESSAGE);
+          }
+          throw error;
+        }
+
+        const pair = await tokens.issue(user.id);
+        await tx.insertRefresh(pair.record);
+        return {
+          ...pair,
+          user: {
+            id: user.id,
+            email: user.email,
+            name: user.fullName,
+            isEmailVerified: user.emailVerifiedAt !== null,
+          },
+        };
+      });
 
       if (result instanceof AuthError) throw result;
       return result;
