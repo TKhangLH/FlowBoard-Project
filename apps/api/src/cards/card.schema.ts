@@ -97,3 +97,9 @@ export const cardDueDateBodySchema = z.object({
   }).nullable(),
 }).strict();
 export type UpdateCardDueDateInput = z.infer<typeof cardDueDateBodySchema>;
+
+// --- PBI-035: Lưu trữ (Archive) / Khôi phục (Restore) thẻ ---
+export const cardArchiveBodySchema = z.object({
+  isArchived: z.boolean().default(true),
+}).strict();
+export type ArchiveCardInput = z.infer<typeof cardArchiveBodySchema>;
