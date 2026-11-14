@@ -1,7 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
-  listArchiveBodySchema,
   listBoardParamsSchema,
   listParamsSchema,
   listWriteBodySchema,
@@ -16,7 +15,6 @@ export interface ListServiceLike {
   update(actorId: unknown, input: unknown): Promise<ListRecord>;
   delete(actorId: unknown, input: unknown): Promise<unknown>;
   updateTitleById?(actorId: unknown, listId: unknown, title: unknown): Promise<ListRecord>;
-  setArchived?(actorId: unknown, listId: unknown, isArchived: boolean, expectedBoardId?: unknown): Promise<ListRecord>;
 }
 
 export interface ListRoutesOptions { service: ListServiceLike }
@@ -41,7 +39,6 @@ function parse<T>(schema: z.ZodType<T>, value: unknown): T {
 }
 function dto(list: ListRecord) {
   return { id: list.id, boardId: list.boardId, title: list.title, position: list.position,
-    ...(list.isArchived !== undefined ? { isArchived: list.isArchived } : {}),
     createdAt: list.createdAt.toISOString(), updatedAt: list.updatedAt.toISOString() };
 }
 
@@ -80,12 +77,6 @@ export async function listRoutes(app: FastifyInstance, { service }: ListRoutesOp
     if (status === 403) return reply.code(403).send({ code: 'FORBIDDEN', message: 'Không đủ quyền thực hiện thao tác.' });
     if (status === 400 || status === 413 || status === 415) {
       return reply.code(status).send({ code: 'INVALID_REQUEST', message: 'Yêu cầu không hợp lệ.' });
-    }
-    if (request.url.includes('/archive') || request.url.includes('/restore')) {
-      return reply.code(500).send({
-        code: 'INTERNAL_ERROR',
-        message: 'Đã xảy ra lỗi trong quá trình lưu trữ. Vui lòng thử lại sau.',
-      });
     }
     if (request.url.startsWith('/api/lists/')) {
       return reply.code(500).send({
@@ -128,39 +119,5 @@ export async function listRoutes(app: FastifyInstance, { service }: ListRoutesOp
     const body = parse(listDeleteBodySchema, request.body === undefined ? {} : request.body);
     await service.delete(request.userId, { ...body, ...params });
     return reply.code(200).send({ data: null });
-  });
-  app.patch('/api/lists/:id/archive', async (request, reply) => {
-    const paramsParsed = z.object({ id: z.string().uuid() }).strict().safeParse(request.params);
-    if (!paramsParsed.success) {
-      throw new ListError(400, 'VALIDATION_ERROR', 'Dữ liệu danh sách không hợp lệ.');
-    }
-    const body = parse(listArchiveBodySchema, request.body === undefined ? {} : request.body);
-    if (!service.setArchived) throw new Error('setArchived is not implemented');
-    const result = await service.setArchived(request.userId, paramsParsed.data.id, body.isArchived);
-    return reply.code(200).send({ data: dto(result) });
-  });
-  app.patch('/api/lists/:id/restore', async (request, reply) => {
-    const paramsParsed = z.object({ id: z.string().uuid() }).strict().safeParse(request.params);
-    if (!paramsParsed.success) {
-      throw new ListError(400, 'VALIDATION_ERROR', 'Dữ liệu danh sách không hợp lệ.');
-    }
-    parse(emptyQuerySchema, request.body === undefined ? {} : request.body);
-    if (!service.setArchived) throw new Error('setArchived is not implemented');
-    const result = await service.setArchived(request.userId, paramsParsed.data.id, false);
-    return reply.code(200).send({ data: dto(result) });
-  });
-  app.patch('/api/boards/:boardId/lists/:listId/archive', async (request, reply) => {
-    const params = parse(listParamsSchema, request.params);
-    const body = parse(listArchiveBodySchema, request.body === undefined ? {} : request.body);
-    if (!service.setArchived) throw new Error('setArchived is not implemented');
-    const result = await service.setArchived(request.userId, params.listId, body.isArchived, params.boardId);
-    return reply.code(200).send({ data: dto(result) });
-  });
-  app.patch('/api/boards/:boardId/lists/:listId/restore', async (request, reply) => {
-    const params = parse(listParamsSchema, request.params);
-    parse(emptyQuerySchema, request.body === undefined ? {} : request.body);
-    if (!service.setArchived) throw new Error('setArchived is not implemented');
-    const result = await service.setArchived(request.userId, params.listId, false, params.boardId);
-    return reply.code(200).send({ data: dto(result) });
   });
 }

@@ -16,7 +16,6 @@ export const cardListQuerySchema = z.object({
   sortBy: z.enum(['title', 'dueDate']).optional(),
   sortDirection: z.enum(['asc', 'desc']).optional(),
   groupBy: z.enum(['list', 'assignee']).optional(),
-  archived: z.enum(['true', 'false']).optional(),
   start: z.iso.datetime({ offset: true }).optional(),
   end: z.iso.datetime({ offset: true }).optional(),
   limit: pageNumber(1, 100).default(50),
@@ -78,11 +77,6 @@ export function createCardListReader(pool: Pick<Pool, 'query'>) {
 
     const params: (string | number)[] = [boardId];
     const filters = ['l.board_id = $1'];
-    if (query.archived === 'true') {
-      filters.push('(c.is_archived = TRUE OR l.is_archived = TRUE)');
-    } else if (query.archived === 'false') {
-      filters.push('l.is_archived = FALSE AND c.is_archived = FALSE');
-    }
     if (query.listId) {
       filters.push(`l.id = $${params.push(query.listId)}`);
     }
@@ -162,9 +156,6 @@ export function createCardListReader(pool: Pick<Pool, 'query'>) {
     if (query.groupBy === 'list' && query.start === undefined && query.end === undefined) {
       const listParams: string[] = [boardId];
       const listFilters = ['l.board_id = $1'];
-      if (query.archived === 'false') {
-        listFilters.push('l.is_archived = FALSE');
-      }
       if (query.listId) {
         listFilters.push(`l.id = $${listParams.push(query.listId)}`);
       }
@@ -262,41 +253,6 @@ export function createCardListReader(pool: Pick<Pool, 'query'>) {
     return {
       cards,
       nextOffset,
-    };
-  };
-}
-
-export function createArchivedItemsReader(pool: Pick<Pool, 'query'>) {
-  const authorization = createBoardAuthorization(createDbBoardReaders(pool));
-  return async (userId: string, boardId: string) => {
-    await authorization.assertAllowed({
-      actor: { userId },
-      action: 'board.read',
-      target: { kind: 'board', boardId },
-    });
-
-    const [listsRes, cardsRes] = await Promise.all([
-      pool.query(
-        `SELECT l.id, l.board_id AS "boardId", l.title, l.position,
-                l.is_archived AS "isArchived", l.updated_at AS "updatedAt"
-         FROM lists l
-         WHERE l.board_id = $1 AND l.is_archived = TRUE
-         ORDER BY l.updated_at DESC, l.id`,
-        [boardId],
-      ),
-      pool.query(
-        `SELECT c.id, c.list_id AS "listId", l.title AS "listTitle", c.title, c.position,
-                c.due_date AS "dueDate", c.is_archived AS "isArchived", c.updated_at AS "updatedAt"
-         FROM lists l JOIN cards c ON c.list_id = l.id
-         WHERE l.board_id = $1 AND (c.is_archived = TRUE OR l.is_archived = TRUE)
-         ORDER BY c.updated_at DESC, c.id`,
-        [boardId],
-      ),
-    ]);
-
-    return {
-      lists: listsRes.rows,
-      cards: cardsRes.rows,
     };
   };
 }

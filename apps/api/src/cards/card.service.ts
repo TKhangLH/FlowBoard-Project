@@ -30,7 +30,6 @@ export interface CardTransaction<Key> extends CardCreateTransaction<Key> {
   updateTitle?(cardId: string, title: string): Promise<CardRecord<Key>>;
   moveCard?(input: { cardId: string; listId: string; position: Key }): Promise<CardRecord<Key>>;
   updateDueDate?(cardId: string, dueDate: Date | null): Promise<CardRecord<Key> & { listTitle?: string }>;
-  updateArchived?(cardId: string, isArchived: boolean): Promise<CardRecord<Key>>;
 }
 
 export type CardRepository<Key> = {
@@ -320,49 +319,6 @@ export function createCardService<Key>(
             throw new CardMoveError(500, 'INTERNAL_ERROR', 'Không thể di chuyển thẻ.');
           }
           return tx.moveCard({ cardId: data.id, listId: targetListId, position: newPosition });
-        });
-      });
-    },
-
-    async setArchived(actor: AuthenticatedActor, cardId: string, isArchived: boolean): Promise<CardRecord<Key>> {
-      const identity = actorSchema.safeParse(actor);
-      if (!identity.success) {
-        throw new BoardAuthorizationError(401);
-      }
-
-      const idParsed = cardIdParamSchema.safeParse({ id: cardId });
-      if (!idParsed.success) {
-        throw new CardCreateError(400, 'VALIDATION_ERROR', 'Mã thẻ không hợp lệ.');
-      }
-
-      return (repository as CardRepository<Key>).transaction(async tx => {
-        const card = await tx.resources.findCard(idParsed.data.id);
-        if (!card) {
-          throw new CardCreateError(404, 'CARD_NOT_FOUND', 'Không tìm thấy thẻ.');
-        }
-
-        const list = await tx.resources.findList(card.listId);
-        if (!list) {
-          if (!isArchived) {
-            throw new CardCreateError(404, 'LIST_NOT_FOUND', 'Không thể khôi phục thẻ. List ban đầu không còn tồn tại.');
-          }
-          throw new CardCreateError(404, 'LIST_NOT_FOUND', 'Không tìm thấy danh sách.');
-        }
-
-        if (!boardIdSchema.safeParse(list.boardId).success || !await tx.lockBoard(list.boardId)) {
-          throw new CardCreateError(404, 'BOARD_NOT_FOUND', 'Không tìm thấy bảng.');
-        }
-
-        return createBoardAuthorization(tx).runAuthorized({
-          actor: identity.data,
-          action: 'card.update',
-          target: { kind: 'card', cardId: idParsed.data.id, expectedBoardId: list.boardId },
-        }, async context => {
-          if (context.boardId !== list.boardId) throw new BoardAuthorizationError(403);
-          if (!tx.updateArchived) {
-            throw new Error('updateArchived is not implemented on transaction');
-          }
-          return tx.updateArchived(idParsed.data.id, isArchived);
         });
       });
     },

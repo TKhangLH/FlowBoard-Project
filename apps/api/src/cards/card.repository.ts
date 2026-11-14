@@ -169,32 +169,6 @@ export function createCardPostgresRepository(
               updatedAt: new Date(row.updatedAt),
             };
           },
-          updateArchived: async (cardId: string, isArchived: boolean): Promise<CardRecord<string>> => {
-            if (!UUID_REGEX.test(cardId)) {
-              throw new Error('Invalid card ID');
-            }
-            const res = await client.query(
-              `UPDATE cards
-               SET is_archived = $2, updated_at = NOW()
-               WHERE id = $1
-               RETURNING id, list_id AS "listId", title, position, due_date AS "dueDate", is_archived AS "isArchived", created_at AS "createdAt", updated_at AS "updatedAt"`,
-              [cardId, isArchived],
-            );
-            const row = res.rows[0];
-            if (!row) {
-              throw new Error('Update failed: Card does not exist');
-            }
-            return {
-              id: row.id,
-              listId: row.listId,
-              title: row.title,
-              position: row.position,
-              dueDate: row.dueDate ? new Date(row.dueDate) : null,
-              isArchived: Boolean(row.isArchived),
-              createdAt: new Date(row.createdAt),
-              updatedAt: new Date(row.updatedAt),
-            };
-          },
         };
 
         const result = await work(tx);

@@ -10,8 +10,6 @@ import { CardDueDate } from '../due-date/CardDueDate'
 import { CardActivityLog } from '../activity/CardActivityLog'
 import { CardTitleEditor } from '../activity/CardTitleEditor'
 import { CardAssignees } from '../assignees/CardAssignees'
-import { canBoard, normalizeBoardRole } from '../../board-permissions'
-import { ArchiveButton, ArchiveStatus } from '../archive/ArchiveControls'
 export function CardDetailsModal({ board, card, onClose, children }: {
   board: Board; card: BoardCardItem; onClose: () => void; children?: ReactNode
 }) {
@@ -25,8 +23,6 @@ export function CardDetailsModal({ board, card, onClose, children }: {
     setError(result.success ? '' : result.error)
   }
   return <Modal title={`Chi tiết thẻ: ${card.title}`} onClose={onClose}>
-    {canBoard(normalizeBoardRole(board.role), 'card:update') && <ArchiveButton boardId={board.id} kind="card" id={card.id} />}
-    <ArchiveStatus boardId={board.id} />
     <CardTitleEditor board={board} card={card} onSaved={refreshActivities} />
     <section aria-label="Nhãn của thẻ" className="space-y-3">
       <h3 className="font-semibold">Nhãn</h3>

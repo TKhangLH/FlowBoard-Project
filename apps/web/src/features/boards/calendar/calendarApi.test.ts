@@ -84,31 +84,19 @@ describe('calendarApi', () => {
     ).rejects.toThrow('Yêu cầu tải thẻ đã bị hủy.')
   })
 
-  it('UT-API-004: fetchUnscheduledCards sử dụng bộ lọc dueDateFilter=no_due_date và phân trang qua các trang', async () => {
-    const cardUnscheduled1 = createCard(1, { dueDate: null })
-    const cardUnscheduled2 = createCard(2, { dueDate: null })
+  it('UT-API-004: fetchUnscheduledCards tải danh sách board và lọc thẻ có dueDate === null', async () => {
+    const cardWithDue = createCard(1, { dueDate: '2026-11-10T00:00:00.000Z' })
+    const cardUnscheduled = createCard(2, { dueDate: null })
 
-    const apiRequestSpy = vi
-      .spyOn(api, 'apiRequest')
-      .mockResolvedValueOnce(pageResponse([cardUnscheduled1], 50))
-      .mockResolvedValueOnce(pageResponse([cardUnscheduled2], null))
+    vi.spyOn(api, 'apiRequest').mockResolvedValueOnce(
+      pageResponse([cardWithDue, cardUnscheduled], null),
+    )
 
     const result = await fetchUnscheduledCards('board-1')
 
-    expect(apiRequestSpy).toHaveBeenCalledTimes(2)
-    const firstUrl = apiRequestSpy.mock.calls[0][0]
-    expect(firstUrl).toContain('dueDateFilter=no_due_date')
-    expect(firstUrl).toContain('limit=50')
-    expect(firstUrl).toContain('offset=0')
-    expect(firstUrl).not.toContain('start=')
-    expect(firstUrl).not.toContain('end=')
-
-    const secondUrl = apiRequestSpy.mock.calls[1][0]
-    expect(secondUrl).toContain('offset=50')
-
-    expect(result).toHaveLength(2)
-    expect(result.map(c => c.id)).toEqual([cardUnscheduled1.id, cardUnscheduled2.id])
-    expect(result.every(c => c.dueDate === null)).toBe(true)
+    expect(result).toHaveLength(1)
+    expect(result[0].id).toBe(cardUnscheduled.id)
+    expect(result[0].dueDate).toBeNull()
   })
 
   it('UT-API-005: từ chối và ném lỗi 502 khi response từ server không hợp lệ theo Zod schema', async () => {

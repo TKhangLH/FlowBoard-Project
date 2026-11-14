@@ -121,40 +121,5 @@ export function createListService(repo: ListRepository, authorization: BoardAuth
         }
       });
     },
-    async setArchived(actorId: unknown, listId: unknown, isArchived: boolean, expectedBoardId?: unknown) {
-      const userId = actor(actorId);
-      const validListId = z.string().uuid().safeParse(listId);
-      if (!validListId.success) {
-        throw new ListError(400, 'VALIDATION_ERROR', 'Dữ liệu danh sách không hợp lệ.');
-      }
-      let boardIdFilter: string | undefined;
-      if (expectedBoardId !== undefined) {
-        const validBoardId = z.string().uuid().safeParse(expectedBoardId);
-        if (!validBoardId.success) {
-          throw new ListError(400, 'VALIDATION_ERROR', 'Dữ liệu danh sách không hợp lệ.');
-        }
-        boardIdFilter = validBoardId.data;
-      }
-
-      return repo.transaction(async tx => {
-        let list: ListRecord | null = null;
-        if (boardIdFilter) {
-          list = await tx.findList(boardIdFilter, validListId.data);
-        } else if (tx.findListById) {
-          list = await tx.findListById(validListId.data);
-        }
-        if (!list) {
-          throw new ListError(404, 'LIST_NOT_FOUND', 'Không tìm thấy danh sách.');
-        }
-        await authorization.assertPermission(tx, { actorId: userId, boardId: list.boardId, action: 'list.update' });
-        if (!await tx.lockBoard(list.boardId)) {
-          throw new ListError(404, 'BOARD_NOT_FOUND', 'Không tìm thấy bảng.');
-        }
-        if (!tx.updateArchived) {
-          throw new Error('updateArchived is not implemented');
-        }
-        return tx.updateArchived(list.boardId, list.id, isArchived);
-      });
-    },
   };
 }

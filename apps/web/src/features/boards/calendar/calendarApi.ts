@@ -24,10 +24,8 @@ export async function getCalendarCards(boardId: string, options: CalendarQueryOp
   const currentRevision = revision
 
   const params = new URLSearchParams()
-  params.set('archived', 'false')
   if (options.start !== undefined) params.set('start', options.start)
   if (options.end !== undefined) params.set('end', options.end)
-  if (options.dueDateFilter !== undefined) params.set('dueDateFilter', options.dueDateFilter)
   params.set('limit', String(options.limit ?? 50))
   params.set('offset', String(options.offset ?? 0))
 
@@ -105,7 +103,7 @@ export async function fetchAllCalendarCards(
 
 /**
  * Fetches unscheduled cards (dueDate === null) for the given board.
- * Uses the backend filter `dueDateFilter=no_due_date` without start/end.
+ * Uses the list API without start/end to retrieve cards and filters for null due dates.
  */
 export async function fetchUnscheduledCards(
   boardId: string,
@@ -120,8 +118,7 @@ export async function fetchUnscheduledCards(
     }
 
     const page = await getCalendarCards(boardId, {
-      dueDateFilter: 'no_due_date',
-      limit: 50,
+      limit: 100,
       offset,
     })
 

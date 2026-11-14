@@ -138,34 +138,6 @@ export function createListPostgresRepository(pool: Pick<Pool, 'connect'>): ListR
               updatedAt: new Date(row.updatedAt),
             };
           },
-          async updateArchived(boardId: string, listId: string, isArchived: boolean): Promise<ListRecord> {
-            const res = await client.query(
-              `UPDATE lists
-               SET is_archived = $3, updated_at = NOW()
-               WHERE id = $1 AND board_id = $2
-               RETURNING id, board_id AS "boardId", title, position, is_archived AS "isArchived", created_at AS "createdAt", updated_at AS "updatedAt"`,
-              [listId, boardId, isArchived],
-            );
-            const row = res.rows[0];
-            if (!row) {
-              throw new Error('Update failed: List does not exist or does not belong to the board');
-            }
-            await client.query(
-              `UPDATE cards
-               SET is_archived = $2, updated_at = NOW()
-               WHERE list_id = $1`,
-              [listId, isArchived],
-            );
-            return {
-              id: row.id,
-              boardId: row.boardId,
-              title: row.title,
-              position: Number(row.position),
-              isArchived: Boolean(row.isArchived),
-              createdAt: new Date(row.createdAt),
-              updatedAt: new Date(row.updatedAt),
-            };
-          },
           async countCards(boardId: string, listId: string): Promise<number> {
             if (!UUID_REGEX.test(boardId) || !UUID_REGEX.test(listId)) return 0;
             const res = await client.query(

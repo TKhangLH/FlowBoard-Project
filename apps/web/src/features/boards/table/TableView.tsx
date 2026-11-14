@@ -9,7 +9,6 @@ import type { HiddenColumn } from './tablePreferencesApi'
 import './table.css'
 import { GroupByMenu } from './GroupByMenu'
 import { useListCatalog } from './useListCatalog'
-import { useArchiveState } from '../archive/archiveStore'
 
 export function TableView({ boardId }: { boardId: string }) {
   // Remount synchronously on Board change so even the first render has no old rows.
@@ -34,7 +33,6 @@ function TableSession({ boardId }: { boardId: string }) {
   const inFlight = useRef(false)
   const [collapsedMap, setCollapsedMap] = useState<Record<string, boolean>>({})
   const catalog = useListCatalog(boardId)
-  const archiveRevision = useArchiveState(boardId).revision
   const grouped = successfulQuery.groupBy === 'list'
   const catalogReady = catalog.status === 'ready'
   const groups = new Map<string, { list: { id: string; title: string }; cards: TableCard[] }>(
@@ -141,9 +139,9 @@ function TableSession({ boardId }: { boardId: string }) {
     active.current = true
     void load(0)
     return () => { active.current = false }
-    // Re-read the current query after archive changes without resetting controls.
+    // boardId is fixed for this keyed session; retries use the saved API offset.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [archiveRevision])
+  }, [])
 
   return <section aria-label="Table View" aria-busy={loading}>
     <TablePreferences boardId={boardId} onChange={setHiddenColumns} />

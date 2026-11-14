@@ -6,13 +6,11 @@ import * as dataMode from '../../../dataMode'
 import { KanbanBoard } from '../components/KanbanBoard'
 import { useBoardStore } from '../stores/useBoardStore'
 import type { Board } from '../types/board.types'
-import { useArchiveStore } from '../archive/archiveStore'
 
-const BOARD_ID = '00000000-0000-4000-8000-000000000001'
-const LIST_ID = '00000000-0000-4000-8000-000000000002'
-const CARD_ID = '00000000-0000-4000-8000-000000000003'
+const BOARD_ID = 'board-inline-edit-1'
+const LIST_ID = 'list-todo-1'
+const CARD_ID = 'card-login-ui'
 const INITIAL_TITLE = 'Thiết kế giao diện Đăng nhập'
-const patchRequest = vi.fn()
 
 function createInitialBoard(role: Board['role'] = 'Member'): Board {
   return {
@@ -41,35 +39,10 @@ function LiveKanbanBoard() {
   return <KanbanBoard board={board} onBack={() => {}} />
 }
 
-async function mountBoard() {
-  render(<LiveKanbanBoard />)
-  await waitFor(() => expect(useArchiveStore.getState().boards[BOARD_ID]?.catalogReady).toBe(true))
-}
-
 describe('PBI-023 FE: Sửa thông tin thẻ trực tiếp tại ô (Inline Edit) & Tương tác Kéo-Thả 012', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
     vi.spyOn(dataMode, 'isMockMode').mockReturnValue(false)
-    useArchiveStore.setState({ boards: {} })
-    patchRequest.mockReset().mockRejectedValue(new Error('Unexpected card PATCH'))
-    vi.spyOn(apiModule, 'apiRequest').mockImplementation(async (path, init, options) => {
-      const method = init?.method ?? 'GET'
-      const url = new URL(path, 'http://localhost')
-      if (method === 'GET' && url.pathname === `/api/boards/${BOARD_ID}/archived`) {
-        return { data: { cards: [], lists: [] } }
-      }
-      if (method === 'GET' && url.pathname === `/api/boards/${BOARD_ID}/cards`) {
-        expect(url.searchParams.get('archived')).toBe('false')
-        expect(url.searchParams.get('groupBy')).toBe('list')
-        const initial = createInitialBoard()
-        return { data: { lists: [{ id: LIST_ID, title: initial.lists[0].title, position: 0 }], nextOffset: null,
-          cards: [{ ...initial.lists[0].cards[0], position: 'a0', listId: LIST_ID, listTitle: initial.lists[0].title,
-            dueDate: null, labels: [], assignees: [] }],
-        } }
-      }
-      if (method === 'PATCH' && url.pathname === `/api/cards/${CARD_ID}`) return patchRequest(path, init, options)
-      throw new Error(`Unexpected test request: ${method} ${path}`)
-    })
     useBoardStore.setState({
       boards: [createInitialBoard('Member')],
       currentBoardId: BOARD_ID,
@@ -85,7 +58,7 @@ describe('PBI-023 FE: Sửa thông tin thẻ trực tiếp tại ô (Inline Edit
   })
 
   it('Scenario 1: Kích hoạt chế độ sửa tiêu đề thẻ bằng double click, điền sẵn tên hiện tại và tự động focus', async () => {
-    await mountBoard()
+    render(<LiveKanbanBoard />)
 
     const titleEl = screen.getByText(INITIAL_TITLE)
     fireEvent.doubleClick(titleEl)
@@ -97,7 +70,7 @@ describe('PBI-023 FE: Sửa thông tin thẻ trực tiếp tại ô (Inline Edit
   })
 
   it('Scenario 2: Kích hoạt chế độ sửa tiêu đề thẻ bằng biểu tượng bút chì, điền sẵn tên hiện tại và tự động focus', async () => {
-    await mountBoard()
+    render(<LiveKanbanBoard />)
 
     const editBtn = screen.getByRole('button', { name: `Chỉnh sửa tiêu đề thẻ ${INITIAL_TITLE}` })
     fireEvent.click(editBtn)
@@ -109,7 +82,7 @@ describe('PBI-023 FE: Sửa thông tin thẻ trực tiếp tại ô (Inline Edit
   })
 
   it('Scenario 3: Lưu tiêu đề thẻ mới bằng cách nhấn Enter, đóng ô nhập và không gửi 2 request khi Enter làm mất focus (blur)', async () => {
-    const apiSpy = patchRequest.mockResolvedValue({
+    const apiSpy = vi.spyOn(apiModule, 'apiRequest').mockResolvedValue({
       data: {
         id: CARD_ID,
         listId: LIST_ID,
@@ -120,7 +93,7 @@ describe('PBI-023 FE: Sửa thông tin thẻ trực tiếp tại ô (Inline Edit
       },
     })
 
-    await mountBoard()
+    render(<LiveKanbanBoard />)
 
     fireEvent.doubleClick(screen.getByText(INITIAL_TITLE))
     const input = screen.getByRole('textbox', { name: `Đổi tiêu đề thẻ ${INITIAL_TITLE}` })
@@ -149,7 +122,7 @@ describe('PBI-023 FE: Sửa thông tin thẻ trực tiếp tại ô (Inline Edit
   })
 
   it('Scenario 4: Lưu tiêu đề thẻ mới bằng cách click chuột ra ngoài (blur)', async () => {
-    const apiSpy = patchRequest.mockResolvedValue({
+    const apiSpy = vi.spyOn(apiModule, 'apiRequest').mockResolvedValue({
       data: {
         id: CARD_ID,
         listId: LIST_ID,
@@ -160,7 +133,7 @@ describe('PBI-023 FE: Sửa thông tin thẻ trực tiếp tại ô (Inline Edit
       },
     })
 
-    await mountBoard()
+    render(<LiveKanbanBoard />)
 
     fireEvent.click(screen.getByRole('button', { name: `Chỉnh sửa tiêu đề thẻ ${INITIAL_TITLE}` }))
     const input = screen.getByRole('textbox', { name: `Đổi tiêu đề thẻ ${INITIAL_TITLE}` })
@@ -177,9 +150,9 @@ describe('PBI-023 FE: Sửa thông tin thẻ trực tiếp tại ô (Inline Edit
   })
 
   it('Scenario 5: Không lưu khi nhấn Esc, hủy bản nháp và không gọi API', async () => {
-    const apiSpy = patchRequest
+    const apiSpy = vi.spyOn(apiModule, 'apiRequest')
 
-    await mountBoard()
+    render(<LiveKanbanBoard />)
 
     fireEvent.doubleClick(screen.getByText(INITIAL_TITLE))
     const input = screen.getByRole('textbox', { name: `Đổi tiêu đề thẻ ${INITIAL_TITLE}` })
@@ -195,9 +168,9 @@ describe('PBI-023 FE: Sửa thông tin thẻ trực tiếp tại ô (Inline Edit
   })
 
   it('Scenario 6: Thất bại khi tiêu đề thẻ mới để trống — hiện lỗi, giữ ô nhập và không gọi API', async () => {
-    const apiSpy = patchRequest
+    const apiSpy = vi.spyOn(apiModule, 'apiRequest')
 
-    await mountBoard()
+    render(<LiveKanbanBoard />)
 
     fireEvent.doubleClick(screen.getByText(INITIAL_TITLE))
     const input = screen.getByRole('textbox', { name: `Đổi tiêu đề thẻ ${INITIAL_TITLE}` })
@@ -214,9 +187,9 @@ describe('PBI-023 FE: Sửa thông tin thẻ trực tiếp tại ô (Inline Edit
   })
 
   it('Scenario 7: Thất bại khi tiêu đề thẻ mới chỉ chứa khoảng trắng — hiện lỗi, giữ ô nhập và không gọi API', async () => {
-    const apiSpy = patchRequest
+    const apiSpy = vi.spyOn(apiModule, 'apiRequest')
 
-    await mountBoard()
+    render(<LiveKanbanBoard />)
 
     fireEvent.doubleClick(screen.getByText(INITIAL_TITLE))
     const input = screen.getByRole('textbox', { name: `Đổi tiêu đề thẻ ${INITIAL_TITLE}` })
@@ -235,7 +208,8 @@ describe('PBI-023 FE: Sửa thông tin thẻ trực tiếp tại ô (Inline Edit
   })
 
   it('Khi API trả lỗi: giữ tiêu đề đã lưu trong store, giữ nội dung đang nhập trong ô textbox và hiện lỗi để thử lại', async () => {
-    const apiSpy = patchRequest
+    const apiSpy = vi
+      .spyOn(apiModule, 'apiRequest')
       .mockRejectedValueOnce(
         new apiModule.ApiError('Đã xảy ra lỗi trong quá trình đổi tên. Vui lòng thử lại sau.', 500),
       )
@@ -250,7 +224,7 @@ describe('PBI-023 FE: Sửa thông tin thẻ trực tiếp tại ô (Inline Edit
         },
       })
 
-    await mountBoard()
+    render(<LiveKanbanBoard />)
 
     fireEvent.doubleClick(screen.getByText(INITIAL_TITLE))
     const input = screen.getByRole('textbox', { name: `Đổi tiêu đề thẻ ${INITIAL_TITLE}` }) as HTMLInputElement
@@ -283,7 +257,7 @@ describe('PBI-023 FE: Sửa thông tin thẻ trực tiếp tại ô (Inline Edit
       boards: [createInitialBoard('Observer')],
     })
 
-    await mountBoard()
+    render(<LiveKanbanBoard />)
 
     expect(screen.queryByRole('button', { name: /Chỉnh sửa tiêu đề thẻ/ })).toBeNull()
     fireEvent.doubleClick(screen.getByText(INITIAL_TITLE))
@@ -291,7 +265,7 @@ describe('PBI-023 FE: Sửa thông tin thẻ trực tiếp tại ô (Inline Edit
   })
 
   it('Tương tác với Kéo-Thả PBI-012: khóa kéo thẻ (isCardEditing) khi đang mở ô sửa và khôi phục khi đóng', async () => {
-    await mountBoard()
+    render(<LiveKanbanBoard />)
 
     // Chờ controller sẵn sàng cho phép kéo thẻ
     const draggableCard = await screen.findByRole('listitem', { name: `Di chuyển thẻ ${INITIAL_TITLE}` })
@@ -312,7 +286,7 @@ describe('PBI-023 FE: Sửa thông tin thẻ trực tiếp tại ô (Inline Edit
   })
 
   it('Tương tác với Kéo-Thả PBI-012: thả thẻ xong không vô tình mở ô sửa khi phát sự kiện click/doubleClick ngay sau khi kéo', async () => {
-    await mountBoard()
+    render(<LiveKanbanBoard />)
 
     const draggableCard = await screen.findByRole('listitem', { name: `Di chuyển thẻ ${INITIAL_TITLE}` })
     const titleSpan = draggableCard.querySelector('[data-card-title]')!

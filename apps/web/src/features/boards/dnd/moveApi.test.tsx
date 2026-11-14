@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as dataMode from '../../../dataMode'
 import { useAuthStore } from '../../auth/stores/useAuthStore'
@@ -9,13 +9,11 @@ import type { Board } from '../types/board.types'
 import { intentAt } from './model'
 import { boardMoveController } from './storePort'
 import { cardMoveWriter } from './moveApi'
-import { useArchiveStore } from '../archive/archiveStore'
 
 const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 const todo = '11111111-1111-4111-8111-111111111111'
 const doing = '22222222-2222-4222-8222-222222222222'
 const other = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
-const bug = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
 const now = '2026-11-05T10:00:00.000Z'
 const dto = (overrides = {}) => ({ id, listId: doing, title: 'Server title', position: 'a0', dueDate: null, createdAt: now, updatedAt: now, ...overrides })
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
@@ -24,39 +22,13 @@ const card = () => board().lists.flatMap(list => list.cards).find(item => item.i
 function deferred() { let resolve!: (value: Response) => void; const promise = new Promise<Response>(done => { resolve = done }); return { promise, resolve } }
 function Live() { const current = useBoardStore(state => state.boards[0]); return <KanbanBoard board={current} onBack={() => {}} /> }
 async function move(slot = 0) { return boardMoveController.move(intentAt(board(), id, doing, slot)!) }
-async function mountBoard() {
-  const view = render(<Live />)
-  await waitFor(() => expect(useArchiveStore.getState().boards[board().id]?.catalogReady).toBe(true))
-  return view
-}
-function withBoardReads(transport: (path: string, init: RequestInit) => Promise<Response> | Response) {
-  const snapshot = structuredClone(board())
-  return async (path: string, init: RequestInit) => {
-    const url = new URL(path, 'http://localhost')
-    if (init.method === 'GET' && url.pathname === `/api/boards/${snapshot.id}/archived`) {
-      return json({ data: { cards: [], lists: [] } })
-    }
-    if (init.method === 'GET' && url.pathname === `/api/boards/${snapshot.id}/cards`) {
-      expect(url.searchParams.get('archived')).toBe('false')
-      expect(url.searchParams.get('groupBy')).toBe('list')
-      return json({ data: { nextOffset: null,
-        lists: snapshot.lists.map((list, position) => ({ id: list.id, title: list.title, position })),
-        cards: snapshot.lists.flatMap(list => list.cards.map(item => ({ ...item, listId: list.id, listTitle: list.title,
-          dueDate: item.dueDate ?? null, assignees: [], labels: (snapshot.labels ?? []).filter(label => item.labelIds?.includes(label.id)),
-        }))),
-      } })
-    }
-    return transport(path, init)
-  }
-}
 
 beforeEach(() => {
   vi.spyOn(dataMode, 'isMockMode').mockReturnValue(false)
   useAuthStore.setState({ user: null, token: 'synthetic-move-token', isAuthenticated: true })
-  useArchiveStore.setState({ boards: {} })
   const initial: Board = { id: crypto.randomUUID(), workspaceId: 'synthetic', name: 'Move Board', role: 'Member',
-    labels: [{ id: bug, name: 'Bug', color: 'red' }],
-    lists: [{ id: todo, title: 'To Do', cards: [{ id, title: 'Test Activity 019', position: 'a1', labelIds: [bug], dueDate: '2026-12-30T10:00:00.000Z' }] },
+    labels: [{ id: 'bug', name: 'Bug', color: 'red' }],
+    lists: [{ id: todo, title: 'To Do', cards: [{ id, title: 'Test Activity 019', position: 'a1', labelIds: ['bug'], dueDate: '2026-12-30T10:00:00.000Z' }] },
       { id: doing, title: 'Doing', cards: [] }] }
   useBoardStore.setState({ boards: [initial] })
   Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value: function (this: HTMLDialogElement) { this.open = true } })
@@ -87,27 +59,26 @@ describe('move API integration (simulated HTTP, no real database)', () => {
       if (path === `/api/cards/${id}/checklists`) return json({ data: { checklists: [] } })
       throw new Error(`Unexpected request: ${path}`)
     })
-    vi.stubGlobal('fetch', withBoardReads(transport))
-    await mountBoard()
+    vi.stubGlobal('fetch', transport)
+    render(<Live />)
     fireEvent.click(screen.getByRole('button', { name: 'Mở chi tiết thẻ Test Activity 019' }))
     await screen.findByText('Chưa có hoạt động.')
     fireEvent.click(screen.getByRole('button', { name: 'Đóng cửa sổ' }))
     await act(async () => { expect(await move()).toBe(true) })
     expect(board().lists[0].cards).toEqual([])
-    expect(card()).toMatchObject({ title: 'Test Activity 019', labelIds: [bug], dueDate: '2026-12-30T10:00:00.000Z', position: 'a0' })
+    expect(card()).toMatchObject({ title: 'Test Activity 019', labelIds: ['bug'], dueDate: '2026-12-30T10:00:00.000Z', position: 'a0' })
     fireEvent.click(screen.getByRole('button', { name: 'Mở chi tiết thẻ Test Activity 019' }))
     expect(await screen.findByText(content)).toBeTruthy()
     expect(reads).toEqual([[], [activity]])
     expect(within(screen.getByRole('region', { name: 'Nhật ký hoạt động' })).getByText('Synthetic Actor')).toBeTruthy()
     expect(transport.mock.calls.filter(([path]) => path.endsWith('/move'))).toHaveLength(1)
-    const moveCall = transport.mock.calls.find(([path, init]) => path === `/api/cards/${id}/move` && init.method === 'PATCH')!
-    expect(new Headers(moveCall[1].headers).get('Authorization')).toBe('Bearer synthetic-move-token')
+    expect(new Headers(transport.mock.calls[2][1].headers).get('Authorization')).toBe('Bearer synthetic-move-token')
   })
 
   it.each([400, 403, 404, 409, 500, 503])('rolls back on HTTP %s and displays error without writing a log', async status => {
-    const transport = vi.fn().mockImplementation(async () => json({ error: { code: 'SYNTHETIC_FAILURE', message: 'Move rejected' } }, status))
-    vi.stubGlobal('fetch', withBoardReads(transport))
-    await mountBoard()
+    const transport = vi.fn().mockResolvedValue(json({ error: { code: 'SYNTHETIC_FAILURE', message: 'Move rejected' } }, status))
+    vi.stubGlobal('fetch', transport)
+    render(<Live />)
     const before = structuredClone(board())
     await act(async () => { expect(await move()).toBe(false) })
     expect(board()).toEqual(before)
@@ -117,8 +88,8 @@ describe('move API integration (simulated HTTP, no real database)', () => {
 
   it('rolls back a network failure and never automatically retries the write', async () => {
     const transport = vi.fn().mockRejectedValue(new TypeError('offline'))
-    vi.stubGlobal('fetch', withBoardReads(transport))
-    await mountBoard()
+    vi.stubGlobal('fetch', transport)
+    render(<Live />)
     await act(async () => { expect(await move()).toBe(false) })
     expect(board().lists[0].cards[0].id).toBe(id)
     expect(board().lists[1].cards).toEqual([])
@@ -128,8 +99,8 @@ describe('move API integration (simulated HTTP, no real database)', () => {
 
   it('serializes moves and keeps concurrent title/deadline/label edits on rollback', async () => {
     const pending = deferred()
-    vi.stubGlobal('fetch', withBoardReads(vi.fn().mockReturnValue(pending.promise)))
-    await mountBoard()
+    vi.stubGlobal('fetch', vi.fn().mockReturnValue(pending.promise))
+    render(<Live />)
     let request!: Promise<boolean>
     act(() => { request = move() })
     expect(screen.queryByRole('listitem', { name: 'Di chuyển thẻ Test Activity 019' })).toBeNull()
@@ -151,7 +122,7 @@ describe('move API integration (simulated HTTP, no real database)', () => {
   it('sends the client-generated position for insertion between two cards', async () => {
     board().lists[1].cards = [{ id: other, title: 'Before', position: 'a0' }, { id: crypto.randomUUID(), title: 'After', position: 'a2' }]
     const transport = vi.fn().mockResolvedValue(json({ data: dto({ position: 'a1' }) }))
-    vi.stubGlobal('fetch', withBoardReads(transport))
+    vi.stubGlobal('fetch', transport)
     await boardMoveController.open(board().id)
     expect(await move(1)).toBe(true)
     expect(JSON.parse(transport.mock.calls[0][1].body)).toEqual({ targetListId: doing, position: 'a1' })
@@ -161,7 +132,7 @@ describe('move API integration (simulated HTTP, no real database)', () => {
   it('fails safely when a cached neighbor has no API ordering key', async () => {
     board().lists[1].cards = [{ id: other, title: 'Legacy card' }]
     const transport = vi.fn()
-    vi.stubGlobal('fetch', withBoardReads(transport))
+    vi.stubGlobal('fetch', transport)
     await boardMoveController.open(board().id)
     expect(await move()).toBe(false)
     expect(board().lists[0].cards[0].id).toBe(id)
@@ -173,7 +144,7 @@ describe('move API integration (simulated HTTP, no real database)', () => {
     const transport = vi.fn().mockResolvedValueOnce(json({ error: { code: 'UNAUTHENTICATED', message: 'Expired' } }, 401))
       .mockResolvedValueOnce(json({ data: { accessToken: 'synthetic-refreshed' } }))
       .mockResolvedValueOnce(json({ data: dto() }))
-    vi.stubGlobal('fetch', withBoardReads(transport))
+    vi.stubGlobal('fetch', transport)
     await boardMoveController.open(board().id)
     expect(await move()).toBe(true)
     expect(transport.mock.calls.map(call => call[0])).toEqual([`/api/cards/${id}/move`, '/api/auth/refresh', `/api/cards/${id}/move`])
@@ -184,7 +155,7 @@ describe('move API integration (simulated HTTP, no real database)', () => {
     board().lists[1].cards = [{ id: other, title: 'Legacy neighbor', position }]
     const before = structuredClone(board())
     const transport = vi.fn()
-    vi.stubGlobal('fetch', withBoardReads(transport))
+    vi.stubGlobal('fetch', transport)
     await boardMoveController.open(board().id)
     expect(await move()).toBe(false)
     expect(board()).toEqual(before)
@@ -195,7 +166,7 @@ describe('move API integration (simulated HTTP, no real database)', () => {
   it('moves a legacy Card without its own key into an empty List using client allocation', async () => {
     delete board().lists[0].cards[0].position
     const transport = vi.fn().mockResolvedValue(json({ data: dto() }))
-    vi.stubGlobal('fetch', withBoardReads(transport))
+    vi.stubGlobal('fetch', transport)
     await boardMoveController.open(board().id)
     expect(await move()).toBe(true)
     expect(JSON.parse(transport.mock.calls[0][1].body)).toEqual({ targetListId: doing, position: 'a0' })
@@ -206,7 +177,7 @@ describe('move API integration (simulated HTTP, no real database)', () => {
     board().lists[1].cards = [{ id: other, title: 'Before', position: 'a2' }, { id: crypto.randomUUID(), title: 'After', position: 'a0' }]
     const before = structuredClone(board())
     const transport = vi.fn()
-    vi.stubGlobal('fetch', withBoardReads(transport))
+    vi.stubGlobal('fetch', transport)
     await boardMoveController.open(board().id)
     expect(await move(1)).toBe(false)
     expect(board()).toEqual(before)
@@ -217,7 +188,7 @@ describe('move API integration (simulated HTTP, no real database)', () => {
   it('saves the fractional key generated before a0 and accepts it in the API response', async () => {
     board().lists[1].cards = [{ id: other, title: 'Minimum', position: 'a0' }]
     const transport = vi.fn().mockResolvedValue(json({ data: dto({ position: 'Zz' }) }))
-    vi.stubGlobal('fetch', withBoardReads(transport))
+    vi.stubGlobal('fetch', transport)
     await boardMoveController.open(board().id)
     expect(await move()).toBe(true)
     expect(JSON.parse(transport.mock.calls[0][1].body)).toEqual({ targetListId: doing, position: 'Zz' })
@@ -227,7 +198,7 @@ describe('move API integration (simulated HTTP, no real database)', () => {
   it('rolls back on final 401 even when shared unauthorized handling logs the actor out', async () => {
     useAuthStore.setState({ user: { id: other, name: 'Synthetic Actor', email: 'synthetic@example.invalid' } })
     const transport = vi.fn().mockResolvedValue(json({ error: { code: 'UNAUTHENTICATED', message: 'Sign in again' } }, 401))
-    vi.stubGlobal('fetch', withBoardReads(transport))
+    vi.stubGlobal('fetch', transport)
     await boardMoveController.open(board().id)
     expect(await move()).toBe(false)
     expect(board().lists[0].cards[0].id).toBe(id)
@@ -239,13 +210,12 @@ describe('move API integration (simulated HTTP, no real database)', () => {
   it('rolls back aborts on unmount even if the simulated transport returns late', async () => {
     const pending = deferred()
     const transport = vi.fn().mockReturnValue(pending.promise)
-    vi.stubGlobal('fetch', withBoardReads(transport))
-    const view = await mountBoard()
+    vi.stubGlobal('fetch', transport)
+    const view = render(<Live />)
     let request!: Promise<boolean>
     act(() => { request = move() })
     view.unmount()
-    const moveCall = transport.mock.calls.find(([path, init]) => path === `/api/cards/${id}/move` && init.method === 'PATCH')!
-    expect(moveCall[1].signal.aborted).toBe(true)
+    expect(transport.mock.calls[0][1].signal.aborted).toBe(true)
     pending.resolve(json({ data: dto() }))
     expect(await request).toBe(false)
     expect(board().lists[0].cards[0]).toMatchObject({ id, position: 'a1' })
@@ -255,7 +225,7 @@ describe('move API integration (simulated HTTP, no real database)', () => {
   it.each(['Observer', undefined] as const)('blocks role %s without a request', async role => {
     useBoardStore.setState({ boards: [{ ...board(), role }] })
     const transport = vi.fn()
-    vi.stubGlobal('fetch', withBoardReads(transport))
+    vi.stubGlobal('fetch', transport)
     await boardMoveController.open(board().id)
     expect(await move()).toBe(false)
     expect(transport).not.toHaveBeenCalled()
@@ -275,7 +245,7 @@ describe('move API integration (simulated HTTP, no real database)', () => {
       expect(body).toEqual({ targetListId: todo, position: 'a2' })
       return json({ data: dto({ id: other, listId: todo, position: body.position }) })
     })
-    vi.stubGlobal('fetch', withBoardReads(transport))
+    vi.stubGlobal('fetch', transport)
     await boardMoveController.open(board().id)
     // Move the first Card to the end; only that Card changes its key.
     expect(await boardMoveController.move(intentAt(board(), other, todo, 1)!)).toBe(true)
@@ -304,7 +274,7 @@ describe('move API integration (simulated HTTP, no real database)', () => {
       expect(Object.keys(body).sort()).toEqual(['position', 'targetListId'])
       return json({ data: dto({ position: body.position }) })
     })
-    vi.stubGlobal('fetch', withBoardReads(transport))
+    vi.stubGlobal('fetch', transport)
     await boardMoveController.open(board().id)
     const pending = move(1)
     // Position and order both change before the HTTP response.

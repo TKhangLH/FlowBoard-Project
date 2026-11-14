@@ -13,7 +13,6 @@ export interface CalendarQueryOptions {
   end?: string
   offset?: number
   limit?: number
-  dueDateFilter?: 'no_due_date' | 'has_due_date' | 'overdue' | 'upcoming'
 }
 
 export interface CalendarEventData extends EventInput {

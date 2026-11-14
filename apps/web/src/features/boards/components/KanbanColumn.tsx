@@ -5,7 +5,6 @@ import { DroppableCardList } from '../dnd/BoardDragDrop'
 import { AddCardForm } from './AddCardForm'
 import { DeleteListConfirmModal } from './DeleteListConfirmModal'
 import { useBoardStore } from '../stores/useBoardStore'
-import { ArchiveButton } from '../archive/ArchiveControls'
 import {
   LIST_ERROR_MESSAGES,
   LIST_NAME_MAX_LENGTH,
@@ -235,10 +234,6 @@ export function KanbanColumn({
               {list.cards.length}
             </span>
 
-            {canUpdate && <details>
-              <summary className="cursor-pointer rounded p-1" aria-label={`Menu List ${list.title}`}>⋯</summary>
-              <ArchiveButton boardId={boardId} kind="list" id={list.id} />
-            </details>}
             {canDelete && (
               <button
                 type="button"

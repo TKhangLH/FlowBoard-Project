@@ -64,7 +64,7 @@ export type TableFilters = {
 export type TableQuery = TableFilters & { groupBy?: 'list' } & Partial<TableSort>
 
 export async function getTableCards(boardId: string, offset: number, query: TableQuery = {}) {
-  const params = new URLSearchParams({ limit: '50', offset: String(offset), archived: 'false' })
+  const params = new URLSearchParams({ limit: '50', offset: String(offset) })
   for (const key of ['listId', 'assigneeId', 'labelId', 'dueDateFilter', 'groupBy'] as const) {
     if (query[key]) params.set(key, query[key])
   }
