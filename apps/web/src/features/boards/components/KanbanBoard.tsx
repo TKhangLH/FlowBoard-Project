@@ -81,7 +81,7 @@ function KanbanBoardSession({ board, onBack }: KanbanBoardProps) {
       </header>
 
       <BoardArchiveMenu board={board} />
-      <ArchiveStatus boardId={board.id} />
+      <ArchiveStatus boardId={board.id} showLoading={false} />
       <BoardViews boardId={board.id}>
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <button type="button" className="label-button" onClick={() => setManagingLabels(true)}>Quản lý nhãn</button>

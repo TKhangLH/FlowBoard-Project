@@ -12,11 +12,17 @@ export function ArchiveButton({ boardId, kind, id }: { boardId: string; kind: 'c
   </button>
 }
 
-export function ArchiveStatus({ boardId }: { boardId: string }) {
+export function ArchiveStatus({ boardId, showLoading = true }: { boardId: string; showLoading?: boolean }) {
   const state = useArchiveState(boardId)
   return <>
     {state.pending && <p role="status">Đang gửi yêu cầu…</p>}
-    {state.loading && <p role="status">Đang tải dữ liệu Board và mục đã lưu trữ…</p>}
+    {showLoading && state.loading && !state.data && (
+      <div role="status" className="py-4 space-y-2">
+        <p className="text-sm text-[var(--clr-text-muted)] animate-pulse">Đang tải dữ liệu mục đã lưu trữ…</p>
+        <div className="h-8 rounded bg-[var(--clr-surface-column)] animate-pulse" />
+        <div className="h-8 rounded bg-[var(--clr-surface-column)] animate-pulse" />
+      </div>
+    )}
     {state.needsRefresh && !state.loading && <p role="status">Thao tác đã được máy chủ xác nhận thành công. Cần đọc lại dữ liệu để cập nhật hiển thị.</p>}
     {state.error && <p role="alert">{state.error}</p>}
     {!state.loading && (state.error || state.needsRefresh) && <button type="button" className="label-button"
@@ -39,27 +45,40 @@ export function BoardArchiveMenu({ board }: { board: Board }) {
     </details>
     {open && <Modal title="Mục đã lưu trữ" onClose={() => setOpen(false)}>
       <ArchiveStatus boardId={board.id} />
-      {state.data && <>
+      {state.data && <div className={state.loading ? 'opacity-50 pointer-events-none transition-opacity' : ''}>
         {!state.data.cards.length && !state.data.lists.length && !state.loading && <p role="status">Chưa có mục nào được lưu trữ.</p>}
         <section aria-label="List đã lưu trữ" className="space-y-3">
           <h3 className="font-semibold">List đã lưu trữ</h3>
-          <ul>{state.data.lists.map(list => <li key={list.id} className="flex items-center justify-between gap-3 py-2">
+          <ul>{state.data.lists.map(list => <li key={list.id} className="flex items-center justify-between gap-3 py-2 border-b border-[var(--clr-border-subtle)] last:border-b-0">
             <span className="min-w-0 break-words">{list.title}</span>
             {canBoard(role, 'list:update') && <button type="button" className="label-button" disabled={disabled}
               aria-label={`Khôi phục List ${list.title}`}
               onClick={() => void useArchiveStore.getState().mutate(board.id, 'list', list.id, false)}>Khôi phục</button>}
           </li>)}</ul>
         </section>
-        <section aria-label="Thẻ đã lưu trữ" className="space-y-3">
+        <section aria-label="Thẻ đã lưu trữ" className="space-y-3 mt-4">
           <h3 className="font-semibold">Thẻ đã lưu trữ</h3>
-          <ul>{state.data.cards.map(card => <li key={card.id} className="flex items-center justify-between gap-3 py-2">
-            <span className="min-w-0 break-words">{card.title}<small className="block">List: {card.listTitle}</small></span>
-            {canBoard(role, 'card:update') && <button type="button" className="label-button" disabled={disabled}
-              aria-label={`Khôi phục thẻ ${card.title}`}
-              onClick={() => void useArchiveStore.getState().mutate(board.id, 'card', card.id, false)}>Khôi phục</button>}
-          </li>)}</ul>
+          <ul>{state.data.cards.map(card => {
+            const isParentArchived = state.data?.lists.some(l => l.id === card.listId)
+            return (
+              <li key={card.id} className="flex items-center justify-between gap-3 py-2 border-b border-[var(--clr-border-subtle)] last:border-b-0">
+                <span className="min-w-0 break-words">
+                  {card.title}
+                  <small className="block text-[var(--clr-text-muted)]">List: {card.listTitle}</small>
+                  {isParentArchived && (
+                    <small className="block text-amber-400 font-medium">Danh sách "{card.listTitle}" đang bị lưu trữ</small>
+                  )}
+                </span>
+                {canBoard(role, 'card:update') && <button type="button" className="label-button"
+                  disabled={disabled || isParentArchived}
+                  title={isParentArchived ? `Cần khôi phục danh sách ${card.listTitle} trước` : undefined}
+                  aria-label={`Khôi phục thẻ ${card.title}`}
+                  onClick={() => void useArchiveStore.getState().mutate(board.id, 'card', card.id, false)}>Khôi phục</button>}
+              </li>
+            )
+          })}</ul>
         </section>
-      </>}
+      </div>}
     </Modal>}
   </>
 }
