@@ -12,6 +12,11 @@ vi.mock('./TablePreferences', () => ({ TablePreferences: () => null }))
 vi.mock('../../../dataMode', () => ({ isMockMode: () => false }))
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const boardId = id(100)
+function expectCardRequest(path: string, query: Record<string, string>) {
+  const url = new URL(path, 'http://localhost')
+  expect(url.pathname).toBe(`/api/boards/${boardId}/cards`)
+  expect(Object.fromEntries(url.searchParams)).toEqual({ limit: '50', archived: 'false', ...query })
+}
 const member = (n: number, fullName: string) => ({ id: id(n), fullName, email: `${n}@example.test`, avatarUrl: null, initials: 'A', role: 'Member' })
 const members = [member(201, 'Nguyễn Văn A'), member(202, 'Trần Thị B'), member(203, 'Thành viên chưa có thẻ')]
 const originalBoards = useBoardStore.getState().boards
@@ -64,10 +69,10 @@ describe('PBI-022 — synthetic API and FE mock server', () => {
     sort(); await waitFor(() => expect(titles()[0]).toBe('Task A'))
     sort(); await waitFor(() => expect(titles()).toEqual(['Thẻ không người gán', 'Task C', 'Task B', 'Task A']))
     expect(screen.getByRole('columnheader', { name: 'Hạn chót' }).getAttribute('aria-sort')).toBe('none')
-    expect(request.mock.calls.at(-1)![0]).toContain('sortBy=title&sortDirection=desc')
+    expectCardRequest(request.mock.calls.at(-1)![0], { offset: '0', sortBy: 'title', sortDirection: 'desc' })
     fireEvent.click(screen.getByRole('button', { name: 'Thứ tự Kanban' }))
     await waitFor(() => expect(titles()).toEqual(['Task C', 'Task A', 'Thẻ không người gán', 'Task B']))
-    expect(request.mock.calls.at(-1)![0]).toBe(`/api/boards/${boardId}/cards?limit=50&offset=0`)
+    expectCardRequest(request.mock.calls.at(-1)![0], { offset: '0' })
   })
 
   it('combines Board member, List, label and date with AND; removes each chip independently', async () => {
@@ -80,7 +85,9 @@ describe('PBI-022 — synthetic API and FE mock server', () => {
     select('List', id(101))
     await waitFor(() => expect(titles()).toEqual(['Task C']))
     select('Nhãn', id(301)); select('Hạn chót', 'upcoming')
-    await waitFor(() => expect(request.mock.calls.at(-1)![0]).toContain(`listId=${id(101)}&assigneeId=${id(201)}&labelId=${id(301)}&dueDateFilter=upcoming`))
+    await waitFor(() => expectCardRequest(request.mock.calls.at(-1)![0], {
+      offset: '0', listId: id(101), assigneeId: id(201), labelId: id(301), dueDateFilter: 'upcoming',
+    }))
     await waitFor(() => expect(screen.queryByText('Đang tải thẻ…')).toBeNull())
     for (const name of ['List', 'Người được gán', 'Nhãn', 'Hạn chót']) {
       fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Gỡ bộ lọc ${name}:`) }))
@@ -88,7 +95,7 @@ describe('PBI-022 — synthetic API and FE mock server', () => {
       expect((screen.getByRole('combobox', { name: `Lọc ${name}` }) as HTMLSelectElement).value).toBe('')
     }
     expect(titles()).toHaveLength(4)
-    expect(request.mock.calls.at(-1)![0]).toBe(`/api/boards/${boardId}/cards?limit=50&offset=0`)
+    expectCardRequest(request.mock.calls.at(-1)![0], { offset: '0' })
   })
 
   it('uses a valid Board member with no matching cards for the BDD empty state', async () => {
@@ -135,7 +142,7 @@ describe('PBI-022 — synthetic API and FE mock server', () => {
     expect(screen.getByRole('columnheader', { name: 'Tên thẻ' }).getAttribute('aria-sort')).toBe('ascending')
     fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }))
     await waitFor(() => expect(titles()).toEqual(['Task 3', 'Task 1']))
-    expect(request.mock.calls.at(-1)![0]).toContain('offset=0&sortBy=title&sortDirection=desc')
+    expectCardRequest(request.mock.calls.at(-1)![0], { offset: '0', sortBy: 'title', sortDirection: 'desc' })
   })
 
   it('starts changed sort/filter at zero, paginates with nextOffset and the same query, and replaces old rows', async () => {
@@ -153,13 +160,15 @@ describe('PBI-022 — synthetic API and FE mock server', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Gỡ bộ lọc List:/ }))
     await screen.findByText('Task 6')
     expect(titles()).toEqual(['Task 6'])
-    expect(request.mock.calls.slice(1).map(([path]) => path)).toEqual([
-      `/api/boards/${boardId}/cards?limit=50&offset=73`,
-      `/api/boards/${boardId}/cards?limit=50&offset=0&sortBy=title&sortDirection=asc`,
-      `/api/boards/${boardId}/cards?limit=50&offset=0&listId=${id(101)}&sortBy=title&sortDirection=asc`,
-      `/api/boards/${boardId}/cards?limit=50&offset=88&listId=${id(101)}&sortBy=title&sortDirection=asc`,
-      `/api/boards/${boardId}/cards?limit=50&offset=0&sortBy=title&sortDirection=asc`,
-    ])
+    const queries: Record<string, string>[] = [
+      { offset: '73' },
+      { offset: '0', sortBy: 'title', sortDirection: 'asc' },
+      { offset: '0', listId: id(101), sortBy: 'title', sortDirection: 'asc' },
+      { offset: '88', listId: id(101), sortBy: 'title', sortDirection: 'asc' },
+      { offset: '0', sortBy: 'title', sortDirection: 'asc' },
+    ]
+    expect(request.mock.calls.slice(1)).toHaveLength(queries.length)
+    request.mock.calls.slice(1).forEach(([path], index) => expectCardRequest(path, queries[index]))
   })
 
   it.each(['resolve', 'reject'] as const)('ignores stale page and stale sort %s after a newer filter', async outcome => {

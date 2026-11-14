@@ -1,5 +1,5 @@
 import { ArrowLeft, Shield } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Board } from '../types/board.types'
 import { countCards } from '../utils/boardStats'
 import { KanbanColumn } from './KanbanColumn'
@@ -13,6 +13,9 @@ import { LabelManagerModal } from '../labels/LabelManagerModal'
 import { CardDetailsModal } from './CardDetailsModal'
 import { LABELS_UNSAVED } from '../labels/labelData'
 import { BoardViews } from '../table/BoardViews'
+import { ArchiveStatus, BoardArchiveMenu } from '../archive/ArchiveControls'
+import { useArchiveStore } from '../archive/archiveStore'
+import { isMockMode } from '../../../dataMode'
 
 export interface KanbanBoardProps {
   board: Board
@@ -24,6 +27,9 @@ export function KanbanBoard({ board, onBack }: KanbanBoardProps) {
 }
 
 function KanbanBoardSession({ board, onBack }: KanbanBoardProps) {
+  useEffect(() => {
+    if (!isMockMode()) void useArchiveStore.getState().refresh(board.id)
+  }, [board.id])
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null)
   const [managingLabels, setManagingLabels] = useState(false)
   const selectedCard = board.lists.flatMap(list => list.cards).find(card => card.id === selectedCardId)
@@ -74,6 +80,8 @@ function KanbanBoardSession({ board, onBack }: KanbanBoardProps) {
         </div>
       </header>
 
+      <BoardArchiveMenu board={board} />
+      <ArchiveStatus boardId={board.id} />
       <BoardViews boardId={board.id}>
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <button type="button" className="label-button" onClick={() => setManagingLabels(true)}>Quản lý nhãn</button>

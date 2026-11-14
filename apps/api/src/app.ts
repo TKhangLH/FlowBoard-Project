@@ -85,6 +85,7 @@ export async function buildApp(options: {
   boardOperationsRepo?: BoardOperationsRepository;
   cardRepo?: CardCreateRepository<string>;
   readCards?: CardRoutesOptions['readCards'];
+  readArchivedItems?: CardRoutesOptions['readArchivedItems'];
   cardAllocator?: CardKeyAllocator<string>;
   cardService?: ReturnType<typeof createCardService<string>>;
   listService?: ReturnType<typeof createListService>;
@@ -215,7 +216,12 @@ export async function buildApp(options: {
 
   if (options.cardRepo || options.cardService) {
     const cardService = options.cardService ?? createCardService(options.cardRepo!, options.cardAllocator ?? createFractionalCardKeyAllocator(), cardEvents);
-    app.register(cardRoutes, { service: cardService, activityService, readCards: options.readCards });
+    app.register(cardRoutes, {
+      service: cardService,
+      activityService,
+      readCards: options.readCards,
+      readArchivedItems: options.readArchivedItems,
+    });
   }
 
   if (options.cardAssigneeRepo || options.cardAssigneeService) {
