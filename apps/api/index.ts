@@ -10,7 +10,7 @@ import { createBoardRepository } from './src/boards/board.repository.js';
 import { createBoardOperationsRepository } from './src/authorization/operations.repository.js';
 import { createDbBoardReaders } from './src/authorization/repository.js';
 import { createCardPostgresRepository } from './src/cards/card.repository.js';
-import { createCardListReader } from './src/cards/card-list.js';
+import { createArchivedItemsReader, createCardListReader } from './src/cards/card-list.js';
 import { createCardAssigneePostgresRepository } from './src/cards/card.assignees.repository.js';
 import { createFractionalCardKeyAllocator } from './src/cards/card.allocator.js';
 import { createListPostgresRepository, createListBoardAuthorization } from './src/repositories/list.postgres.repository.js';
@@ -52,6 +52,7 @@ async function start() {
       boardOperationsRepo,
       cardRepo,
       readCards: createCardListReader(pool),
+      readArchivedItems: createArchivedItemsReader(pool),
       cardAllocator,
       cardAssigneeRepo,
       listService,

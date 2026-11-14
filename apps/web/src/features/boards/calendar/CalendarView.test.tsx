@@ -280,5 +280,78 @@ describe('CalendarView - Senior QA Automation Test Suite', () => {
       })
       await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
     })
+
+    // ── BỔ SUNG CÁC CA KIỂM THỬ QA NÂNG CAO ──
+    it('TC-CAL-11: Thẻ trong UnscheduledSidebar có thuộc tính draggable=true và kích hoạt dragstart truyền đúng card-id', async () => {
+      const cardUnscheduled = createMockCard(5, { title: 'Thẻ Kéo Thử Nghiệm', dueDate: null })
+      vi.spyOn(api, 'apiRequest').mockImplementation(async (url: string) => {
+        if (url.includes('dueDateFilter=no_due_date')) return mockPageResponse([cardUnscheduled])
+        return mockPageResponse([])
+      })
+
+      render(<CalendarView boardId="board-test" />)
+
+      const cardEl = await screen.findByText('Thẻ Kéo Thử Nghiệm')
+      const cardContainer = cardEl.closest('[role="listitem"]')
+      expect(cardContainer).toBeDefined()
+      expect(cardContainer?.getAttribute('draggable')).toBe('true')
+      expect(cardContainer?.getAttribute('data-card-id')).toBe(cardUnscheduled.id)
+
+      // Kiểm tra sự kiện dragstart gán dữ liệu đúng vào dataTransfer
+      const setDataMock = vi.fn()
+      fireEvent.dragStart(cardContainer!, {
+        dataTransfer: {
+          setData: setDataMock,
+        },
+      })
+
+      expect(setDataMock).toHaveBeenCalledWith('text/plain', cardUnscheduled.id)
+      expect(setDataMock).toHaveBeenCalledWith('card-id', cardUnscheduled.id)
+    })
+
+    it('TC-CAL-12: Khi kéo thả vào Dropzone xóa hạn chót bị lỗi API -> Hiển thị cảnh báo lỗi', async () => {
+      const cardA = createMockCard(1, { title: 'Thẻ Xóa Bị Lỗi', dueDate: '2026-11-15T00:00:00.000Z' })
+      vi.spyOn(api, 'apiRequest').mockImplementation(async (url: string) => {
+        if (url.includes('start=')) return mockPageResponse([cardA])
+        return mockPageResponse([])
+      })
+
+      // Giả lập API update dueDate ném lỗi
+      vi.spyOn(dueDateApi, 'update').mockRejectedValueOnce(
+        new api.ApiError('Lỗi máy chủ khi xóa hạn chót.', 500),
+      )
+
+      render(<CalendarView boardId="board-test" />)
+
+      const dropzone = await screen.findByRole('region', { name: 'Khu vực thả thẻ để xóa hạn chót' })
+
+      fireEvent.drop(dropzone, {
+        dataTransfer: {
+          getData: (format: string) => (format === 'text/plain' ? cardA.id : ''),
+        },
+      })
+
+      // Cảnh báo lỗi xuất hiện trên màn hình
+      const alert = await screen.findByRole('alert')
+      expect(alert.textContent).toContain('Lỗi máy chủ khi xóa hạn chót.')
+    })
+
+    it('TC-CAL-13: Đáp ứng đầy đủ các tiêu chuẩn Tiếp cận WAI-ARIA (a11y)', async () => {
+      vi.spyOn(api, 'apiRequest').mockResolvedValue(mockPageResponse([]))
+
+      render(<CalendarView boardId="board-test" />)
+
+      // Đợi hoàn tất trạng thái loading
+      await waitFor(() => {
+        expect(screen.queryByText('Đang tải dữ liệu lịch…')).toBeNull()
+      })
+
+      // Kiểm tra các landmark và role quan trọng
+      expect(screen.getByRole('region', { name: 'Calendar View' })).toBeDefined()
+      expect(screen.getByRole('region', { name: 'Chế độ xem Lịch' })).toBeDefined()
+      expect(screen.getByRole('complementary', { name: 'Khu vực Chưa lên lịch' })).toBeDefined()
+      expect(screen.getByRole('list', { name: 'Danh sách thẻ chưa lên lịch' })).toBeDefined()
+      expect(screen.getByRole('status')).toBeDefined()
+    })
   })
 })
