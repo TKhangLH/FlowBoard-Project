@@ -4,6 +4,8 @@
   "include": [
     "scripts/test-pbi009-local.ts",
     "scripts/test-pbi011-local.ts",
+    "scripts/test-pbi030-local.ts",
+    "tests/pbi030-disposable-guard.ts",
     "tests/disposable-db-guard.ts",
     "src/db/safety.ts"
   ],
