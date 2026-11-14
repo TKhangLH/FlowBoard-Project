@@ -18,6 +18,11 @@ const card = (n: number, extra: Partial<TableCard> = {}): TableCard => ({
   dueDate: null, assignees: [], labels: [], ...extra,
 })
 const page = (cards: TableCard[], nextOffset: number | null = null) => ({ data: { cards, nextOffset } })
+function expectCardRequest(path: string, boardId: string, query: Record<string, string>) {
+  const url = new URL(path, 'http://localhost')
+  expect(url.pathname).toBe(`/api/boards/${boardId}/cards`)
+  expect(Object.fromEntries(url.searchParams)).toEqual({ limit: '50', archived: 'false', ...query })
+}
 function deferred() {
   let resolve!: (value: unknown) => void
   let reject!: (reason: unknown) => void
@@ -108,9 +113,7 @@ describe('Table View', () => {
     fireEvent.click(more); fireEvent.click(more)
     expect((more as HTMLButtonElement).disabled).toBe(true)
     expect(request).toHaveBeenCalledTimes(2)
-    expect(request.mock.calls.map(([path]) => path)).toEqual([
-      '/api/boards/board-a/cards?limit=50&offset=0', '/api/boards/board-a/cards?limit=50&offset=73',
-    ])
+    request.mock.calls.forEach(([path], index) => expectCardRequest(path, 'board-a', { offset: ['0', '73'][index] }))
     const incoming = Array.from({ length: 55 }, (_, n) => card(n + 4))
     await act(async () => pending.resolve(page([card(1), ...incoming, card(4)])))
     expect(screen.getAllByRole('row')).toHaveLength(58)
@@ -129,7 +132,8 @@ describe('Table View', () => {
     expect(screen.queryByText('Không có thẻ nào để hiển thị')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }))
     await screen.findByText('Thẻ 2')
-    expect(request.mock.calls.slice(1).map(([path]) => path)).toEqual(Array(2).fill('/api/boards/board-a/cards?limit=50&offset=91'))
+    expect(request.mock.calls.slice(1)).toHaveLength(2)
+    request.mock.calls.slice(1).forEach(([path]) => expectCardRequest(path, 'board-a', { offset: '91' }))
   })
 
   it('distinguishes loading, initial error/retry and an empty Board', async () => {
@@ -144,7 +148,7 @@ describe('Table View', () => {
     expect(screen.queryByText('Không có thẻ nào để hiển thị')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }))
     await screen.findByText('Không có thẻ nào để hiển thị')
-    expect(request.mock.calls[1][0]).toContain('offset=0')
+    expectCardRequest(request.mock.calls[1][0], 'board-a', { offset: '0' })
     expect(screen.queryByRole('button', { name: /Tải thêm|Thử lại/ })).toBeNull()
   })
 
@@ -159,7 +163,7 @@ describe('Table View', () => {
     view.rerender(<TableView boardId="board-b" />)
     expect(screen.queryByText('Thẻ 1')).toBeNull()
     expect(screen.getByText('Đang tải thẻ…')).toBeTruthy()
-    expect(request.mock.calls[2][0]).toBe('/api/boards/board-b/cards?limit=50&offset=0')
+    expectCardRequest(request.mock.calls[2][0], 'board-b', { offset: '0' })
     await act(async () => next.resolve(page([card(2)])))
     await act(async () => result === 'success' ? late.resolve(page([card(3)], 99)) : late.reject(new Error('late')))
     expect(screen.getByText('Thẻ 2')).toBeTruthy()
@@ -174,7 +178,7 @@ describe('Table View', () => {
     expect(request).not.toHaveBeenCalled()
     fireEvent.keyDown(screen.getByRole('tab', { name: 'Kanban' }), { key: 'ArrowRight' })
     await screen.findByText('Thẻ 1')
-    expect(request.mock.calls[0][0]).toBe('/api/boards/open-board/cards?limit=50&offset=0')
+    expectCardRequest(request.mock.calls[0][0], 'open-board', { offset: '0' })
     expect(screen.getByRole('tab', { name: 'Table View' }).getAttribute('aria-selected')).toBe('true')
     fireEvent.click(screen.getByRole('tab', { name: 'Kanban' }))
     expect(screen.queryByRole('table')).toBeNull()

@@ -48,9 +48,9 @@ Sau khi lưu thành công, đồng bộ hạn chót với dữ liệu Card dùng
 
 ## 4. Thẻ chưa lên lịch
 
-Query theo khoảng chỉ trả thẻ có hạn chót trong khoảng đó. API hiện chưa có tham số riêng để lọc `dueDate=null`.
+Query theo khoảng chỉ trả thẻ có hạn chót trong khoảng đó. Khu vực “Chưa lên lịch” dùng bộ lọc BE đã có: `GET /api/boards/:boardId/cards?dueDateFilter=no_due_date&limit=50&offset=0`. Không truyền `start/end` cho sidebar; nếu kết hợp cặp mốc hợp lệ, API vẫn AND các điều kiện và trả rỗng.
 
-Nếu triển khai khu vực “Chưa lên lịch”, FE và BE cần thống nhất cách lấy nhóm này. Một cách dùng contract hiện có là tải đủ danh sách board với bộ lọc mong muốn, bỏ cả `start/end`, rồi chọn thẻ `dueDate=null` ở FE. Cách này cần tải hết các trang và có chi phí theo kích thước board. Chốt lựa chọn trước khi triển khai khu vực này.
+FE phải dùng bộ lọc BE thay vì tải toàn board rồi lọc `dueDate=null` ở client. Tải tiếp bằng `data.nextOffset` tới khi `null`. Sau PATCH đặt/xóa hạn chót thành công, đồng bộ dữ liệu Card dùng chung và tải lại sidebar cùng khoảng lịch; rollback optimistic update khi thất bại. FE tính thời điểm theo ngày thả và múi giờ trình duyệt rồi gửi ISO UTC. Xem [contract và hướng dẫn PBI-030](./pbi-030-unscheduled-api.md) cho response, phân trang, quyền và xử lý lỗi.
 
 ## 5. Checklist ghép FE và BE
 
