@@ -74,7 +74,14 @@
 
 .fc .fc-day-today .fc-daygrid-day-number {
   font-weight: bold;
-  color: #3b82f6;
+  display: inline-flex;
+  width: 28px;
+  height: 28px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #3b82f6;
+  color: #fff;
 }
 
 /* Calendar Event styling */
@@ -117,6 +124,8 @@
   border: 1px solid var(--clr-border-medium);
   border-radius: 8px;
   padding: 16px;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .unscheduled-card {
@@ -137,6 +146,11 @@
 .unscheduled-card:active {
   cursor: grabbing;
 }
+
+.unscheduled-sidebar [role="list"] { padding: 4px 6px 8px 2px; scrollbar-width: thin; scrollbar-color: var(--clr-border-input-hover) var(--clr-surface-column); }
+.unscheduled-sidebar [role="list"]::-webkit-scrollbar { width: 8px; }
+.unscheduled-sidebar [role="list"]::-webkit-scrollbar-track { background: var(--clr-surface-column); border-radius: 8px; }
+.unscheduled-sidebar [role="list"]::-webkit-scrollbar-thumb { background: var(--clr-border-input-hover); border-radius: 8px; }
 
 .unscheduled-dropzone {
   border: 2px dashed var(--clr-border-subtle);

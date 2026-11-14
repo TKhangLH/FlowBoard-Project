@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { formatDueDate } from '../due-date/dueDate'
+import { useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { isMockMode } from '../../../dataMode'
+import { mockDueDateId } from '../../../mock/dueDateIds'
 import { LABEL_COLORS } from '../labels/labelData'
 import { useBoardStore } from '../stores/useBoardStore'
 import { getTableCards, getTableSessionRevision, subscribeTableSession, type TableCard, type TableQuery, type TableSort } from './tableApi'
@@ -10,6 +11,11 @@ import './table.css'
 import { GroupByMenu } from './GroupByMenu'
 import { useListCatalog } from './useListCatalog'
 import { useArchiveState } from '../archive/archiveStore'
+import { CardDetailsContext } from '../labels/CardDetailsContext'
+import { MemberAvatar } from '../assignees/AssigneeAvatars'
+import { DueDateBadge } from '../due-date/DueDateBadge'
+import { isOverdue } from '../due-date/dueDate'
+import '../board-controls.css'
 
 export function TableView({ boardId }: { boardId: string }) {
   // Remount synchronously on Board change so even the first render has no old rows.
@@ -54,8 +60,9 @@ function TableSession({ boardId }: { boardId: string }) {
   const columnCount = 5 - hiddenColumns.length
 
   const board = useBoardStore(state => state.getBoardById(boardId))
+  const { openCard } = useContext(CardDetailsContext)
 
-  // Helper to fallback to client-side local labels if server returns empty labels (e.g. before sync)
+  // Resolve IDs against the board catalog when card labels have not synced yet.
   function resolveCardLabels(card: TableCard) {
     if (card.labels && card.labels.length > 0) {
       return card.labels
@@ -63,12 +70,15 @@ function TableSession({ boardId }: { boardId: string }) {
     if (!board || !board.labels || board.labels.length === 0) {
       return []
     }
-    const localCard = board.lists?.flatMap(l => l.cards ?? []).find(c => c.id === card.id)
-    if (!localCard || !localCard.labelIds || localCard.labelIds.length === 0) {
+    const localCard = board.lists?.flatMap(l => l.cards ?? []).find(c =>
+      c.id === card.id || (isMockMode() && mockDueDateId(c.id) === card.id)
+    )
+    const labelIds = card.labelIds ?? localCard?.labelIds
+    if (!labelIds?.length) {
       return []
     }
     return board.labels
-      .filter(l => localCard.labelIds?.includes(l.id))
+      .filter(l => labelIds.includes(l.id))
       .map(l => ({ id: l.id, name: l.name, color: l.color }))
   }
 
@@ -112,15 +122,21 @@ function TableSession({ boardId }: { boardId: string }) {
   }
   function renderCard(card: TableCard) {
     const displayLabels = resolveCardLabels(card)
-    return <tr key={card.id} data-table-card-id={card.id}>
+    const done = ['done', 'hoàn thành'].includes(card.listTitle.trim().toLocaleLowerCase('vi'))
+    const overdue = isOverdue(card.dueDate, done, Date.now())
+    return <tr key={card.id} data-table-card-id={card.id} tabIndex={0} aria-label={`Mở thẻ ${card.title}`}
+      className="table-card-row" onClick={() => openCard(card.id)} onKeyDown={event => {
+        if (event.target !== event.currentTarget) return
+        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openCard(card.id) }
+      }}>
       <td><span className="table-card-title" title={card.title} tabIndex={0}>{card.title}</span></td>
       <td>{card.listTitle || '—'}</td>
-      {!hiddenColumns.includes('assignees') && <td>{card.assignees.length ? card.assignees.map(person => person.fullName).join(', ') : '—'}</td>}
-      {!hiddenColumns.includes('dueDate') && <td>{card.dueDate ? <time dateTime={card.dueDate}>{formatDueDate(card.dueDate)}</time> : '—'}</td>}
+      {!hiddenColumns.includes('assignees') && <td>{card.assignees.length ? <div className="flex flex-wrap items-center gap-2">{card.assignees.map(person => <span key={person.userId} className="inline-flex items-center gap-1.5"><MemberAvatar member={{ id: person.userId, fullName: person.fullName, email: '', avatarUrl: null, initials: person.fullName.split(/\s+/).map(part => part[0]).join('').slice(-2).toUpperCase() }} /><span>{person.fullName}</span></span>)}</div> : '—'}</td>}
+      {!hiddenColumns.includes('dueDate') && <td>{card.dueDate ? <DueDateBadge value={card.dueDate} overdue={overdue} isDone={done} /> : '—'}</td>}
       <td>{displayLabels.length ? <div className="table-labels">{displayLabels.map(label => {
         const palette = Object.hasOwn(LABEL_COLORS, label.color) ? LABEL_COLORS[label.color as keyof typeof LABEL_COLORS] : null
-        return <span key={label.id} className="table-label" data-label-color={label.color} title={`${label.name} (${label.color})`}
-          style={{ backgroundColor: palette?.background ?? label.color, color: palette?.text ?? 'var(--clr-text)' }}>{label.name}</span>
+        return <span key={label.id} className="table-label inline-flex items-center rounded px-2 py-0.5 text-xs font-semibold" data-label-color={label.color} title={`${label.name} (${label.color})`}
+          style={{ backgroundColor: palette?.background ?? label.color, color: palette?.text ?? '#ffffff' }}>{label.name}</span>
       })}</div> : '—'}</td>
     </tr>
   }
@@ -146,6 +162,7 @@ function TableSession({ boardId }: { boardId: string }) {
   }, [archiveRevision])
 
   return <section aria-label="Table View" aria-busy={loading}>
+    <div className="table-controls-toolbar">
     <TablePreferences boardId={boardId} onChange={setHiddenColumns} />
     <TableFilters
       boardId={boardId}
@@ -164,6 +181,7 @@ function TableSession({ boardId }: { boardId: string }) {
         changeQuery({ ...filters, sortBy, sortDirection, groupBy }, 'load')
       }}
     />
+    </div>
     {query.sortBy && <button type="button" className="label-button" onClick={() => {
       const { sortBy: _sortBy, sortDirection: _sortDirection, ...filters } = requestedQuery.current
       changeQuery(filters, 'sort')
@@ -176,6 +194,10 @@ function TableSession({ boardId }: { boardId: string }) {
       filtered ? 'Không tìm thấy thẻ nào phù hợp với bộ lọc'
         : grouped ? 'Không tìm thấy thẻ nào phù hợp với truy vấn' : 'Không có thẻ nào để hiển thị'
     }</p>}
+    {filtered && loaded && cards.length === 0 && !loading && <button type="button" className="label-button mb-3" onClick={() => {
+      const { listId: _listId, assigneeId: _assigneeId, labelId: _labelId, dueDateFilter: _dueDateFilter, ...rest } = requestedQuery.current
+      changeQuery(rest, 'load')
+    }}>Xóa bộ lọc</button>}
     <div className="table-scroll" role="region" aria-label="Bảng thẻ, cuộn ngang để xem tất cả cột" tabIndex={0}>
       <table className="card-table">
         <caption className="sr-only">Danh sách thẻ của Board đang mở</caption>

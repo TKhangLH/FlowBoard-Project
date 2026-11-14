@@ -11,6 +11,7 @@ export const tableCardSchema = z.object({
   dueDate: z.iso.datetime({ offset: true }).nullable(),
   assignees: z.array(z.object({ userId: z.string().uuid(), fullName: z.string() })),
   labels: z.array(z.object({ id: z.string().uuid(), name: z.string(), color: z.string() })),
+  labelIds: z.array(z.string()).optional(),
 })
 export const tableResponseSchema = z.object({
   data: z.object({ cards: z.array(tableCardSchema), nextOffset: z.number().int().nonnegative().nullable() }),

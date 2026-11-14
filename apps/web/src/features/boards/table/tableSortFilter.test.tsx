@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../../../api'
 import { mockApiRequest } from '../../../mock/mockApi'
 import { assigneeApi } from '../assignees/assigneeApi'
+import { labelApi } from '../labels/labelApi'
 import { useBoardStore } from '../stores/useBoardStore'
 import { TableView } from './TableView'
 import type { TableCard } from './tableApi'
@@ -224,5 +225,17 @@ describe('PBI-022 — synthetic API and FE mock server', () => {
     expect(screen.queryByRole('option', { name: 'List cục bộ' })).toBeNull()
     expect(screen.queryByRole('option', { name: members[0].fullName })).toBeNull()
     expect(screen.getByText('Một số List chưa có UUID hợp lệ để lọc trên máy chủ.')).toBeTruthy()
+  })
+
+  it('loads real labels from API and clears the local warning banner', async () => {
+    const validLabelId = id(99)
+    useBoardStore.setState({ boards: [{ id: boardId, name: 'Synthetic Board', workspaceId: 'ws',
+      lists: [{ id: id(10), title: 'List 1', cards: [] }] }] })
+    vi.spyOn(labelApi, 'boardLabels').mockResolvedValue([{ id: validLabelId, name: 'Backend Label', color: 'blue' }])
+    vi.spyOn(api, 'apiRequest').mockResolvedValue(page([]))
+    render(<TableView boardId={boardId} />)
+    fireEvent.focus(screen.getByRole('combobox', { name: 'Lọc Nhãn' }))
+    await screen.findByRole('option', { name: 'Backend Label' })
+    expect(screen.queryByText(/Nhãn hiện chỉ có nguồn cục bộ/)).toBeNull()
   })
 })

@@ -50,6 +50,14 @@ export const useArchiveStore = create<ArchiveStore>((set, get) => {
       const state = get().boards[boardId] ?? initial
       if (state.pending || state.loading || state.needsRefresh) return
       const board = useBoardStore.getState().getBoardById(boardId)
+      if (!archived && kind === 'card') {
+        const listId = state.data?.cards.find(card => card.id === id)?.listId
+        const archivedParent = state.data?.lists.find(list => list.id === listId)
+        if (archivedParent) {
+          update(boardId, { error: `Không thể khôi phục thẻ khi danh sách "${archivedParent.title}" vẫn đang được lưu trữ.` })
+          return
+        }
+      }
       if (!canBoard(normalizeBoardRole(board?.role), kind === 'card' ? 'card:update' : 'list:update')) {
         update(boardId, { error: forbidden })
         return

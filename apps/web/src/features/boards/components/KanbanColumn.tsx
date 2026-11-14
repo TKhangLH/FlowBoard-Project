@@ -149,13 +149,13 @@ export function KanbanColumn({
     <>
       <section
         aria-labelledby={headingId}
-        className="flex min-w-0 w-full flex-col rounded-xl border p-2.5"
+        className="flex min-w-0 w-[272px] shrink-0 flex-col rounded-xl border p-2.5 max-h-[calc(100vh-210px)]"
         style={{
           backgroundColor: 'var(--clr-surface-column)',
           borderColor: 'var(--clr-border)',
         }}
       >
-        <header className="mb-2.5 flex items-start justify-between gap-1.5 px-1.5 pt-1">
+        <header className="mb-2 flex items-center justify-between gap-1.5 px-1.5 pt-1 shrink-0">
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <span className={`h-2 w-2 shrink-0 rounded-full ${dotColor}`} aria-hidden="true" />
 
@@ -183,7 +183,8 @@ export function KanbanColumn({
                     e.preventDefault()
                     handleRenameSubmit()
                   }}
-                  className="rounded p-1 text-emerald-400 hover:bg-slate-800"
+                  className="rounded p-1 hover:bg-[var(--clr-surface-hover)]"
+                  style={{ color: 'var(--clr-success)' }}
                   title="Lưu"
                   aria-label="Lưu tên danh sách"
                 >
@@ -195,7 +196,7 @@ export function KanbanColumn({
                     e.preventDefault()
                     handleCancelEdit()
                   }}
-                  className="rounded p-1 text-slate-400 hover:bg-slate-800"
+                  className="rounded p-1 text-[var(--clr-text-muted)] hover:bg-[var(--clr-surface-hover)] hover:text-[var(--clr-text)]"
                   title="Hủy"
                   aria-label="Hủy đổi tên"
                 >
@@ -211,6 +212,9 @@ export function KanbanColumn({
                 style={{ color: 'var(--clr-text)' }}
               >
                 <span className="truncate">{list.title}</span>
+                <span className="text-xs font-normal text-[var(--clr-text-muted)] shrink-0">
+                  ({list.cards.length})
+                </span>
               </h2>
             ) : (
               <h2
@@ -219,36 +223,38 @@ export function KanbanColumn({
                 style={{ color: 'var(--clr-text)' }}
               >
                 <span className="truncate">{list.title}</span>
+                <span className="text-xs font-normal text-[var(--clr-text-muted)] shrink-0">
+                  ({list.cards.length})
+                </span>
               </h2>
             )}
           </div>
 
           <div className="flex shrink-0 items-center gap-1">
-            <span
-              className="rounded-md px-1.5 py-0.5 text-xs tabular-nums"
-              style={{
-                backgroundColor: 'var(--clr-surface-badge)',
-                color: 'var(--clr-text-muted)',
-              }}
-              aria-label={`${list.cards.length} thẻ`}
-            >
-              {list.cards.length}
-            </span>
-
-            {canUpdate && <details>
-              <summary className="cursor-pointer rounded p-1" aria-label={`Menu List ${list.title}`}>⋯</summary>
-              <ArchiveButton boardId={boardId} kind="list" id={list.id} />
-            </details>}
-            {canDelete && (
-              <button
-                type="button"
-                onClick={handleDeleteClick}
-                title="Xóa danh sách"
-                aria-label={`Xóa danh sách ${list.title}`}
-                className="rounded-md p-1 text-slate-400 transition-colors hover:bg-rose-500/10 hover:text-rose-400 focus:outline-none"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
+            {(canUpdate || canDelete) && (
+              <details className="relative">
+                <summary
+                  className="cursor-pointer list-none rounded-md px-1.5 py-0.5 text-sm font-bold text-[var(--clr-text-muted)] transition-colors hover:bg-[var(--clr-surface-hover)] hover:text-[var(--clr-text)]"
+                  aria-label={`Menu List ${list.title}`}
+                >
+                  ⋯
+                </summary>
+                <div className="absolute right-0 top-full z-20 mt-1 w-44 rounded-lg border border-[var(--clr-border)] bg-[var(--clr-surface-card)] p-1.5 shadow-xl space-y-1">
+                  {canUpdate && <ArchiveButton boardId={boardId} kind="list" id={list.id} />}
+                  {canDelete && (
+                    <button
+                      type="button"
+                      onClick={handleDeleteClick}
+                      title="Xóa danh sách"
+                      aria-label={`Xóa danh sách ${list.title}`}
+                      className="w-full flex items-center gap-2 rounded-md px-2.5 py-1.5 text-xs text-rose-400 hover:bg-rose-500/10 transition-colors text-left font-medium"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      <span>Xóa danh sách</span>
+                    </button>
+                  )}
+                </div>
+              </details>
             )}
           </div>
         </header>
@@ -273,17 +279,19 @@ export function KanbanColumn({
           </div>
         )}
 
-        <DroppableCardList
-          boardId={boardId}
-          list={list}
-          canUpdateCard={canUpdateCard}
-          isCardEditing={(cardId) => editingCardId === cardId && canUpdateCard}
-          onCardEditChange={(cardId, editing) => {
-            setEditingCardId((prev) => (editing ? cardId : prev === cardId ? null : prev))
-          }}
-        />
+        <div className="flex-1 overflow-y-auto min-h-0 pr-0.5 my-1">
+          <DroppableCardList
+            boardId={boardId}
+            list={list}
+            canUpdateCard={canUpdateCard}
+            isCardEditing={(cardId) => editingCardId === cardId && canUpdateCard}
+            onCardEditChange={(cardId, editing) => {
+              setEditingCardId((prev) => (editing ? cardId : prev === cardId ? null : prev))
+            }}
+          />
+        </div>
 
-        {canCreateCard && <AddCardForm boardId={boardId} listId={list.id} />}
+        {canCreateCard && <div className="shrink-0 mt-1"><AddCardForm boardId={boardId} listId={list.id} /></div>}
       </section>
 
       <DeleteListConfirmModal

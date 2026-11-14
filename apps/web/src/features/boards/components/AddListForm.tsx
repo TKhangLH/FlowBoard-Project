@@ -10,7 +10,7 @@ export interface AddListFormProps {
 }
 
 export function AddListForm({ boardId }: AddListFormProps) {
-  const [isOpen, setIsOpen] = useState(false)
+  const [isOpen, setIsOpen] = useState(true)
   const [title, setTitle] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -81,7 +81,7 @@ export function AddListForm({ boardId }: AddListFormProps) {
 
   if (!isOpen) {
     return (
-      <div className="min-w-0 w-full">
+      <div className="min-w-0 w-[272px] shrink-0">
         <button
           type="button"
           onClick={handleOpen}
@@ -109,7 +109,7 @@ export function AddListForm({ boardId }: AddListFormProps) {
 
   return (
     <div
-      className="min-w-0 w-full rounded-xl border p-3 shadow-md"
+      className="min-w-0 w-[272px] shrink-0 rounded-xl border p-3 shadow-md"
       style={{
         backgroundColor: 'var(--clr-surface-column)',
         borderColor: 'var(--clr-border)',
@@ -170,7 +170,7 @@ export function AddListForm({ boardId }: AddListFormProps) {
             type="button"
             onClick={handleClose}
             disabled={isSubmitting}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-slate-200 focus:outline-none"
+            className="rounded-lg p-1.5 text-[var(--clr-text-muted)] hover:bg-[var(--clr-surface-hover)] hover:text-[var(--clr-text)] focus:outline-none"
             aria-label="Hủy thêm danh sách"
           >
             <X className="h-4 w-4" />

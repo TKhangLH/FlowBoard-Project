@@ -187,7 +187,9 @@ function DragSession({ board, controller, children }: BoardDragDropProps & { con
           allowNextClick: () => { if (!activeId) suppressClickUntil.current = 0 },
           suppressClick: () => Date.now() < suppressClickUntil.current,
           cancelEditingDrag: cardId => { if (activeId === cardId) clear() } }}>{children}</DragContext.Provider>
-        <DragOverlay dropAnimation={null}>{effectiveActiveId && activeCard ? <div className="rounded-lg border border-indigo-400 bg-indigo-950 p-3 text-sm text-white shadow-xl">{activeCard.title}</div> : null}</DragOverlay>
+        <DragOverlay dropAnimation={null}>{effectiveActiveId && activeCard ? <div className="w-[272px] rotate-1 rounded-lg border border-indigo-400 shadow-2xl">
+          <KanbanCard card={activeCard} boardId={board.id} canUpdate={false} />
+        </div> : null}</DragOverlay>
       </DndContext>
     </div>
   )
@@ -235,7 +237,6 @@ export function DroppableCardList({
             )
           })}
           {marker(slot)}
-          {list.cards.length === 0 && <li className="rounded-lg border border-dashed px-3 py-5 text-center text-sm" style={{ borderColor: 'var(--clr-border-subtle)', color: 'var(--clr-text-muted)' }}>Chưa có thẻ nào.</li>}
         </ul>
       </SortableContext>
     </div>

@@ -176,7 +176,7 @@ export function KanbanCard({
         }
       }}
       ref={containerRef}
-      className={`group rounded-lg border p-3 text-sm leading-snug shadow-sm [overflow-wrap:anywhere] ${containerProps?.className ?? ''}`}
+      className={`group rounded-lg border p-2.5 text-sm leading-snug shadow-sm hover:border-slate-500/50 hover:shadow-md transition-all cursor-pointer [overflow-wrap:anywhere] ${containerProps?.className ?? ''}`}
       style={{
         backgroundColor: 'var(--clr-surface-card)',
         borderColor: 'var(--clr-border)',
@@ -185,6 +185,15 @@ export function KanbanCard({
         ...(overdue ? { borderColor: '#dc2626' } : {}),
       }}
     >
+      {/* Labels on top like Trello */}
+      {board && labelsForCard(board, card).length > 0 && (
+        <div className="mb-1.5 flex flex-wrap gap-1" aria-label="Nhãn trên thẻ">
+          {labelsForCard(board, card).map(label => (
+            <LabelBadge key={label.id} label={label} />
+          ))}
+        </div>
+      )}
+
       {children ?? (
         isEditingEffective ? (
           <div className="flex flex-col gap-1.5" data-no-drag>
@@ -224,7 +233,7 @@ export function KanbanCard({
             <span
               data-card-title
               onDoubleClick={canUpdate ? openEditor : undefined}
-              className="min-w-0 flex-1"
+              className="min-w-0 flex-1 font-normal text-[var(--clr-text)]"
             >
               {card.title}
             </span>
@@ -238,7 +247,7 @@ export function KanbanCard({
                 }}
                 aria-label={`Chỉnh sửa tiêu đề thẻ ${card.title}`}
                 title="Chỉnh sửa tiêu đề thẻ"
-                className="shrink-0 rounded p-1 opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100 focus-visible:opacity-100 hover:bg-slate-700/50"
+                className="shrink-0 rounded p-1 opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100 focus-visible:opacity-100 hover:bg-[var(--clr-surface-hover)]"
                 style={{ color: 'var(--clr-text-muted)' }}
               >
                 <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
@@ -247,15 +256,30 @@ export function KanbanCard({
           </div>
         )
       )}
-      {card.dueDate && <div className="mt-2" aria-live="polite"><DueDateBadge value={card.dueDate} overdue={overdue} /></div>}
-      {card.dueDateUnsaved && <p className="mt-1 text-xs" style={{ color: 'var(--clr-text-muted)' }}>{DUE_DATE_UNSAVED}</p>}
-      <AssigneeAvatars members={card.assignees} />
-      {board && <>
-        <div className="mt-2 flex flex-wrap gap-1" aria-label="Nhãn trên thẻ">
-          {labelsForCard(board, card).map(label => <LabelBadge key={label.id} label={label} />)}
+
+      {/* Card footer: DueDate on left, Assignees on right */}
+      {(card.dueDate || (card.assignees && card.assignees.length > 0)) && (
+        <div className="mt-2.5 flex items-center justify-between gap-2 pt-1 border-t border-[var(--clr-border-subtle)]/40">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {card.dueDate && (
+              <div aria-live="polite">
+                <DueDateBadge value={card.dueDate} overdue={overdue} isDone={done} />
+              </div>
+            )}
+            {card.dueDateUnsaved && (
+              <p className="text-[10px]" style={{ color: 'var(--clr-text-muted)' }}>
+                {DUE_DATE_UNSAVED}
+              </p>
+            )}
+          </div>
+          {card.assignees && card.assignees.length > 0 && (
+            <div className="shrink-0 ml-auto">
+              <AssigneeAvatars members={card.assignees} />
+            </div>
+          )}
         </div>
-        {!isEditingEffective && !externalEditing && <button type="button" className="label-button mt-2" aria-label={`Mở chi tiết thẻ ${card.title}`} onClick={() => openCard(card.id)}>Chi tiết</button>}
-      </>}
+      )}
+
     </li>
   )
 }

@@ -3,6 +3,7 @@ import FullCalendar from '@fullcalendar/react'
 import dayGridPlugin from '@fullcalendar/daygrid'
 import interactionPlugin from '@fullcalendar/interaction'
 import type { DatesSetArg } from '@fullcalendar/core'
+import viLocale from '@fullcalendar/core/locales/vi'
 import { useCalendarCards } from './useCalendarCards'
 import { UnscheduledSidebar } from './UnscheduledSidebar'
 import { CardDetailsContext } from '../labels/CardDetailsContext'
@@ -177,6 +178,10 @@ function CalendarSession({ boardId, onCardClick }: CalendarViewProps) {
             ref={calendarRef}
             plugins={[dayGridPlugin, interactionPlugin]}
             initialView="dayGridMonth"
+            locale="vi"
+            locales={[viLocale]}
+            firstDay={1}
+            eventTimeFormat={{ hour: '2-digit', minute: '2-digit', hour12: false }}
             headerToolbar={{
               left: 'prev,next today',
               center: 'title',
@@ -192,6 +197,10 @@ function CalendarSession({ boardId, onCardClick }: CalendarViewProps) {
             eventClick={handleEventClick}
             height="auto"
             eventDidMount={(info) => {
+              const assignees = (info.event.extendedProps.assignees as { fullName: string }[] | undefined) ?? []
+              const names = assignees.map(person => person.fullName).filter(Boolean)
+              const listTitle = String(info.event.extendedProps.listTitle ?? '')
+              info.el.title = `${info.event.title}${listTitle ? ` · ${listTitle}` : ''}${names.length ? ` · ${names.join(', ')}` : ''}`
               if (canEdit) {
                 info.el.setAttribute('draggable', 'true')
                 info.el.addEventListener('dragstart', (e: DragEvent) => {

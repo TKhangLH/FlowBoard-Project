@@ -11,10 +11,10 @@ interface ViewOption {
 }
 
 const VIEW_OPTIONS: readonly ViewOption[] = [
-  { id: 'kanban', label: 'Kanban' },
-  { id: 'table', label: 'Table View' },
-  { id: 'list', label: 'List View' },
-  { id: 'calendar', label: 'Calendar View' },
+  { id: 'kanban', label: 'Bảng' },
+  { id: 'table', label: 'Bảng dữ liệu' },
+  { id: 'list', label: 'Danh sách' },
+  { id: 'calendar', label: 'Lịch' },
 ] as const
 
 /** Integration: KanbanBoardSession supplies the open Board's id and Kanban body. */
@@ -45,7 +45,7 @@ export function BoardViews({ boardId, children }: { boardId: string; children: R
 
   return (
     <>
-      <div role="tablist" aria-label="Chế độ xem Board" className="mb-4 flex flex-wrap gap-2">
+      <div role="tablist" aria-label="Chế độ xem Board" className="sticky top-[7.5rem] z-20 mb-4 flex flex-wrap gap-1 border-b border-[var(--clr-border)] bg-[var(--clr-surface-header)] px-4">
         {VIEW_OPTIONS.map((option, index) => {
           const isSelected = view === option.id
           return (
@@ -57,7 +57,7 @@ export function BoardViews({ boardId, children }: { boardId: string; children: R
               aria-controls={`${baseId}-panel`}
               aria-selected={isSelected}
               tabIndex={isSelected ? 0 : -1}
-              className="label-button"
+              className={`border-b-2 px-3 py-2 text-sm font-medium transition-colors ${isSelected ? 'border-indigo-500 text-[var(--clr-text)]' : 'border-transparent text-[var(--clr-text-muted)] hover:text-[var(--clr-text)]'}`}
               onClick={() => setView(option.id)}
               onKeyDown={(e) => handleKeyDown(e, index)}
             >
