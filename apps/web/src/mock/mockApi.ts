@@ -223,6 +223,29 @@ export async function mockApiRequest(path: string, init: RequestInit): Promise<R
       isOverdue: isOverdue(parsed.data.dueDate, isDoneList(list), Date.now()), createdAt: now, updatedAt: now })
   }
 
+  if (url.pathname === '/api/auth/register' && method === 'POST') {
+    const body = parseBody(init.body)
+    if (isRecord(body) && typeof body.email === 'string') {
+      const normalizedEmail = body.email.trim().toLowerCase()
+      if (normalizedEmail === 'existing@example.com') {
+        return errorResponse('EMAIL_ALREADY_EXISTS', 'Email này đã được sử dụng. Bạn có muốn đăng nhập không?', 409)
+      }
+      const fullName = typeof body.fullName === 'string'
+        ? body.fullName.trim()
+        : typeof body.name === 'string'
+          ? body.name.trim()
+          : 'Người dùng mới'
+      const newUser = {
+        id: `mock-user-${Date.now()}`,
+        email: normalizedEmail,
+        name: fullName,
+        isEmailVerified: false,
+      }
+      return successResponse({ user: newUser, accessToken: mockAccessToken }, 201)
+    }
+    return errorResponse('VALIDATION_ERROR', 'Dữ liệu đăng ký không hợp lệ.', 400)
+  }
+
   if (url.pathname === '/api/auth/login' && method === 'POST') {
     const body = parseBody(init.body)
     if (
