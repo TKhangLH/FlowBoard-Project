@@ -1,7 +1,8 @@
-import { useId, useState, type ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import { TableView } from './TableView'
 import { ListView } from '../list/ListView'
 import { CalendarView } from '../calendar/CalendarView'
+import { useViewPreferenceStore } from '../stores/useViewPreferenceStore'
 
 export type ViewMode = 'kanban' | 'table' | 'list' | 'calendar'
 
@@ -19,7 +20,9 @@ const VIEW_OPTIONS: readonly ViewOption[] = [
 
 /** Integration: KanbanBoardSession supplies the open Board's id and Kanban body. */
 export function BoardViews({ boardId, children }: { boardId: string; children: ReactNode }) {
-  const [view, setView] = useState<ViewMode>('kanban')
+  const view = useViewPreferenceStore((state) => state.getPreference(boardId).viewMode)
+  const setViewMode = useViewPreferenceStore((state) => state.setViewMode)
+  const setView = (mode: ViewMode) => setViewMode(boardId, mode)
   const baseId = useId()
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, currentIndex: number) => {

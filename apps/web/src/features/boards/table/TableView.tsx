@@ -15,6 +15,7 @@ import { CardDetailsContext } from '../labels/CardDetailsContext'
 import { MemberAvatar } from '../assignees/AssigneeAvatars'
 import { DueDateBadge } from '../due-date/DueDateBadge'
 import { isOverdue } from '../due-date/dueDate'
+import { useViewPreferenceStore } from '../stores/useViewPreferenceStore'
 import '../board-controls.css'
 
 export function TableView({ boardId }: { boardId: string }) {
@@ -29,13 +30,14 @@ function TableSession({ boardId }: { boardId: string }) {
   const [loaded, setLoaded] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<'sort' | 'load' | null>(null)
-  const [query, setQuery] = useState<TableQuery>({})
+  const initialPref = useViewPreferenceStore.getState().getPreference(boardId)
+  const [query, setQuery] = useState<TableQuery>(initialPref.tableQuery)
   const [successfulQuery, setSuccessfulQuery] = useState<TableQuery>({})
   // Keep requested controls separate from the query that produced the visible rows.
-  const requestedQuery = useRef<TableQuery>({})
+  const requestedQuery = useRef<TableQuery>(initialPref.tableQuery)
   const requestId = useRef(0)
   const retry = useRef({ offset: 0, query: {} as TableQuery, reason: 'load' as 'sort' | 'load' })
-  const [hiddenColumns, setHiddenColumns] = useState<HiddenColumn[]>([])
+  const [hiddenColumns, setHiddenColumns] = useState<HiddenColumn[]>(initialPref.hiddenColumns)
   const active = useRef(false)
   const inFlight = useRef(false)
   const [collapsedMap, setCollapsedMap] = useState<Record<string, boolean>>({})
@@ -118,6 +120,7 @@ function TableSession({ boardId }: { boardId: string }) {
   function changeQuery(next: TableQuery, reason: 'sort' | 'load') {
     requestedQuery.current = next
     setQuery(next)
+    useViewPreferenceStore.getState().setTableQuery(boardId, next)
     void load(0, next, reason, true)
   }
   function renderCard(card: TableCard) {
@@ -163,7 +166,16 @@ function TableSession({ boardId }: { boardId: string }) {
 
   return <section aria-label="Table View" aria-busy={loading}>
     <div className="table-controls-toolbar">
-    <TablePreferences boardId={boardId} onChange={setHiddenColumns} />
+    <TablePreferences
+      boardId={boardId}
+      onChange={(cols) => {
+        setHiddenColumns(cols)
+        useViewPreferenceStore.getState().setHiddenColumns(boardId, cols)
+      }}
+      onReset={() => {
+        changeQuery({}, 'load')
+      }}
+    />
     <TableFilters
       boardId={boardId}
       value={query}
