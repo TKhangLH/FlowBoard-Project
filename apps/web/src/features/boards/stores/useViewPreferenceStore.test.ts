@@ -147,4 +147,42 @@ describe('useViewPreferenceStore (PBI-032: Lưu trạng thái cấu hình View)'
     expect(pref.hiddenColumns).toEqual([])
     expect(pref.tableQuery).toEqual({})
   })
+
+  it('tự phục hồi khi localStorage chứa JSON vỡ cú pháp', () => {
+    localStorage.setItem('flowboard:view-preferences', '{ broken_json: true,,,')
+    const pref = useViewPreferenceStore.getState().getPreference('board-broken-json')
+    expect(pref).toEqual(DEFAULT_BOARD_VIEW_PREFERENCE)
+  })
+
+  it('tương thích ngược khi dữ liệu cũ thiếu trường tableQuery hoặc hiddenColumns', () => {
+    const key = getCompositeKey('board-old')
+    useViewPreferenceStore.setState({
+      preferences: {
+        [key]: {
+          viewMode: 'list',
+        } as unknown as typeof DEFAULT_BOARD_VIEW_PREFERENCE,
+      },
+    })
+
+    const pref = useViewPreferenceStore.getState().getPreference('board-old')
+    expect(pref.viewMode).toBe('list')
+    expect(pref.hiddenColumns).toEqual([])
+    expect(pref.tableQuery).toEqual({})
+  })
+
+  it('xử lý chính xác khi cập nhật cấu hình liên tiếp (rapid updates)', () => {
+    const { setViewMode, setHiddenColumns, setTableQuery, getPreference } =
+      useViewPreferenceStore.getState()
+
+    setViewMode('board-rapid', 'table')
+    setHiddenColumns('board-rapid', ['assignees'])
+    setTableQuery('board-rapid', { sortBy: 'title', sortDirection: 'desc' })
+    setHiddenColumns('board-rapid', ['assignees', 'dueDate'])
+
+    const pref = getPreference('board-rapid')
+    expect(pref.viewMode).toBe('table')
+    expect(pref.hiddenColumns).toEqual(['assignees', 'dueDate'])
+    expect(pref.tableQuery.sortBy).toBe('title')
+    expect(pref.tableQuery.sortDirection).toBe('desc')
+  })
 })
