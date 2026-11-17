@@ -7,7 +7,7 @@ import { CardDetailsModal } from '../components/CardDetailsModal'
 import { KanbanBoard } from '../components/KanbanBoard'
 import { useBoardStore } from '../stores/useBoardStore'
 import type { Board } from '../types/board.types'
-import { formatCommentTime, type CardCommentDto } from './comment'
+import { formatCommentTime, formatRelativeCommentTime, type CardCommentDto } from './comment'
 
 const CARD_ID = '11111111-1111-4111-8111-111111111111'
 const CARD_2_ID = '22222222-2222-4222-8222-222222222222'
@@ -161,12 +161,14 @@ describe('PBI-018 BDD Scenarios — Quản lý Bình luận (Comments) trong th�
     fireEvent.change(input, {
       target: { value: '  Mình đã bắt đầu thiết kế phần header.  ' },
     })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Gửi' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu' }))
 
     await within(dialog).findByText('Mình đã bắt đầu thiết kế phần header.')
     expect(within(dialog).getByText('Nguyễn Văn A')).toBeTruthy()
-    expect(within(dialog).getByLabelText('Avatar Nguyễn Văn A').textContent).toBe('NA')
-    expect(within(dialog).getByText(formatCommentTime(createdComment.createdAt))).toBeTruthy()
+    const commentRow = within(dialog).getByText(createdComment.content).closest('li')
+    expect(commentRow && within(commentRow).getByLabelText('Avatar Nguyễn Văn A').textContent).toBe('NA')
+    const time = within(dialog).getByText(formatRelativeCommentTime(createdComment.createdAt))
+    expect(time.closest('time')?.title).toBe(formatCommentTime(createdComment.createdAt))
     expect(input.value).toBe('')
 
     const calls = getCommentCalls()
@@ -181,7 +183,7 @@ describe('PBI-018 BDD Scenarios — Quản lý Bình luận (Comments) trong th�
     })
   })
 
-  it('Scenario 2: Hiển thị danh sách bình luận theo thứ tự thời gian tăng dần (bình luận mới nhất ở cuối)', async () => {
+  it('Scenario 2: Hiển thị bình luận mới nhất trước', async () => {
     const firstComment = makeComment({
       id: COMMENT_1_ID,
       content: 'Đã xong phần header.',
@@ -219,13 +221,13 @@ describe('PBI-018 BDD Scenarios — Quản lý Bình luận (Comments) trong th�
     const items = within(list).getAllByRole('listitem')
 
     expect(items).toHaveLength(2)
-    expect(items[0].getAttribute('data-comment-id')).toBe(COMMENT_1_ID)
-    expect(items[0].textContent).toContain('Nguyễn Văn A')
-    expect(items[0].textContent).toContain('Đã xong phần header.')
+    expect(items[0].getAttribute('data-comment-id')).toBe(COMMENT_2_ID)
+    expect(items[0].textContent).toContain('Trần Thị B')
+    expect(items[0].textContent).toContain('Cần review phần footer.')
 
-    expect(items[1].getAttribute('data-comment-id')).toBe(COMMENT_2_ID)
-    expect(items[1].textContent).toContain('Trần Thị B')
-    expect(items[1].textContent).toContain('Cần review phần footer.')
+    expect(items[1].getAttribute('data-comment-id')).toBe(COMMENT_1_ID)
+    expect(items[1].textContent).toContain('Nguyễn Văn A')
+    expect(items[1].textContent).toContain('Đã xong phần header.')
   })
 
   it.each(['Member', 'Admin'] as const)('Scenario 3 (%s): Chỉnh sửa bình luận của chính mình và cập nhật nội dung khi nhấn Lưu', async role => {
@@ -351,6 +353,27 @@ describe('PBI-018 BDD Scenarios — Quản lý Bình luận (Comments) trong th�
 })
 
 describe('Phân quyền Observer, xử lý lỗi, giữ bản nháp và đổi thẻ', () => {
+  it('Chỉ tải nhật ký khi bật chi tiết và lỗi nhật ký không làm mất bình luận', async () => {
+    queueCommentValue({ data: [makeComment()] })
+    requestSpy.mockImplementation((path: string) => {
+      if (path.includes('/activities')) return Promise.reject(new api.ApiError('Lỗi nhật ký', 500, 'INTERNAL_ERROR'))
+      if (path.endsWith('/checklists')) return Promise.resolve({ data: { cardId: CARD_ID, summary: {}, checklists: [] } })
+      const next = commentQueue.shift()
+      return next ? next() : Promise.resolve({ data: [] })
+    })
+    const board = makeBoard()
+    render(<CardDetailsModal board={board} card={board.lists[0].cards[0]} onClose={() => {}} />)
+    const section = screen.getByLabelText('Hoạt động')
+    expect(requestSpy.mock.calls.some(([path]) => path.includes('/activities'))).toBe(false)
+    await within(section).findByText('Mình đã bắt đầu thiết kế phần header.')
+
+    fireEvent.click(within(section).getByRole('button', { name: 'Hiện chi tiết' }))
+
+    expect(await within(section).findByText(/Không tải được hoạt động/)).toBeTruthy()
+    expect(within(section).getByText('Mình đã bắt đầu thiết kế phần header.')).toBeTruthy()
+    expect(within(section).getByRole('button', { name: 'Thử lại' })).toBeTruthy()
+  })
+
   it('Không gửi request bình luận khi chưa xác định người dùng đăng nhập', () => {
     useAuthStore.setState({ user: null, token: null, isAuthenticated: false })
     const board = makeBoard()
@@ -365,12 +388,13 @@ describe('Phân quyền Observer, xử lý lỗi, giữ bản nháp và đổi t
     const board = makeBoard()
     render(<CardDetailsModal board={board} card={board.lists[0].cards[0]} onClose={() => {}} />)
     const section = screen.getByLabelText('Bình luận của thẻ')
-    const send = within(section).getByRole('button', { name: 'Gửi' }) as HTMLButtonElement
-    expect(send.disabled).toBe(true)
-    fireEvent.click(send)
+    const input = within(section).getByLabelText('Viết bình luận') as HTMLTextAreaElement
+    expect(input.disabled).toBe(true)
+    expect(within(section).queryByRole('button', { name: 'Lưu' })).toBeNull()
+    fireEvent.click(input)
     expect(getCommentCalls()).toHaveLength(1)
     await act(async () => load.resolve({ data: [] }))
-    expect(send.disabled).toBe(false)
+    expect(input.disabled).toBe(false)
   })
 
   it('Hiển thị theo thời gian tạo dù API trả mảng đảo thứ tự', async () => {
@@ -382,7 +406,7 @@ describe('Phân quyền Observer, xử lý lỗi, giữ bản nháp và đổi t
     render(<CardDetailsModal board={board} card={board.lists[0].cards[0]} onClose={() => {}} />)
     const list = await screen.findByRole('list', { name: 'Danh sách bình luận' })
     expect(within(list).getAllByRole('listitem').map(item => item.getAttribute('data-comment-id')))
-      .toEqual([COMMENT_1_ID, COMMENT_2_ID])
+      .toEqual([COMMENT_2_ID, COMMENT_1_ID])
   })
 
   it('Giữ bình luận và xác nhận inline khi xóa lỗi, khóa gửi lặp và cho phép thử lại', async () => {
@@ -418,12 +442,19 @@ describe('Phân quyền Observer, xử lý lỗi, giữ bản nháp và đổi t
     const section = screen.getByLabelText('Bình luận của thẻ')
     await within(section).findByText('Mình đã bắt đầu thiết kế phần header.')
     fireEvent.change(within(section).getByLabelText('Viết bình luận'), { target: { value: content } })
-    fireEvent.click(within(section).getByRole('button', { name: 'Gửi' }))
-    expect(within(section).getAllByRole('alert')).toHaveLength(1)
+    const createButton = within(section).getAllByRole('button', { name: 'Lưu' })[0] as HTMLButtonElement
+    fireEvent.click(createButton)
+    if (!content.trim()) {
+      expect(createButton.disabled).toBe(true)
+      expect(within(section).queryByRole('alert')).toBeNull()
+    } else {
+      expect(within(section).getAllByRole('alert')).toHaveLength(1)
+    }
     fireEvent.click(within(section).getByRole('button', { name: 'Chỉnh sửa' }))
     fireEvent.change(within(section).getByLabelText('Nội dung chỉnh sửa bình luận'), { target: { value: content } })
-    fireEvent.click(within(section).getByRole('button', { name: 'Lưu' }))
-    expect(within(section).getAllByRole('alert')).toHaveLength(2)
+    const saveButtons = within(section).getAllByRole('button', { name: 'Lưu' })
+    fireEvent.click(saveButtons[saveButtons.length - 1])
+    expect(within(section).getAllByRole('alert')).toHaveLength(content.trim() ? 2 : 1)
     expect(getCommentCalls()).toHaveLength(1)
   })
 
@@ -453,7 +484,7 @@ describe('Phân quyền Observer, xử lý lỗi, giữ bản nháp và đổi t
 
     const commentSection = within(dialog).getByLabelText('Bình luận của thẻ')
     expect(within(commentSection).queryByLabelText('Viết bình luận')).toBeNull()
-    expect(within(commentSection).queryByRole('button', { name: 'Gửi' })).toBeNull()
+    expect(within(commentSection).queryByRole('button', { name: 'Lưu' })).toBeNull()
     expect(within(commentSection).queryByRole('button', { name: 'Chỉnh sửa' })).toBeNull()
     expect(within(commentSection).queryByRole('button', { name: 'Xóa' })).toBeNull()
   })
@@ -497,18 +528,17 @@ describe('Phân quyền Observer, xử lý lỗi, giữ bản nháp và đổi t
     // 1. Validate rỗng khi gửi mới không gọi API
     const createInput = within(commentSection).getByLabelText('Viết bình luận') as HTMLTextAreaElement
     fireEvent.change(createInput, { target: { value: '   ' } })
-    fireEvent.click(within(commentSection).getByRole('button', { name: 'Gửi' }))
-    expect(within(commentSection).getByRole('alert').textContent).toBe(
-      'Nội dung bình luận không được để trống.',
-    )
+    fireEvent.click(within(commentSection).getByRole('button', { name: 'Lưu' }))
+    expect((within(commentSection).getByRole('button', { name: 'Lưu' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(within(commentSection).queryByRole('alert')).toBeNull()
     expect(getCommentCalls()).toHaveLength(1)
 
     // 2. Gửi request thật, kiểm tra khóa nút chống gửi đúp
     fireEvent.change(createInput, { target: { value: 'Bình luận nháp' } })
-    fireEvent.click(within(commentSection).getByRole('button', { name: 'Gửi' }))
+    fireEvent.click(within(commentSection).getByRole('button', { name: 'Lưu' }))
 
     const sendingBtn = within(commentSection).getByRole('button', {
-      name: 'Đang gửi...',
+      name: 'Đang lưu...',
     }) as HTMLButtonElement
     expect(sendingBtn.disabled).toBe(true)
     expect(createInput.disabled).toBe(true)
@@ -523,7 +553,7 @@ describe('Phân quyền Observer, xử lý lỗi, giữ bản nháp và đổi t
     expect(await within(commentSection).findByRole('alert')).toBeTruthy()
     expect(createInput.value).toBe('Bình luận nháp')
 
-    fireEvent.click(within(commentSection).getByRole('button', { name: 'Gửi' }))
+    fireEvent.click(within(commentSection).getByRole('button', { name: 'Lưu' }))
     await within(commentSection).findByText('Bình luận nháp')
     expect(getCommentCalls()).toHaveLength(3)
 

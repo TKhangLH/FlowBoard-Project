@@ -312,7 +312,7 @@ describe('ListView Component', () => {
     expect(badge?.textContent).toContain('Quá hạn')
   })
 
-  it('[TC-LCI-005] does not mark past due date as overdue when list title is "Hoàn thành" (isDoneList)', () => {
+  it('[TC-LCI-005] shows the completed color and no overdue state when list title is "Hoàn thành"', () => {
     const doneBoard: Board = {
       ...mockBoard,
       id: 'board-done',
@@ -339,6 +339,7 @@ describe('ListView Component', () => {
     const badge = document.querySelector('[data-due-date="2020-01-01T00:00:00.000Z"]')
     expect(badge).not.toBeNull()
     expect(badge?.getAttribute('data-overdue')).toBe('false')
+    expect(badge?.getAttribute('data-due-status')).toBe('done')
     expect(badge?.textContent).not.toContain('Quá hạn')
   })
 

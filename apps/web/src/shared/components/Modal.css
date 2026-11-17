@@ -11,6 +11,34 @@
   box-shadow: 0 20px 60px #0006;
 }
 .flow-modal::backdrop { background: #0009; }
+.flow-modal--card {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 3rem 12px 1.5rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.flow-modal--card .flow-modal__panel {
+  position: relative;
+  box-sizing: border-box;
+  width: min(48rem, 100%);
+  margin: 0 auto;
+  padding: 1.25rem;
+  border: 1px solid var(--clr-border-subtle);
+  border-radius: .75rem;
+  background: var(--clr-surface-modal);
+  color: var(--clr-text);
+  box-shadow: 0 20px 60px #0006;
+}
 .label-button {
   border: 1px solid var(--clr-border-subtle);
   border-radius: .5rem;

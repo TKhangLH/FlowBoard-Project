@@ -21,7 +21,7 @@ export function DueDateBadge({
     status = 'overdue'
   } else if (value) {
     const diff = Date.parse(value) - Date.now()
-    if (diff > 0 && diff <= 48 * 3600 * 1000) {
+    if (diff > 0 && diff <= 24 * 3600 * 1000) {
       status = 'upcoming'
     }
   }

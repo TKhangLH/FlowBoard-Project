@@ -25,6 +25,7 @@ function Live() {
   const selectedCard = board.lists.flatMap(list => list.cards).find(card => card.id === selectedCardId)
   return <CardDetailsContext.Provider value={{ board, openCard: setSelectedCardId }}>
     <KanbanCard card={item} />
+    <button type="button" aria-label={`Mở chi tiết thẻ ${item.title}`} onClick={() => setSelectedCardId(item.id)} />
     <CardAssignees board={board} card={item} />
     {selectedCard && <CardDetailsModal key={`${board.id}:${selectedCard.id}`} board={board} card={selectedCard} onClose={() => setSelectedCardId(null)} />}
   </CardDetailsContext.Provider>

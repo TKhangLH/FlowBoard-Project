@@ -7,6 +7,7 @@ import {
   commentContentSchema,
   commentErrorMessage,
   formatCommentTime,
+  formatRelativeCommentTime,
   getInitials,
   type CardCommentDto,
 } from './comment'
@@ -19,7 +20,8 @@ export function CardComments({ board, card }: { board: Board; card: BoardCardIte
 }
 
 function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }) {
-  const currentUserId = useAuthStore(state => state.user?.id ?? null)
+  const currentUser = useAuthStore(state => state.user)
+  const currentUserId = currentUser?.id ?? null
   const writable = Boolean(currentUserId) && canWriteComments(board)
 
   const [comments, setComments] = useState<CardCommentDto[]>([])
@@ -27,6 +29,7 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
   const [loadError, setLoadError] = useState('')
 
   const [newContentDraft, setNewContentDraft] = useState('')
+  const [composerExpanded, setComposerExpanded] = useState(false)
   const [createError, setCreateError] = useState('')
   const [creating, setCreating] = useState(false)
   const creatingRef = useRef(false)
@@ -117,6 +120,7 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
       if (!isCurrentCard(requestCardId)) return
       setComments(prev => [...prev, created])
       setNewContentDraft('')
+      setComposerExpanded(false)
     } catch (error) {
       if (!isCurrentCard(requestCardId)) return
       setCreateError(commentErrorMessage(error))
@@ -233,46 +237,68 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
       className="mt-6 space-y-4 border-t pt-4"
       style={{ borderColor: 'var(--clr-border-subtle)' }}
     >
-      <h3 className="font-semibold">Bình luận</h3>
+      <h4 className="text-sm font-semibold">Bình luận</h4>
 
       {writable && (
         <form
           noValidate
-          className="space-y-2"
+          className="flex items-start gap-2"
           aria-busy={creating}
           onSubmit={event => {
             event.preventDefault()
             void handleCreateComment()
           }}
         >
-          <label className="block text-sm">
-            Viết bình luận
+          {currentUser?.avatarUrl ? (
+            <img src={currentUser.avatarUrl} alt={`Avatar ${currentUser.name}`} className="h-8 w-8 rounded-full object-cover" />
+          ) : (
+            <span aria-label={`Avatar ${currentUser?.name ?? 'người dùng'}`}
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-500/20 text-xs font-semibold text-indigo-300">
+              {getInitials(currentUser?.name || currentUser?.email || '')}
+            </span>
+          )}
+          <div className="min-w-0 flex-1 space-y-2">
             <textarea
-              rows={2}
-              className="label-input"
-              placeholder="Nhập bình luận của bạn..."
+              rows={composerExpanded ? 3 : 1}
+              className="label-input resize-none"
+              placeholder="Viết bình luận..."
               disabled={creating || loading || Boolean(loadError)}
               value={newContentDraft}
-              onChange={event => setNewContentDraft(event.target.value)}
+              aria-label="Viết bình luận"
+              onFocus={() => setComposerExpanded(true)}
+              onChange={event => {
+                setComposerExpanded(true)
+                setNewContentDraft(event.target.value)
+              }}
             />
-          </label>
-          {createError && (
-            <p role="alert" className="text-sm text-rose-400">
-              {createError}
-            </p>
-          )}
-          <div>
-            <button type="submit" className="label-button" disabled={creating || loading || Boolean(loadError)}>
-              {creating ? 'Đang gửi...' : 'Gửi'}
-            </button>
+            {createError && (
+              <p role="alert" className="text-sm text-rose-400">
+                {createError}
+              </p>
+            )}
+            {composerExpanded && (
+              <div className="flex flex-wrap gap-2">
+                <button type="submit" className="label-button" disabled={creating || loading || Boolean(loadError) || !newContentDraft.trim()}>
+                  {creating ? 'Đang lưu...' : 'Lưu'}
+                </button>
+                <button type="button" className="label-button" disabled={creating} onClick={() => {
+                  setNewContentDraft('')
+                  setCreateError('')
+                  setComposerExpanded(false)
+                }}>
+                  Hủy
+                </button>
+              </div>
+            )}
           </div>
         </form>
       )}
 
       {loading && (
-        <p role="status" className="text-sm">
-          Đang tải bình luận...
-        </p>
+        <div role="status" aria-label="Đang tải bình luận" className="space-y-2">
+          <div className="h-4 w-1/3 animate-pulse rounded bg-[var(--clr-surface-badge)]" />
+          <div className="h-12 animate-pulse rounded-lg bg-[var(--clr-surface-badge)]" />
+        </div>
       )}
 
       {!loading && loadError && (
@@ -292,7 +318,7 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
 
       {!loading && !loadError && comments.length > 0 && (
         <ul aria-label="Danh sách bình luận" className="space-y-3">
-          {[...comments].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)).map(comment => {
+          {[...comments].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).map(comment => {
             const canManage = canManageOwnComment(board, comment, currentUserId)
             const isEditing = canManage && editingCommentId === comment.id
             const isConfirmingDelete = canManage && confirmDeleteId === comment.id
@@ -334,9 +360,10 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
                   </div>
                   <time
                     dateTime={comment.createdAt}
+                    title={formatCommentTime(comment.createdAt)}
                     className="text-xs opacity-75"
                   >
-                    {formatCommentTime(comment.createdAt)}
+                    {formatRelativeCommentTime(comment.createdAt)}
                   </time>
                 </div>
 

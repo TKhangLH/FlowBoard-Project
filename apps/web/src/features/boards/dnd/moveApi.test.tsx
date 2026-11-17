@@ -29,6 +29,14 @@ async function mountBoard() {
   await waitFor(() => expect(useArchiveStore.getState().boards[board().id]?.catalogReady).toBe(true))
   return view
 }
+async function openSidebarMove() {
+  await mountBoard()
+  fireEvent.click(screen.getByRole('listitem', { name: 'Di chuyển thẻ Test Activity 019' }))
+  const dialog = screen.getByRole('dialog', { name: 'Chi tiết thẻ: Test Activity 019' })
+  const sidebar = within(dialog).getByRole('complementary', { name: 'Thao tác với thẻ' })
+  fireEvent.click(within(sidebar).getByRole('button', { name: 'Di chuyển thẻ' }))
+  return { dialog, popover: within(dialog).getByRole('dialog', { name: 'Di chuyển thẻ' }) }
+}
 function withBoardReads(transport: (path: string, init: RequestInit) => Promise<Response> | Response) {
   const snapshot = structuredClone(board())
   return async (path: string, init: RequestInit) => {
@@ -65,6 +73,46 @@ beforeEach(() => {
 afterEach(() => { cleanup(); boardMoveController.close(board().id); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
 describe('move API integration (simulated HTTP, no real database)', () => {
+  it('moves a card from the modal sidebar and reflects the optimistic result after the API confirms', async () => {
+    const transport = vi.fn(async (path: string, init: RequestInit) => {
+      if (path === `/api/cards/${id}/move`) {
+        expect(init.method).toBe('PATCH')
+        expect(JSON.parse(String(init.body))).toEqual({ targetListId: doing, position: 'a0' })
+        return json({ data: dto() })
+      }
+      if (path === `/api/cards/${id}/checklists`) return json({ data: { checklists: [] } })
+      throw new Error(`Unexpected request: ${path}`)
+    })
+    vi.stubGlobal('fetch', withBoardReads(transport))
+    const { dialog, popover } = await openSidebarMove()
+
+    fireEvent.change(within(popover).getByRole('combobox', { name: 'Danh sách đích' }), { target: { value: doing } })
+    fireEvent.change(within(popover).getByRole('combobox', { name: 'Vị trí' }), { target: { value: 'start' } })
+    await act(async () => { fireEvent.click(within(popover).getByRole('button', { name: 'Di chuyển thẻ' })) })
+
+    await waitFor(() => expect(board().lists[0].cards).toEqual([]))
+    expect(board().lists[1].cards.map(item => item.id)).toEqual([id])
+    expect(transport).toHaveBeenCalledWith(`/api/cards/${id}/move`, expect.objectContaining({ method: 'PATCH' }))
+    expect(within(dialog).queryByRole('dialog', { name: 'Di chuyển thẻ' })).toBeNull()
+  })
+
+  it('rolls back a sidebar move and shows a toast when the existing move API rejects it', async () => {
+    const transport = vi.fn(async (path: string) => {
+      if (path === `/api/cards/${id}/move`) return json({ error: { code: 'SYNTHETIC_FAILURE', message: 'Move rejected' } }, 500)
+      if (path === `/api/cards/${id}/checklists`) return json({ data: { checklists: [] } })
+      throw new Error(`Unexpected request: ${path}`)
+    })
+    vi.stubGlobal('fetch', withBoardReads(transport))
+    const { dialog, popover } = await openSidebarMove()
+    const before = structuredClone(board())
+
+    await act(async () => { fireEvent.click(within(popover).getByRole('button', { name: 'Di chuyển thẻ' })) })
+
+    expect(board()).toEqual(before)
+    expect(within(dialog).getByRole('alert').textContent).toContain('Move rejected')
+    expect(transport.mock.calls.filter(([path]) => path === `/api/cards/${id}/move`)).toHaveLength(1)
+  })
+
   it('PATCHes To Do → Doing, reopens Modal, reads CARD_MOVED from API and renders its historical source/destination', async () => {
     const content = "Synthetic Actor đã di chuyển thẻ 'Test Activity 019' từ 'To Do' sang 'Doing'"
     const activity = { id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', cardId: id, actorId: other,
@@ -89,13 +137,15 @@ describe('move API integration (simulated HTTP, no real database)', () => {
     })
     vi.stubGlobal('fetch', withBoardReads(transport))
     await mountBoard()
-    fireEvent.click(screen.getByRole('button', { name: 'Mở chi tiết thẻ Test Activity 019' }))
+    fireEvent.click(screen.getByRole('listitem', { name: 'Di chuyển thẻ Test Activity 019' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Hiện chi tiết' }))
     await screen.findByText('Chưa có hoạt động.')
     fireEvent.click(screen.getByRole('button', { name: 'Đóng cửa sổ' }))
     await act(async () => { expect(await move()).toBe(true) })
     expect(board().lists[0].cards).toEqual([])
     expect(card()).toMatchObject({ title: 'Test Activity 019', labelIds: [bug], dueDate: '2026-12-30T10:00:00.000Z', position: 'a0' })
-    fireEvent.click(screen.getByRole('button', { name: 'Mở chi tiết thẻ Test Activity 019' }))
+    fireEvent.click(screen.getByRole('listitem', { name: 'Di chuyển thẻ Test Activity 019' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Hiện chi tiết' }))
     expect(await screen.findByText(content)).toBeTruthy()
     expect(reads).toEqual([[], [activity]])
     expect(within(screen.getByRole('region', { name: 'Nhật ký hoạt động' })).getByText('Synthetic Actor')).toBeTruthy()

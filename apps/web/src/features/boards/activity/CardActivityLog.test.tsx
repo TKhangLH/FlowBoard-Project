@@ -31,7 +31,7 @@ describe('activity log contract and UI (simulated transport)', () => {
     const fetcher = vi.fn().mockResolvedValue(json({ data: entries }))
     vi.stubGlobal('fetch', fetcher)
     render(<CardActivityLog cardId={cardId} />)
-    expect(screen.getByRole('status').textContent).toContain('Đang tải')
+    expect(screen.getByRole('status', { name: 'Đang tải hoạt động' })).toBeTruthy()
     await screen.findByText(entries[0].content)
     const rows = screen.getAllByRole('listitem')
     expect(rows).toHaveLength(5)

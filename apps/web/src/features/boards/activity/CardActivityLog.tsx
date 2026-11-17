@@ -23,13 +23,15 @@ function ActivityLogContent({ cardId }: { cardId: string }) {
 
   return <section aria-label="Nhật ký hoạt động" className="mt-6 space-y-3" aria-busy={loading}>
     <h3 className="font-semibold">Nhật ký hoạt động</h3>
-    {loading && <p role="status">Đang tải nhật ký hoạt động…</p>}
-    {error && <div>
-      <p role="alert">Không thể tải nhật ký hoạt động.</p>
-      <button type="button" className="label-button" onClick={() => {
+    {loading && <div role="status" aria-label="Đang tải hoạt động" className="space-y-2">
+      <div className="h-4 w-1/3 animate-pulse rounded bg-[var(--clr-surface-badge)]" />
+      <div className="h-12 animate-pulse rounded-lg bg-[var(--clr-surface-badge)]" />
+    </div>}
+    {error && <p role="alert" className="text-xs text-[var(--clr-text-muted)]">
+      Không tải được hoạt động · <button type="button" className="underline underline-offset-2" aria-label="Thử lại" onClick={() => {
         setError(false); setLoading(true); setAttempt(value => value + 1)
       }}>Thử lại</button>
-    </div>}
+    </p>}
     {!loading && !error && !activities.length && <p>Chưa có hoạt động.</p>}
     {!!activities.length && <ol className="space-y-3">
       {activities.map(activity => <li key={activity.id} className="space-y-1 [overflow-wrap:anywhere]">

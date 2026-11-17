@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as dataMode from '../../../dataMode'
 import { useAuthStore } from '../../auth/stores/useAuthStore'
@@ -21,9 +21,13 @@ function Live() {
   return <CardDetailsModal board={current} card={current.lists[0].cards[0]} onClose={() => {}} />
 }
 function edit(value = newTitle) {
-  fireEvent.click(screen.getByRole('button', { name: 'Đổi tên thẻ' }))
-  fireEvent.change(screen.getByRole('textbox', { name: 'Tên thẻ' }), { target: { value } })
-  fireEvent.click(screen.getByRole('button', { name: 'Lưu tên thẻ' }))
+  const input = screen.getByRole('textbox', { name: 'Tên thẻ' })
+  fireEvent.change(input, { target: { value } })
+  fireEvent.keyDown(input, { key: 'Enter' })
+}
+async function showActivityDetails() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Hiện chi tiết' }))
+  await screen.findByText('Chưa có hoạt động.')
 }
 function transport(write: (init: RequestInit) => Promise<Response>, activities = () => activityFixture(id)) {
   const fetcher = vi.fn(async (path: string, init: RequestInit) => {
@@ -57,11 +61,15 @@ describe('Card Modal title and activity integration (simulated HTTP)', () => {
       return json({ data: dto })
     }, () => saved ? history : [])
     render(<Live />)
-    await screen.findByText('Chưa có hoạt động.')
+    await showActivityDetails()
+    const description = screen.getByRole('button', { name: 'Thêm mô tả chi tiết hơn' }) as HTMLButtonElement
+    expect(description.disabled).toBe(true)
+    expect(description.title).toBe('Sắp có')
     edit(` ${newTitle} `)
     await screen.findByText(history[0].content)
     expect(screen.getByRole('dialog').getAttribute('aria-labelledby')).toBeTruthy()
-    expect(screen.getByRole('heading', { name: `Chi tiết thẻ: ${newTitle}` })).toBeTruthy()
+    expect(screen.getByRole('dialog', { name: `Chi tiết thẻ: ${newTitle}` })).toBeTruthy()
+    expect((screen.getByRole('textbox', { name: 'Tên thẻ' }) as HTMLInputElement).value).toBe(newTitle)
     expect(card()).toEqual({ id, title: newTitle, position: 'a0', labelIds: ['bug'], dueDate: null })
     expect(screen.getByText(history[1].content)).toBeTruthy()
     expect(fetcher.mock.calls.filter(([path]) => path.includes('/activities'))).toHaveLength(2)
@@ -73,14 +81,14 @@ describe('Card Modal title and activity integration (simulated HTTP)', () => {
       .mockResolvedValueOnce(json({ data: dto }))
     const fetcher = transport(write, () => [])
     render(<Live />)
-    await screen.findByText('Chưa có hoạt động.')
+    await showActivityDetails()
     edit()
     expect((await screen.findByRole('alert')).textContent).toBe('Không lưu được tên.')
     expect(card().title).toBe(title)
     expect((screen.getByRole('textbox') as HTMLInputElement).value).toBe(newTitle)
     expect(fetcher.mock.calls.filter(([path]) => path.includes('/activities'))).toHaveLength(1)
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu tên thẻ' }))
-    await screen.findByRole('heading', { name: `Chi tiết thẻ: ${newTitle}` })
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Tên thẻ' }), { key: 'Enter' })
+    await waitFor(() => expect(card().title).toBe(newTitle))
     expect(write).toHaveBeenCalledTimes(2)
   })
 
@@ -88,10 +96,10 @@ describe('Card Modal title and activity integration (simulated HTTP)', () => {
     const write = vi.fn()
     transport(write, () => [])
     render(<Live />)
-    await screen.findByText('Chưa có hoạt động.')
+    await showActivityDetails()
     edit('   ')
     expect(screen.getByRole('alert')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Hủy đổi tên' }))
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Tên thẻ' }), { key: 'Escape' })
     expect(write).not.toHaveBeenCalled()
     expect(card().title).toBe(title)
   })
@@ -99,7 +107,7 @@ describe('Card Modal title and activity integration (simulated HTTP)', () => {
   it.each([{ id: listId }, { position: '1' }, { listId: id }, { title: 'Wrong title' }])('rejects invalid rename response %j', async overrides => {
     transport(async () => json({ data: { ...dto, ...overrides } }), () => [])
     render(<Live />)
-    await screen.findByText('Chưa có hoạt động.')
+    await showActivityDetails()
     edit()
     await screen.findByRole('alert')
     expect(card().title).toBe(title)
@@ -110,9 +118,9 @@ describe('Card Modal title and activity integration (simulated HTTP)', () => {
     const write = vi.fn(() => new Promise<Response>(resolve => { finish = resolve }))
     transport(write, () => [])
     render(<Live />)
-    await screen.findByText('Chưa có hoạt động.')
+    await showActivityDetails()
     edit()
-    fireEvent.submit(screen.getByRole('textbox').closest('form')!)
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Tên thẻ' }), { key: 'Enter' })
     expect(write).toHaveBeenCalledTimes(1)
     act(() => useBoardStore.setState({ boards: [{ ...board(), lists: [{ ...board().lists[0], cards: [{ ...card(), labelIds: [], dueDate: '2026-12-31T00:00:00.000Z' }] }] }] }))
     await act(async () => { finish(json({ data: dto })) })
@@ -123,7 +131,7 @@ describe('Card Modal title and activity integration (simulated HTTP)', () => {
     let finish!: (response: Response) => void
     transport(() => new Promise<Response>(resolve => { finish = resolve }), () => [])
     render(<Live />)
-    await screen.findByText('Chưa có hoạt động.')
+    await showActivityDetails()
     edit()
     act(() => useAuthStore.setState({ token: 'different-synthetic-session' }))
     await act(async () => { finish(json({ data: dto })) })
@@ -139,8 +147,8 @@ describe('Card Modal title and activity integration (simulated HTTP)', () => {
       return json({ data: { ...dto, title, dueDate: '2026-12-30T17:00:00.000Z' } })
     }, () => saved ? history : [])
     render(<Live />)
-    await screen.findByText('Chưa có hoạt động.')
-    fireEvent.click(screen.getByRole('button', { name: 'Ngày hết hạn' }))
+    await showActivityDetails()
+    fireEvent.click(within(screen.getByRole('region', { name: 'Ngày hết hạn' })).getByRole('button', { name: 'Ngày hết hạn' }))
     fireEvent.change(screen.getByLabelText('Ngày'), { target: { value: '2026-12-31' } })
     fireEvent.change(screen.getByLabelText('Giờ'), { target: { value: '00:00' } })
     fireEvent.click(screen.getByRole('button', { name: 'Lưu' }))
@@ -152,7 +160,7 @@ describe('Card Modal title and activity integration (simulated HTTP)', () => {
     useBoardStore.setState({ boards: [{ ...board(), role }] })
     transport(async () => json({ data: dto }), () => [])
     render(<Live />)
-    await screen.findByText('Chưa có hoạt động.')
-    expect(screen.queryByRole('button', { name: 'Đổi tên thẻ' })).toBeNull()
+    await showActivityDetails()
+    expect((screen.getByRole('textbox', { name: 'Tên thẻ' }) as HTMLInputElement).readOnly).toBe(true)
   })
 })
