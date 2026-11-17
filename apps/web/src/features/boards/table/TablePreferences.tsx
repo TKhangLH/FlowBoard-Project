@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Columns3 } from 'lucide-react'
 import { getTablePreferences, putTablePreferences, type HiddenColumn } from './tablePreferencesApi'
+import { useViewPreferenceStore } from '../stores/useViewPreferenceStore'
 
 const columns: { id: HiddenColumn; label: string }[] = [
   { id: 'assignees', label: 'Người được gán' },
@@ -8,8 +9,8 @@ const columns: { id: HiddenColumn; label: string }[] = [
   { id: 'dueDate', label: 'Hạn chót' },
 ]
 
-export function TablePreferences({ boardId, onChange }: {
-  boardId: string; onChange: (hiddenColumns: HiddenColumn[]) => void
+export function TablePreferences({ boardId, onChange, onReset }: {
+  boardId: string; onChange: (hiddenColumns: HiddenColumn[]) => void; onReset?: () => void
 }) {
   const [saved, setSaved] = useState<HiddenColumn[]>([])
   const [draft, setDraft] = useState<HiddenColumn[]>([])
@@ -79,6 +80,20 @@ export function TablePreferences({ boardId, onChange }: {
     }
   }
 
+  async function reset() {
+    useViewPreferenceStore.getState().resetPreference(boardId)
+    setDraft([])
+    setSaved([])
+    onChange([])
+    onReset?.()
+    setOpen(false)
+    try {
+      await putTablePreferences(boardId, [])
+    } catch {
+      // ignore
+    }
+  }
+
   return <div className="table-preferences" ref={root}>
     <button type="button" className="board-tool-button" disabled={!ready || saving} aria-expanded={open} aria-haspopup="true"
       onClick={() => { setDraft([...saved]); setSaveError(false); setOpen(!open) }}>
@@ -95,9 +110,14 @@ export function TablePreferences({ boardId, onChange }: {
         }} /> {column.label}
       </label>)}
       <p>Mô tả chưa có dữ liệu trong Table View.</p>
-      <div className="mt-3 flex justify-end gap-2">
-        <button type="button" className="board-tool-button" onClick={() => { setOpen(false); setSaveError(false) }}>Hủy</button>
-        <button type="button" className="board-tool-button board-tool-button--primary" disabled={saving} onClick={() => void apply()}>{saving ? 'Đang lưu…' : 'Áp dụng'}</button>
+      <div className="mt-3 flex items-center justify-between gap-2">
+        <button type="button" className="board-tool-button text-red-500 hover:text-red-700 text-xs" onClick={() => void reset()}>
+          Đặt lại mặc định
+        </button>
+        <div className="flex gap-2">
+          <button type="button" className="board-tool-button" onClick={() => { setOpen(false); setSaveError(false) }}>Hủy</button>
+          <button type="button" className="board-tool-button board-tool-button--primary" disabled={saving} onClick={() => void apply()}>{saving ? 'Đang lưu…' : 'Áp dụng'}</button>
+        </div>
       </div>
     </fieldset>}
     {saveError && <p role="alert">Không thể lưu tùy chỉnh. Vui lòng thử lại sau.</p>}
