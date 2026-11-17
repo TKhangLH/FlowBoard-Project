@@ -2,6 +2,38 @@ import { relations, sql } from 'drizzle-orm';
 import { pgTable, uuid, text, integer, timestamp, uniqueIndex, index, check, primaryKey, boolean, foreignKey } from 'drizzle-orm/pg-core';
 
 const time = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
+// PBI-041: durable outbox; sensitive template data is encrypted, then erased on completion.
+export const emailJobs = pgTable('email_jobs', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  jobType: text('job_type').notNull(),
+  recipient: text('recipient').notNull(),
+  payloadCiphertext: text('payload_ciphertext'),
+  status: text('status').notNull().default('pending'),
+  attempts: integer('attempts').notNull().default(0),
+  maxAttempts: integer('max_attempts').notNull(),
+  nextAttemptAt: time('next_attempt_at').notNull().defaultNow(),
+  expiresAt: time('expires_at').notNull(),
+  lockedUntil: time('locked_until'),
+  lockedBy: uuid('locked_by'),
+  idempotencyKey: text('idempotency_key').notNull(),
+  lastErrorCode: text('last_error_code'),
+  createdAt: time('created_at').notNull().defaultNow(),
+  sentAt: time('sent_at'),
+  updatedAt: time('updated_at').notNull().defaultNow(),
+}, t => [
+  uniqueIndex('email_jobs_idempotency_unique').on(t.idempotencyKey),
+  index('email_jobs_pending_idx').on(t.nextAttemptAt, t.createdAt, t.id).where(sql`${t.status} = 'pending'`),
+  index('email_jobs_lease_idx').on(t.lockedUntil, t.id).where(sql`${t.status} = 'processing'`),
+  index('email_jobs_expiry_idx').on(t.expiresAt, t.id).where(sql`${t.status} IN ('pending', 'processing')`),
+  index('email_jobs_cleanup_idx').on(t.updatedAt, t.id).where(sql`${t.status} IN ('sent', 'failed')`),
+  check('email_jobs_type_valid', sql`${t.jobType} IN ('reset_password', 'invitation')`),
+  check('email_jobs_status_valid', sql`${t.status} IN ('pending', 'processing', 'sent', 'failed')`),
+  check('email_jobs_attempts_valid', sql`${t.attempts} >= 0 AND ${t.maxAttempts} BETWEEN 1 AND 20 AND ${t.attempts} <= ${t.maxAttempts}`),
+  check('email_jobs_lease_valid', sql`(${t.status} = 'processing' AND ${t.lockedUntil} IS NOT NULL AND ${t.lockedBy} IS NOT NULL) OR (${t.status} <> 'processing' AND ${t.lockedUntil} IS NULL AND ${t.lockedBy} IS NULL)`),
+  check('email_jobs_payload_valid', sql`(${t.status} IN ('pending', 'processing') AND ${t.payloadCiphertext} IS NOT NULL) OR (${t.status} IN ('sent', 'failed') AND ${t.payloadCiphertext} IS NULL)`),
+  check('email_jobs_expiry_valid', sql`${t.expiresAt} > ${t.createdAt}`),
+]);
+
 export const users = pgTable('users', {
   id: uuid('id').defaultRandom().primaryKey(),
   fullName: text('full_name').notNull(),

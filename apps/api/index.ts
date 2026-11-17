@@ -20,12 +20,15 @@ import { createChecklistPostgresRepository } from './src/checklists/checklist.re
 import { createActivityRepository } from './src/activities/activity.repository.js';
 import { createCommentPostgresRepository } from './src/comments/comment.repository.js';
 import { startAttemptCleanup } from './src/attempt-cleanup.js';
+import { readEmailConfig } from './src/email/config.js';
+import { attachEmailRuntime } from './src/email/runtime.js';
 
 loadEnv({ path: resolve(process.cwd(), '.env') });
 loadEnv({ path: resolve(process.cwd(), '../../.env') });
 
 async function start() {
   const config = readConfig(process.env);
+  const emailConfig = readEmailConfig(process.env);
   const pool = new pg.Pool({ connectionString: config.databaseUrl, connectionTimeoutMillis: 5000 });
   pool.on('error', () => console.error('Database connection failed (details withheld)'));
   try {
@@ -71,6 +74,8 @@ async function start() {
       });
     });
     app.addHook('onClose', async () => { await cleanup?.stop(); await pool.end(); });
+    // Fastify onClose hooks run in reverse registration order: drain email before Pool.end().
+    attachEmailRuntime(app, pool, emailConfig);
     for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => { void app.close(); });
     await app.listen({ port: config.port, host: '0.0.0.0' });
   } catch (err) {
