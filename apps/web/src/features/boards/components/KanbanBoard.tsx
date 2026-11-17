@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { ArrowLeft, Shield } from 'lucide-react'
 import type { Board } from '../types/board.types'
 import { countCards } from '../utils/boardStats'
@@ -7,6 +8,7 @@ import { PageHeading } from '../../../shared'
 import { canBoard, normalizeBoardRole } from '../../board-permissions'
 import { BoardDragDrop } from '../dnd/BoardDragDrop'
 import { boardMoveController } from '../dnd/storePort'
+import { CardDetailModal } from './CardDetailModal'
 
 export interface KanbanBoardProps {
   board: Board
@@ -14,6 +16,12 @@ export interface KanbanBoardProps {
 }
 
 export function KanbanBoard({ board, onBack }: KanbanBoardProps) {
+  const [selection, setSelection] = useState<{ boardId: string; cardId: string; trigger: HTMLButtonElement } | null>(null)
+  const selectedCard = selection?.boardId === board.id
+    ? board.lists.flatMap(list => list.cards).find(card => card.id === selection.cardId)
+    : undefined
+  // Forget a removed Card or a selection from another Board before committing UI.
+  if (selection && !selectedCard) setSelection(null)
   const normalizedRole = normalizeBoardRole(board.role)
   const canCreateList = canBoard(normalizedRole, 'list:create')
   const canUpdateList = canBoard(normalizedRole, 'list:update')
@@ -22,6 +30,7 @@ export function KanbanBoard({ board, onBack }: KanbanBoardProps) {
   const canUpdateCard = canBoard(normalizedRole, 'card:update')
 
   return (
+    <>
     <BoardDragDrop board={board} controller={boardMoveController}>
     <div className="min-w-0">
       <header className="mb-5 flex min-w-0 flex-col items-start gap-3">
@@ -75,6 +84,7 @@ export function KanbanBoard({ board, onBack }: KanbanBoardProps) {
             canDelete={canDeleteList}
             canCreateCard={canCreateCard}
             canUpdateCard={canUpdateCard}
+            onOpenCardDetail={(cardId, trigger) => setSelection({ boardId: board.id, cardId, trigger })}
           />
         ))}
 
@@ -82,5 +92,15 @@ export function KanbanBoard({ board, onBack }: KanbanBoardProps) {
       </div>
     </div>
     </BoardDragDrop>
+    {selectedCard && selection && (
+      <CardDetailModal
+        key={`${board.id}:${selectedCard.id}`}
+        card={selectedCard}
+        role={board.role}
+        returnFocusTo={selection.trigger}
+        onClose={() => setSelection(null)}
+      />
+    )}
+    </>
   )
 }

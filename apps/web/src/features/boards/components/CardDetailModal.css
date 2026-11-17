@@ -1,0 +1,54 @@
+.card-detail-dialog {
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0;
+  width: min(48rem, calc(100% - 2rem));
+  min-width: 0;
+  max-width: calc(100% - 2rem);
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  padding: 1.25rem;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--clr-border-input);
+  border-radius: 1rem;
+  background: var(--clr-surface-modal);
+  color: var(--clr-text);
+  font-family: inherit;
+}
+
+.card-detail-dialog::backdrop { background: rgb(3 7 18 / 72%); }
+.card-detail-dialog__header { display: flex; align-items: flex-start; gap: 1rem; margin-bottom: 1rem; }
+.card-detail-dialog__header h2 { min-width: 0; flex: 1; margin: 0; font-size: 1.25rem; font-weight: 700; }
+.card-detail-dialog__header svg { width: 1.25rem; height: 1.25rem; }
+.card-detail-dialog__description { min-width: 0; }
+.card-detail-dialog__description h3 { margin-bottom: 0.75rem; font-size: 1.125rem; font-weight: 600; }
+.card-detail-dialog__notice { color: var(--clr-text-muted); font-size: 0.875rem; }
+.card-detail-dialog__tabs { display: flex; gap: 0.5rem; margin: 1rem 0; }
+.card-detail-dialog button { border: 1px solid var(--clr-border-input); border-radius: 0.5rem; padding: 0.5rem 0.75rem; cursor: pointer; }
+.card-detail-dialog button:hover { background: var(--clr-surface-hover); }
+.card-detail-dialog [role='tab'][aria-selected='true'] { background: var(--clr-surface-badge); font-weight: 700; }
+.card-detail-dialog :where(button, textarea, [role='tabpanel']):focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.card-detail-dialog label { display: block; margin-bottom: 0.5rem; font-weight: 600; }
+.card-detail-dialog textarea {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  resize: vertical;
+  padding: 0.75rem;
+  border: 1px solid var(--clr-border-input);
+  border-radius: 0.5rem;
+  background: var(--clr-surface-input);
+  color: var(--clr-text);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+.card-detail-dialog__footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.75rem; margin-top: 1rem; }
+.card-detail-dialog__footer p { color: var(--clr-text-muted); font-size: 0.875rem; }
+
+@media (max-width: 480px) {
+  .card-detail-dialog { width: calc(100% - 1rem); max-width: calc(100% - 1rem); max-height: calc(100dvh - 1rem); padding: 1rem; }
+}

@@ -22,6 +22,7 @@ export interface KanbanColumnProps {
   canDelete?: boolean
   canCreateCard?: boolean
   canUpdateCard?: boolean
+  onOpenCardDetail?: (cardId: string, trigger: HTMLButtonElement) => void
 }
 
 const DOT_COLORS = ['bg-indigo-400', 'bg-sky-400', 'bg-amber-400', 'bg-emerald-400', 'bg-rose-400']
@@ -34,6 +35,7 @@ export function KanbanColumn({
   canDelete = true,
   canCreateCard = false,
   canUpdateCard = canUpdate,
+  onOpenCardDetail,
 }: KanbanColumnProps) {
   const headingId = `list-title-${list.id}`
   const dotColor = DOT_COLORS[index % DOT_COLORS.length]
@@ -272,6 +274,7 @@ export function KanbanColumn({
           boardId={boardId}
           list={list}
           canUpdateCard={canUpdateCard}
+          onOpenCardDetail={onOpenCardDetail}
           isCardEditing={(cardId) => editingCardId === cardId && canUpdateCard}
           onCardEditChange={(cardId, editing) => {
             setEditingCardId((prev) => (editing ? cardId : prev === cardId ? null : prev))
