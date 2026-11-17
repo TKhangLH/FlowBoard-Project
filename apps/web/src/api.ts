@@ -1,6 +1,17 @@
 import { isMockMode } from './dataMode'
 import { mockApiRequest } from './mock/mockApi'
 
+const API_BASE_URL = (
+  (import.meta as { env?: { VITE_API_URL?: string } }).env?.VITE_API_URL ?? ''
+)
+  .trim()
+  .replace(/\/+$/, '')
+
+export function resolveApiUrl(path: string): string {
+  if (!API_BASE_URL || /^https?:\/\//i.test(path)) return path
+  return `${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`
+}
+
 export class ApiError extends Error {
   readonly status: number
   readonly code?: string
@@ -39,7 +50,7 @@ const refreshRequests = new Map<unknown, Promise<string | null>>()
 async function refreshAccessToken(scope?: unknown): Promise<string | null> {
   let refreshRequest = refreshRequests.get(scope)
   if (!refreshRequest) {
-    refreshRequest = fetch('/api/auth/refresh', {
+    refreshRequest = fetch(resolveApiUrl('/api/auth/refresh'), {
       method: 'POST',
       credentials: 'include',
     })
@@ -114,7 +125,9 @@ export async function apiRequest<T>(
     if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`)
 
     const requestInit = { ...init, headers, credentials: 'include' as const }
-    return isMockMode() ? mockApiRequest(path, requestInit) : fetch(path, requestInit)
+    return isMockMode()
+      ? mockApiRequest(path, requestInit)
+      : fetch(resolveApiUrl(path), requestInit)
   }
 
   let response = await send(options.accessToken)
