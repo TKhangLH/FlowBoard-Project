@@ -1,7 +1,8 @@
 import { canBoard, normalizeBoardRole } from '../../board-permissions'
 import { intentAt, orderSignature, projectMove, reconcileBoard } from './model'
-import type { CardMoveAdapter, MoveCardIntent } from './model'
+import type { CardMoveAdapter, CardMoveWriter, MoveCardIntent } from './model'
 import type { Board } from '../types/board.types'
+import { sortBoardCards } from './position'
 
 export interface BoardMovePort {
   read(boardId: string): Board | undefined
@@ -18,7 +19,7 @@ const initial: MoveState = { phase: 'loading', message: '', roleLoaded: false }
 const allowed = (board?: Board) => !!board && canBoard(normalizeBoardRole(board.role), 'card:update')
 
 /** One controller owns the pending lock across mount/unmount for each Board. */
-export function createMoveController(port: BoardMovePort, adapter?: CardMoveAdapter) {
+export function createMoveController(port: BoardMovePort, adapter?: CardMoveAdapter, writer?: CardMoveWriter) {
   const entries = new Map<string, { state: MoveState; generation: number; active: boolean;
     pending: boolean; localDirty: boolean; abort?: AbortController; session?: unknown; loadedRole?: Board['role'] }>()
   const listeners = new Set<() => void>()
@@ -49,7 +50,7 @@ export function createMoveController(port: BoardMovePort, adapter?: CardMoveAdap
       const ids = snapshot.lists.flatMap(list => list.cards.map(card => card.id))
       if (new Set(ids).size !== ids.length) throw new Error('Duplicate Card in snapshot')
       if (port.read(id) !== beforeRead) continue
-      port.update(id, current => reconcileBoard(snapshot, current, baseline))
+      port.update(id, current => sortBoardCards(reconcileBoard(snapshot, current, baseline)))
       item.loadedRole = snapshot.role
       publish(id, { phase: 'ready', roleLoaded: true, message })
       return
@@ -69,8 +70,8 @@ export function createMoveController(port: BoardMovePort, adapter?: CardMoveAdap
     const board = port.read(id)
     if (!board) return
     if (!adapter) {
-      // Current Board role is supplied by the existing Board loading flow. This
-      // authorizes only a local UI change; it never represents a server grant/write.
+      // The Board loading flow supplies the local guard; the PATCH also authorizes
+      // the write on the server. There is no full Board read in the HTTP contract.
       publish(id, { phase: 'ready', roleLoaded: true,
         message: item.localDirty ? 'Vị trí thẻ chưa lưu lên máy chủ.' : '' })
       return
@@ -98,8 +99,67 @@ export function createMoveController(port: BoardMovePort, adapter?: CardMoveAdap
     const item = entry(id)
     const before = port.read(id)
     if (!before || !canMove(id)) return false
-    const projected = projectMove(before, intent)
+    let projected = projectMove(before, intent)
     if (!projected || orderSignature(projected) === orderSignature(before)) return false
+    if (!adapter && writer?.prepare && writer.enabled()) {
+      try {
+        const position = writer.prepare(intent, before)
+        projected = { ...projected, lists: projected.lists.map(list => ({ ...list,
+          cards: list.cards.map(card => card.id === intent.cardId ? { ...card, position } : card) })) }
+      } catch (error) {
+        publish(id, { phase: 'ready', roleLoaded: true,
+          message: `Không thể lưu vị trí thẻ. ${error instanceof Error ? error.message : 'Khóa thứ tự không hợp lệ.'}` })
+        return false
+      }
+    }
+    if (!adapter && writer?.enabled()) {
+      const source = before.lists.find(list => list.id === intent.sourceListId)!
+      const reverse = intentAt(projected, intent.cardId, source.id, source.cards.findIndex(card => card.id === intent.cardId))!
+      const generation = item.generation
+      const session = port.session()
+      const abort = new AbortController()
+      item.abort = abort
+      item.pending = true
+      port.update(id, () => projected)
+      publish(id, { phase: 'pending', roleLoaded: true, message: 'Đang lưu vị trí…' })
+      try {
+        const result = await writer.move(intent, before, abort.signal)
+        if (port.session() !== session || !port.read(id)) return false
+        // A PATCH snapshot must not replace labels, deadlines, checklist data or
+        // edits made during the request. Only its ordering key belongs to this write.
+        port.update(id, current => ({ ...current, lists: current.lists.map(list => list.id === intent.targetListId
+          ? { ...list, cards: list.cards.map(card => card.id === intent.cardId ? { ...card, position: result.position } : card) } : list) }))
+        publish(id, { phase: 'ready', roleLoaded: true, message: '' })
+        return true
+      } catch (error) {
+        // A final 401 clears the actor through the shared API client. Undo this
+        // operation's projection on logout, but never touch another actor's Board.
+        const loggedOut = typeof error === 'object' && error !== null && 'status' in error
+          && error.status === 401 && port.session() === null
+        if ((port.session() !== session && !loggedOut) || !port.read(id)) return false
+        port.update(id, current => {
+          const originalIds = new Set(before.lists.flatMap(list => list.cards.map(card => card.id)))
+          const order = (board: Board) => JSON.stringify(board.lists.map(list => [list.id, list.cards.filter(card => originalIds.has(card.id)).map(card => card.id)]))
+          if (order(current) !== order(projected)) return current
+          const restored = projectMove(current, reverse)
+          if (!restored) return current
+          const original = source.cards.find(card => card.id === intent.cardId)!
+          return { ...restored, lists: restored.lists.map(list => ({ ...list, cards: list.cards.map(card => {
+            if (card.id !== intent.cardId) return card
+            const { position: _position, ...fields } = card
+            return original.position === undefined ? fields : { ...fields, position: original.position }
+          }) })) }
+        })
+        const message = error instanceof Error && 'status' in error ? error.message
+          : 'Không xác nhận được lần di chuyển với máy chủ. Vui lòng kiểm tra lại trước khi thử tiếp.'
+        publish(id, { phase: 'ready', roleLoaded: true, message: `Không thể lưu vị trí thẻ. ${message}` })
+        return false
+      } finally {
+        item.pending = false
+        if (item.active && item.generation !== generation) void open(id)
+        else if (item.active) publish(id, { ...item.state })
+      }
+    }
     if (!adapter) {
       port.update(id, () => projected)
       item.localDirty = true

@@ -83,3 +83,23 @@ export const cardMoveInputSchema = z
     }
   });
 export type MoveCardInput = z.infer<typeof cardMoveInputSchema>;
+
+// --- PBI-017: Hạn chót (Due date) cho thẻ ---
+export const cardDueDateBodySchema = z.object({
+  dueDate: z.string().superRefine((val, ctx) => {
+    const timestamp = Date.parse(val);
+    if (isNaN(timestamp)) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Định dạng ngày giờ không hợp lệ',
+      });
+    }
+  }).nullable(),
+}).strict();
+export type UpdateCardDueDateInput = z.infer<typeof cardDueDateBodySchema>;
+
+// --- PBI-035: Lưu trữ (Archive) / Khôi phục (Restore) thẻ ---
+export const cardArchiveBodySchema = z.object({
+  isArchived: z.boolean().default(true),
+}).strict();
+export type ArchiveCardInput = z.infer<typeof cardArchiveBodySchema>;

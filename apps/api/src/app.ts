@@ -15,26 +15,67 @@ import type { BoardOperationsRepository } from './authorization/operations.js';
 import type { CardCreateRepository, CardKeyAllocator } from './cards/card.contracts.js';
 import { createFractionalCardKeyAllocator } from './cards/card.allocator.js';
 import { createCardService } from './cards/card.service.js';
-import { cardRoutes } from './cards/card.routes.js';
+import { cardRoutes, type CardRoutesOptions } from './cards/card.routes.js';
+import type { CardAssigneeRepository, CardAssigneeService } from './cards/card.assignees.contracts.js';
+import { createCardAssigneeService } from './cards/card.assignees.service.js';
+import { cardAssigneeRoutes } from './cards/card.assignees.routes.js';
 import type { ListRepository, BoardAuthorization } from './repositories/list.repository.js';
 import { createListService } from './services/list.service.js';
 import { listRoutes } from './routes/list.routes.js';
 import type { LabelRepository } from './labels/label.contracts.js';
 import { createLabelService } from './labels/label.service.js';
 import { labelRoutes } from './labels/label.routes.js';
+import type { ChecklistRepository, ChecklistService } from './checklists/checklist.contracts.js';
+import { createChecklistService } from './checklists/checklist.service.js';
+import { checklistRoutes } from './checklists/checklist.routes.js';
+import type { ActivityRepository } from './activities/activity.contracts.js';
+import { createActivityService } from './activities/activity.service.js';
+import { activityRoutes } from './activities/activity.routes.js';
+import type { CommentRepository, CommentService } from './comments/comment.contracts.js';
+import { createCommentService } from './comments/comment.service.js';
+import { commentRoutes } from './comments/comment.routes.js';
 import type { BoardRoleReader } from './authorization/contracts.js';
 import { createTokens } from './tokens.js';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { safeFailure } from './diagnostics.js';
+import { normalizeApiResponse } from './api-response.js';
+import { createCardEventHub, type CardEventHub } from './realtime/card-events.js';
+import { boardEventRoutes, BOARD_EVENTS_PATH } from './realtime/board-events.routes.js';
 
 declare module 'fastify' {
   interface FastifyRequest { userId: string | null }
-  interface FastifyInstance { authenticate: (request: FastifyRequest, reply: FastifyReply) => Promise<void> }
+  interface FastifyInstance {
+    authenticate: (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
+    cardEvents: CardEventHub;
+  }
 }
 const loginSchema = z.object({
   email: z.string().trim().toLowerCase().max(254).pipe(z.email()),
   password: z.string().min(1).max(1024),
 }).strict();
+
+const PASSWORD_POLICY_MESSAGE =
+  'Mật khẩu phải có ít nhất 8 ký tự, bao gồm chữ hoa, chữ thường, số và ký tự đặc biệt.';
+
+const registerSchema = z.object({
+  fullName: z.string().trim().min(1, 'Vui lòng nhập tên đầy đủ.').max(255).optional(),
+  name: z.string().trim().min(1, 'Vui lòng nhập tên đầy đủ.').max(255).optional(),
+  email: z.string().trim().toLowerCase().max(254).pipe(z.email({ message: 'Vui lòng nhập email hợp lệ.' })),
+  password: z.string().min(8, PASSWORD_POLICY_MESSAGE).max(1024, PASSWORD_POLICY_MESSAGE)
+    .refine(
+      val => /[A-Z]/.test(val) && /[a-z]/.test(val) && /[0-9]/.test(val) && /[^A-Za-z0-9]/.test(val),
+      { message: PASSWORD_POLICY_MESSAGE },
+    ),
+  confirmPassword: z.string().optional(),
+}).strict().superRefine((data, ctx) => {
+  const resolvedName = data.fullName ?? data.name;
+  if (!resolvedName) {
+    ctx.addIssue({ code: 'custom', path: ['fullName'], message: 'Vui lòng nhập tên đầy đủ.' });
+  }
+  if (data.confirmPassword !== undefined && data.confirmPassword !== data.password) {
+    ctx.addIssue({ code: 'custom', path: ['confirmPassword'], message: 'Mật khẩu xác nhận không khớp.' });
+  }
+});
 
 export async function buildApp(options: {
   config: Config;
@@ -43,15 +84,25 @@ export async function buildApp(options: {
   boardRepo?: BoardRepository;
   boardOperationsRepo?: BoardOperationsRepository;
   cardRepo?: CardCreateRepository<string>;
+  readCards?: CardRoutesOptions['readCards'];
+  readArchivedItems?: CardRoutesOptions['readArchivedItems'];
   cardAllocator?: CardKeyAllocator<string>;
   cardService?: ReturnType<typeof createCardService<string>>;
   listService?: ReturnType<typeof createListService>;
   listRepo?: ListRepository;
   boardAuthorization?: BoardAuthorization;
+  cardAssigneeRepo?: CardAssigneeRepository;
+  cardAssigneeService?: CardAssigneeService;
   boardListCardFixtures?: true;
   labelRepo?: LabelRepository;
   labelService?: ReturnType<typeof createLabelService>;
   boardRoleReader?: BoardRoleReader;
+  checklistRepo?: ChecklistRepository;
+  checklistService?: ChecklistService;
+  activityRepo?: ActivityRepository;
+  activityService?: ReturnType<typeof createActivityService>;
+  commentRepo?: CommentRepository;
+  commentService?: CommentService;
   now?: () => Date;
   passwords?: Passwords;
   logger?: boolean;
@@ -59,6 +110,7 @@ export async function buildApp(options: {
 }) {
   const { config, repo } = options;
   const now = options.now ?? (() => new Date());
+  const cardEvents = createCardEventHub();
   const app = Fastify({
     bodyLimit: 16384,
     logger: options.logger ? {
@@ -69,6 +121,31 @@ export async function buildApp(options: {
         err: () => ({ type: 'Error', message: 'Request failed', stack: '[withheld]' }),
       },
     } : false,
+  });
+
+  app.addHook('onSend', async (request, reply, payload) => {
+    if ((!request.url.startsWith('/api/') && request.url !== '/health') || request.method === 'OPTIONS') {
+      return payload;
+    }
+
+    const statusCode = reply.statusCode;
+    const contentType = reply.getHeader('content-type');
+    if (request.method === 'GET' && request.routeOptions.url === BOARD_EVENTS_PATH
+      && statusCode === 200 && typeof contentType === 'string'
+      && contentType.split(';')[0].trim() === 'text/event-stream') return payload;
+    let body: unknown = null;
+    if (statusCode !== 204) {
+      if (payload != null && payload !== '') {
+        body = typeof contentType === 'string' && contentType.includes('application/json')
+          ? JSON.parse(payload.toString())
+          : payload.toString();
+      }
+    }
+
+    const normalized = normalizeApiResponse(statusCode, body);
+    reply.code(normalized.statusCode);
+    reply.header('content-type', 'application/json; charset=utf-8');
+    return JSON.stringify(normalized.body);
   });
 
   await app.register(cookie);
@@ -101,15 +178,24 @@ export async function buildApp(options: {
     maxAge: config.refreshTtl,
   });
 
-  app.decorate('authenticate', async (request: FastifyRequest, reply: FastifyReply) => {
+  async function verifySession(request: FastifyRequest) {
     const raw = request.headers.authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
     const claims = raw ? await tokens.verify(raw, 'access').catch(() => null) : null;
-    if (!claims || !await repo.userExists(claims.sub)) {
+    return claims && await repo.userExists(claims.sub) ? claims : null;
+  }
+  app.decorate('cardEvents', cardEvents);
+  app.decorate('authenticate', async (request: FastifyRequest, reply: FastifyReply) => {
+    const claims = await verifySession(request);
+    if (!claims) {
       reply.code(401).send({ message: 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.' });
       return;
     }
     request.userId = claims.sub;
   });
+
+  if (options.boardRoleReader) {
+    app.register(boardEventRoutes, { hub: cardEvents, roles: options.boardRoleReader, verifySession, now });
+  }
 
   if (options.workspaceRepo) {
     app.register(workspaceRoutes, { repo: options.workspaceRepo });
@@ -123,9 +209,24 @@ export async function buildApp(options: {
     app.register(registerMemberRoutes, { repo: options.boardOperationsRepo, listCardFixtures: options.boardListCardFixtures });
   }
 
+  const activityService = options.activityService ?? (options.activityRepo ? createActivityService(options.activityRepo, options.boardRoleReader) : undefined);
+  if (activityService) {
+    app.register(activityRoutes, { service: activityService });
+  }
+
   if (options.cardRepo || options.cardService) {
-    const cardService = options.cardService ?? createCardService(options.cardRepo!, options.cardAllocator ?? createFractionalCardKeyAllocator());
-    app.register(cardRoutes, { service: cardService });
+    const cardService = options.cardService ?? createCardService(options.cardRepo!, options.cardAllocator ?? createFractionalCardKeyAllocator(), cardEvents);
+    app.register(cardRoutes, {
+      service: cardService,
+      activityService,
+      readCards: options.readCards,
+      readArchivedItems: options.readArchivedItems,
+    });
+  }
+
+  if (options.cardAssigneeRepo || options.cardAssigneeService) {
+    const cardAssigneeService = options.cardAssigneeService ?? createCardAssigneeService(options.cardAssigneeRepo!);
+    app.register(cardAssigneeRoutes, { service: cardAssigneeService });
   }
 
   if (options.listService) {
@@ -140,6 +241,20 @@ export async function buildApp(options: {
   } else if (options.labelRepo && options.boardRoleReader) {
     const labelService = createLabelService(options.labelRepo, options.boardRoleReader);
     app.register(labelRoutes, { service: labelService });
+  }
+
+  if (options.checklistService) {
+    app.register(checklistRoutes, { service: options.checklistService });
+  } else if (options.checklistRepo) {
+    const service = createChecklistService(options.checklistRepo);
+    app.register(checklistRoutes, { service });
+  }
+
+  if (options.commentService) {
+    app.register(commentRoutes, { service: options.commentService });
+  } else if (options.commentRepo) {
+    const service = createCommentService(options.commentRepo);
+    app.register(commentRoutes, { service });
   }
 
   app.setErrorHandler((error, request, reply) => {
@@ -167,10 +282,38 @@ export async function buildApp(options: {
       if (!request.headers.origin || !config.origins.includes(request.headers.origin)) {
         throw new AuthError(403, 'Nguồn yêu cầu không được phép.');
       }
-      if (request.routeOptions.url === '/api/auth/login'
+      if ((request.routeOptions.url === '/api/auth/login' || request.routeOptions.url === '/api/auth/register')
         && !request.headers['content-type']?.toLowerCase().startsWith('application/json')) {
         throw new AuthError(415, 'Yêu cầu phải dùng application/json.');
       }
+    });
+
+    routes.post('/register', async (request, reply) => {
+      const parsed = registerSchema.safeParse(request.body);
+      if (!parsed.success) {
+        const emailIssue = parsed.error.issues.find(issue => issue.path[0] === 'email');
+        if (emailIssue) {
+          throw new AuthError(400, 'Vui lòng nhập email hợp lệ.');
+        }
+        const passwordIssue = parsed.error.issues.find(issue => issue.path[0] === 'password');
+        if (passwordIssue) {
+          throw new AuthError(400, PASSWORD_POLICY_MESSAGE);
+        }
+        const confirmIssue = parsed.error.issues.find(issue => issue.path[0] === 'confirmPassword');
+        if (confirmIssue) {
+          throw new AuthError(400, 'Mật khẩu xác nhận không khớp.');
+        }
+        const nameIssue = parsed.error.issues.find(issue => issue.path[0] === 'fullName' || issue.path[0] === 'name');
+        if (nameIssue) {
+          throw new AuthError(400, 'Vui lòng nhập tên đầy đủ.');
+        }
+        throw new AuthError(400, 'Dữ liệu đăng ký không hợp lệ.');
+      }
+
+      const fullName = (parsed.data.fullName ?? parsed.data.name)!;
+      const session = await auth.register(fullName, parsed.data.email, parsed.data.password);
+      setRefresh(reply, session.refreshToken);
+      return reply.code(201).send({ user: session.user, accessToken: session.accessToken });
     });
 
     routes.post('/login', async (request, reply) => {
@@ -200,7 +343,7 @@ export async function buildApp(options: {
     routes.post('/logout', async (request, reply) => {
       await auth.logout(request.cookies.refresh_token);
       reply.clearCookie('refresh_token', cookieOptions);
-      return reply.code(204).send();
+      return reply.code(200).send({ data: null, message: 'Đăng xuất thành công.' });
     });
   }, { prefix: '/api/auth' });
 

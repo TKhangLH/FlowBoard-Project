@@ -7,8 +7,13 @@ import { createBoardAuthorization } from './service.js';
 // PostgreSQL treats uppercase/lowercase UUID spellings as the same identity.
 const id = z.string().trim().min(1).max(200).transform(value => value.toLowerCase());
 const name = z.string().trim().min(1).max(100);
+const hideableColumn = z.enum(['assignees', 'description', 'dueDate']);
+const hiddenColumns = z.array(hideableColumn).max(hideableColumn.options.length)
+  .refine(columns => new Set(columns).size === columns.length);
 export const operationSchemas = {
   readBoard: z.object({}).strict(), deleteBoard: z.object({}).strict(),
+  readTableViewPreferences: z.object({}).strict(),
+  saveTableViewPreferences: z.object({ hiddenColumns }).strict(),
   addMember: z.object({ userId: id, role: z.enum(BOARD_ROLES).default('Member') }).strict(),
   changeRole: z.object({ userId: id, role: z.enum(BOARD_ROLES) }).strict(),
   removeMember: z.object({ userId: id }).strict(),
@@ -26,7 +31,7 @@ export interface BoardOperationStore {
   roles: BoardRoleReader;
   resources: BoardResourceReader;
   findBoard(boardId: string): Promise<BoardRecord | null>;
-  execute(boardId: string, target: BoardTarget, operation: Operation): Promise<unknown>;
+  execute(boardId: string, target: BoardTarget, operation: Operation, actor?: AuthenticatedActor): Promise<unknown>;
 }
 export interface BoardOperationsRepository {
   /** Serialize operations and membership changes using the same Board row lock. */
@@ -40,13 +45,19 @@ export const notFound = () => new BoardOperationError(404, 'Not Found');
 // Initial and replacement role assignment share the existing Admin-only permission.
 const actions: Record<OperationName, BoardAction> = {
   readBoard: 'board.read', deleteBoard: 'board.delete', addMember: 'board.member.add',
+  readTableViewPreferences: 'board.read', saveTableViewPreferences: 'board.read',
   changeRole: 'board.member.add', removeMember: 'board.member.remove',
   createList: 'list.create', updateList: 'list.update', deleteList: 'list.delete',
   createCard: 'card.create', updateCard: 'card.update', deleteCard: 'card.delete',
 };
 export function createBoardOperations(repository: BoardOperationsRepository) {
   return {
-    async run(input: { actor: AuthenticatedActor | null; boardId: string; target: BoardTarget; operation: Operation }) {
+    async run(input: {
+      actor: AuthenticatedActor | null;
+      boardId: string;
+      target: BoardTarget;
+      operation: { type: OperationName; data: unknown };
+    }) {
       if (!input.actor?.userId) throw Object.assign(new Error('Unauthorized'), { statusCode: 401 });
       const actor = input.actor;
       return repository.transaction(input.boardId, async store => {
@@ -70,7 +81,7 @@ export function createBoardOperations(repository: BoardOperationsRepository) {
           if (operation.type === 'changeRole' || operation.type === 'removeMember') {
             if (!await store.roles.findRole({ boardId: context.boardId, userId: operation.data.userId })) throw notFound();
           }
-          return store.execute(context.boardId, input.target, operation);
+          return store.execute(context.boardId, input.target, operation, actor);
         });
       });
     },

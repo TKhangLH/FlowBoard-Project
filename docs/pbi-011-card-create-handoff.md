@@ -1,15 +1,21 @@
 # PBI-011 / Issue #27 — Card creation, phase 1 handoff
 
-Baseline: main d75f68ac85c53461f4184fd5ae46969c7e58440c. Scope approved by user:
-contracts, Zod, service, unit tests and this handoff. No production schema,
-migration, DB adapter, HTTP registration, or update/delete/move is implemented.
-No Git writes or database connections are part of this work.
+Historical phase-1 handoff. Current status: Card create, title update, and move
+services, PostgreSQL repository, HTTP routes, and production entrypoint wiring
+exist. Card delete and List/Card collection reads do not have production routes.
+The source schema has Card/List tables, but the migration journal does not
+contain a reviewed migration for them. The canonical
+[API Contract](./api-contract.md) supersedes this handoff wherever implementation
+status or wire shape differs. No database migration was run for this alignment.
+Sections below retain the original phase-1 design context unless explicitly
+updated; do not treat its old “proposed/not mounted” wording as current.
 
 ## Baseline evidence
 
-- `src/db/schema.ts` has Board 008 and canonical Board membership, no List/Card.
-- 010's `src/repositories/list.repository.ts` is ports only. Its List service and
-  injectable HTTP plugin have no production DB adapter or registration.
+- `src/db/schema.ts` declares Board, List, Card, and Label tables.
+- `src/repositories/list.postgres.repository.ts` and
+  `src/cards/card.repository.ts` provide PostgreSQL adapters; the production
+  entrypoint passes their services/repositories to `buildApp`.
 - 009's `tests/authorization/list-card.schema.fixture.ts`, historical
   `db/migrations/001_create_board_membership.sql`, and
   `drizzle/reconcile/board-children.sql` are not approved production List/Card
@@ -48,13 +54,13 @@ No default repository, allocator or permissive authorization is supplied.
 `cardCreateBodySchema`, `cardCreateInputSchema`, `cardTitleSchema`,
 `CreateCardInput`, `CARD_TITLE_MAX_LENGTH`, `CARD_MAX_LIMIT`.
 
-Proposed HTTP contract, **not mounted/implemented here**:
+Current create HTTP contract:
 
 ```
 POST /api/boards/:boardId/lists/:listId/cards
 Authorization: existing access-token authentication
 Body: { "title": "Thiết kế giao diện Đăng nhập" }
-201: { "data": CardDto<Key> }
+201: { "data": CardDto<string> }
 ```
 
 Future adapter must use existing `app.authenticate` and request.userId, validate
@@ -109,16 +115,12 @@ Reviewed Card schema proposal: UUID id, list_id FK to agreed 010 List, title,
 position in pending key representation, created_at and updated_at. List schema
 belongs to 010. Migration/deployment reconciliation belongs to the next phase.
 
-## Ordering contract, still pending production selection
+## Ordering contract, implemented selection
 
-Key is generic and must be JSON-safe, non-null and non-undefined: this change does not choose numeric/string representation,
-alphabet, precision, library, initial key, encoding or production algorithm.
-allocateAfter(null) means empty List; otherwise pass the exact greatest stored
-key under the agreed order. Allocator must validate persisted/generated keys.
-compare returns a finite negative/zero/positive value and must define a total
-order matching DB ORDER BY, maximum lookup and uniqueness semantics. A next key
-must compare strictly greater than lastKey; service rejects invalid/equal/earlier
-keys and non-finite comparator results before insert.
+The production implementation uses string Base62 fractional keys. An empty List
+starts at `a0`; moving between boundaries uses the allocator. Create appends
+after the greatest stored key. The allocator and API shape are described in the
+canonical API Contract; the generic adapter design below is historical.
 
 count=0 iff lastKey=null. Count must be a nonnegative safe integer. Service does
 not calculate positions from count or integer defaults, compact gaps or rebalance.
@@ -131,10 +133,11 @@ defaults. If allocating fails, abort the transaction; no fallback integer keys.
 Tests use scripted keys/comparator exclusively to verify input/output delegation.
 They do not prove a fractional indexing algorithm or production key properties.
 
-## Resource errors and PO alignment
+## Resource errors and PO alignment (phase-1 design note)
 
-`CardCreateError` carries statusCode/code/message. Expected mappings for the
-future HTTP adapter:
+`CardCreateError` carries statusCode/code/message. The current HTTP mappings are
+in the canonical API Contract; the table below records expected mappings from
+the original phase-1 design:
 
 | Status | Error |
 | --- | --- |
@@ -180,10 +183,8 @@ Checks run in this phase (2026-10-30), without DB tests/connections:
   Git reports only automatic LF/CRLF conversion warnings for the new files.
 - No current baseline test failures observed; diagnostics passed in this run.
 
-Thuật's remaining work: agree 010 List foundation, resolve guard missing-resource
-contract, select allocator/order representation from process requirements, build
-real transaction adapter/schema/reviewed additive migration, map DTO/errors in
-HTTP adapter, verify DB constraints/commit/rollback/concurrent creation/limit race/
-membership revocation/List deletion with real PostgreSQL, then wire real
-dependencies into production. Do not claim this phase completes Issue #27 or all
-PO Gherkin scenarios on a database. Production wiring stays unchanged.
+Remaining work: reconcile and migrate the deployed database schema, then verify
+constraints, commit/rollback, concurrent creation, limit races, membership
+revocation and List deletion with isolated PostgreSQL integration tests. The
+route/repository implementation alone is not evidence that production database
+tables exist. See the canonical API Contract before using this handoff.

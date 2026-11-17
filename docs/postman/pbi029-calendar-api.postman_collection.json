@@ -1,0 +1,1347 @@
+{
+  "info": {
+    "name": "FlowBoard PBI-029 - API Test Runner",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Import into Postman desktop. Run all 19 requests (00-18), in order, with 1 iteration and stop on request/script errors. No Environment is needed: collection pbi029ApiBase defaults to http://localhost:3001, pbi029Origin to http://localhost:5173.\n\nPrerequisites: local TEST API/database already running, existing test user, and local Vault secrets flowboard-test-email and flowboard-test-password. Configure their values yourself in Postman. Login references Vault directly. This file contains no credentials. Session token and IDs use run-local variables only, never shared/environment/collection values or console logs.\n\nEach run CREATES a synthetic workspace, board, list and card. Existing task cards are not selected or edited. Synthetic data remains for manual Calendar inspection; there is no unsupported DELETE cleanup. Workspace slug begins pbi029-test- and card title includes a run ID.\n\nCoverage: HTTP status/body contracts, fresh persistent GET reads, timezone normalization, cross-month queries, invalid input, missing Authorization and clearing due dates. Does not prove UI drag/drop, UI rollback, other user roles, DB commit-failure rollback, or cross-client Realtime.\n\nCodex has not sent these requests to your live backend. A failed prerequisite stops dependent requests. Assertions must not be weakened to hide failures."
+  },
+  "variable": [
+    {
+      "key": "pbi029ApiBase",
+      "value": "http://localhost:3001",
+      "type": "string"
+    },
+    {
+      "key": "pbi029Origin",
+      "value": "http://localhost:5173",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "00 - Health check",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const api = pm.collectionVariables.get('pbi029ApiBase');",
+              "if (!/^http:\\/\\/(localhost|127\\.0\\.0\\.1):[0-9]+$/.test(api || '')) {",
+              "  pm.execution.setNextRequest(null); pm.execution.skipRequest();",
+              "  throw new Error('Set collection pbi029ApiBase to a local test API, e.g. http://localhost:3001.');",
+              "}",
+              "pm.variables.set('pbi029ApiBase', api);",
+              "pm.variables.set('pbi029Stage', 'start');",
+              "pm.variables.set('pbi029AccessToken', '');",
+              "pm.variables.set('pbi029RunId', Date.now().toString() + '-' + Math.random().toString(16).slice(2, 10));",
+              "if (pm.variables.get('pbi029Stage') !== \"start\") {",
+              "  pm.test('Prerequisite completed', () => pm.expect.fail('Run the full collection from request 00; a prerequisite did not finish.'));",
+              "  pm.execution.setNextRequest(null); pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "(() => {",
+              "function check(name, assertion) {",
+              "  let passed = false;",
+              "  pm.test(name, () => { assertion(); passed = true; });",
+              "  if (!passed) pm.execution.setNextRequest(null);",
+              "  return passed;",
+              "}",
+              "function unchanged(card) {",
+              "  const before = JSON.parse(pm.variables.get('pbi029Snapshot'));",
+              "  ['id', 'title', 'listId', 'position', 'createdAt'].forEach(key => pm.expect(card[key], key).to.eql(before[key]));",
+              "}",
+              "if (!check('HTTP 200', () => pm.expect(pm.response.code).to.eql(200))) return;",
+              "let json;",
+              "if (!check('Response is JSON', () => { json = pm.response.json(); pm.expect(json).to.be.an('object'); })) return;",
+              "if (!check('API health payload', () => pm.expect(json.data.status).to.eql('FlowBoard API is running'))) return;",
+              "pm.variables.set('pbi029Stage', \"00\");",
+              "})();"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "auth": {
+          "type": "noauth"
+        },
+        "url": "{{pbi029ApiBase}}/health",
+        "description": "Run the complete collection in order against a local test API. Session state is local to the run."
+      },
+      "response": []
+    },
+    {
+      "name": "01 - Login using existing local Vault",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.variables.get('pbi029Stage') !== \"00\") {",
+              "  pm.test('Prerequisite completed', () => pm.expect.fail('Run the full collection from request 00; a prerequisite did not finish.'));",
+              "  pm.execution.setNextRequest(null); pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "(() => {",
+              "function check(name, assertion) {",
+              "  let passed = false;",
+              "  pm.test(name, () => { assertion(); passed = true; });",
+              "  if (!passed) pm.execution.setNextRequest(null);",
+              "  return passed;",
+              "}",
+              "function unchanged(card) {",
+              "  const before = JSON.parse(pm.variables.get('pbi029Snapshot'));",
+              "  ['id', 'title', 'listId', 'position', 'createdAt'].forEach(key => pm.expect(card[key], key).to.eql(before[key]));",
+              "}",
+              "if (!check('HTTP 200', () => pm.expect(pm.response.code).to.eql(200))) return;",
+              "let json;",
+              "if (!check('Response is JSON', () => { json = pm.response.json(); pm.expect(json).to.be.an('object'); })) return;",
+              "if (!check('Login returns an access token', () => pm.expect(json.data.accessToken).to.be.a('string').and.not.empty)) return;",
+              "pm.variables.set('pbi029AccessToken', json.data.accessToken);",
+              "pm.variables.set('pbi029Stage', \"01\");",
+              "})();"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Origin",
+            "value": "{{pbi029Origin}}"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        },
+        "url": "{{pbi029ApiBase}}/api/auth/login",
+        "description": "Run the complete collection in order against a local test API. Session state is local to the run.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{vault:flowboard-test-email}}\",\n  \"password\": \"{{vault:flowboard-test-password}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "02 - Create synthetic workspace",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.variables.get('pbi029Stage') !== \"01\") {",
+              "  pm.test('Prerequisite completed', () => pm.expect.fail('Run the full collection from request 00; a prerequisite did not finish.'));",
+              "  pm.execution.setNextRequest(null); pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "(() => {",
+              "function check(name, assertion) {",
+              "  let passed = false;",
+              "  pm.test(name, () => { assertion(); passed = true; });",
+              "  if (!passed) pm.execution.setNextRequest(null);",
+              "  return passed;",
+              "}",
+              "function unchanged(card) {",
+              "  const before = JSON.parse(pm.variables.get('pbi029Snapshot'));",
+              "  ['id', 'title', 'listId', 'position', 'createdAt'].forEach(key => pm.expect(card[key], key).to.eql(before[key]));",
+              "}",
+              "if (!check('HTTP 201', () => pm.expect(pm.response.code).to.eql(201))) return;",
+              "let json;",
+              "if (!check('Response is JSON', () => { json = pm.response.json(); pm.expect(json).to.be.an('object'); })) return;",
+              "if (!check('Workspace ID returned', () => pm.expect(json.data.id).to.match(/^[0-9a-f-]{36}$/i))) return;",
+              "pm.variables.set('pbi029WorkspaceId', json.data.id);",
+              "pm.variables.set('pbi029Stage', \"02\");",
+              "})();"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{pbi029AccessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{pbi029ApiBase}}/api/workspaces",
+        "description": "Run the complete collection in order against a local test API. Session state is local to the run.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"PBI029 API Test\",\n  \"slug\": \"pbi029-test-{{pbi029RunId}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "03 - Create synthetic board",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.variables.get('pbi029Stage') !== \"02\") {",
+              "  pm.test('Prerequisite completed', () => pm.expect.fail('Run the full collection from request 00; a prerequisite did not finish.'));",
+              "  pm.execution.setNextRequest(null); pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "(() => {",
+              "function check(name, assertion) {",
+              "  let passed = false;",
+              "  pm.test(name, () => { assertion(); passed = true; });",
+              "  if (!passed) pm.execution.setNextRequest(null);",
+              "  return passed;",
+              "}",
+              "function unchanged(card) {",
+              "  const before = JSON.parse(pm.variables.get('pbi029Snapshot'));",
+              "  ['id', 'title', 'listId', 'position', 'createdAt'].forEach(key => pm.expect(card[key], key).to.eql(before[key]));",
+              "}",
+              "if (!check('HTTP 201', () => pm.expect(pm.response.code).to.eql(201))) return;",
+              "let json;",
+              "if (!check('Response is JSON', () => { json = pm.response.json(); pm.expect(json).to.be.an('object'); })) return;",
+              "if (!check('Board ID returned', () => pm.expect(json.data.id).to.match(/^[0-9a-f-]{36}$/i))) return;",
+              "pm.variables.set('pbi029BoardId', json.data.id);",
+              "pm.variables.set('pbi029Stage', \"03\");",
+              "})();"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{pbi029AccessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{pbi029ApiBase}}/api/workspaces/{{pbi029WorkspaceId}}/boards",
+        "description": "Run the complete collection in order against a local test API. Session state is local to the run.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"PBI029 Calendar Test\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "04 - Create synthetic list",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.variables.get('pbi029Stage') !== \"03\") {",
+              "  pm.test('Prerequisite completed', () => pm.expect.fail('Run the full collection from request 00; a prerequisite did not finish.'));",
+              "  pm.execution.setNextRequest(null); pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "(() => {",
+              "function check(name, assertion) {",
+              "  let passed = false;",
+              "  pm.test(name, () => { assertion(); passed = true; });",
+              "  if (!passed) pm.execution.setNextRequest(null);",
+              "  return passed;",
+              "}",
+              "function unchanged(card) {",
+              "  const before = JSON.parse(pm.variables.get('pbi029Snapshot'));",
+              "  ['id', 'title', 'listId', 'position', 'createdAt'].forEach(key => pm.expect(card[key], key).to.eql(before[key]));",
+              "}",
+              "if (!check('HTTP 201', () => pm.expect(pm.response.code).to.eql(201))) return;",
+              "let json;",
+              "if (!check('Response is JSON', () => { json = pm.response.json(); pm.expect(json).to.be.an('object'); })) return;",
+              "if (!check('List belongs to test board', () => { pm.expect(json.data.boardId).to.eql(pm.variables.get('pbi029BoardId')); pm.expect(json.data.id).to.match(/^[0-9a-f-]{36}$/i); })) return;",
+              "pm.variables.set('pbi029ListId', json.data.id);",
+              "pm.variables.set('pbi029Stage', \"04\");",
+              "})();"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{pbi029AccessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{pbi029ApiBase}}/api/boards/{{pbi029BoardId}}/lists",
+        "description": "Run the complete collection in order against a local test API. Session state is local to the run.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"PBI029 Test\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "05 - Create synthetic card",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.variables.get('pbi029Stage') !== \"04\") {",
+              "  pm.test('Prerequisite completed', () => pm.expect.fail('Run the full collection from request 00; a prerequisite did not finish.'));",
+              "  pm.execution.setNextRequest(null); pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "(() => {",
+              "function check(name, assertion) {",
+              "  let passed = false;",
+              "  pm.test(name, () => { assertion(); passed = true; });",
+              "  if (!passed) pm.execution.setNextRequest(null);",
+              "  return passed;",
+              "}",
+              "function unchanged(card) {",
+              "  const before = JSON.parse(pm.variables.get('pbi029Snapshot'));",
+              "  ['id', 'title', 'listId', 'position', 'createdAt'].forEach(key => pm.expect(card[key], key).to.eql(before[key]));",
+              "}",
+              "if (!check('HTTP 201', () => pm.expect(pm.response.code).to.eql(201))) return;",
+              "let json;",
+              "if (!check('Response is JSON', () => { json = pm.response.json(); pm.expect(json).to.be.an('object'); })) return;",
+              "if (!check('Card created in test list without due date', () => {",
+              "pm.expect(json.data.id).to.match(/^[0-9a-f-]{36}$/i);",
+              "pm.expect(json.data.listId).to.eql(pm.variables.get('pbi029ListId'));",
+              "pm.expect(json.data.dueDate).to.eql(null);",
+              "pm.expect(json.data.title).to.eql('PBI029 API Test ' + pm.variables.get('pbi029RunId'));",
+              "})) return;",
+              "pm.variables.set('pbi029CardId', json.data.id);",
+              "pm.variables.set('pbi029Snapshot', JSON.stringify(json.data));",
+              "pm.variables.set('pbi029Stage', \"05\");",
+              "})();"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{pbi029AccessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{pbi029ApiBase}}/api/boards/{{pbi029BoardId}}/lists/{{pbi029ListId}}/cards",
+        "description": "Run the complete collection in order against a local test API. Session state is local to the run.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"PBI029 API Test {{pbi029RunId}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "06 - Set initial due date",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.variables.get('pbi029Stage') !== \"05\") {",
+              "  pm.test('Prerequisite completed', () => pm.expect.fail('Run the full collection from request 00; a prerequisite did not finish.'));",
+              "  pm.execution.setNextRequest(null); pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "(() => {",
+              "function check(name, assertion) {",
+              "  let passed = false;",
+              "  pm.test(name, () => { assertion(); passed = true; });",
+              "  if (!passed) pm.execution.setNextRequest(null);",
+              "  return passed;",
+              "}",
+              "function unchanged(card) {",
+              "  const before = JSON.parse(pm.variables.get('pbi029Snapshot'));",
+              "  ['id', 'title', 'listId', 'position', 'createdAt'].forEach(key => pm.expect(card[key], key).to.eql(before[key]));",
+              "}",
+              "if (!check('HTTP 200', () => pm.expect(pm.response.code).to.eql(200))) return;",
+              "let json;",
+              "if (!check('Response is JSON', () => { json = pm.response.json(); pm.expect(json).to.be.an('object'); })) return;",
+              "if (!check('Persisted card and unchanged fields', () => { unchanged(json.data); pm.expect(json.data.dueDate).to.eql(\"2026-11-15T03:00:00.000Z\"); })) return;",
+              "pm.variables.set('pbi029Stage', \"06\");",
+              "})();"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{pbi029AccessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{pbi029ApiBase}}/api/cards/{{pbi029CardId}}/due-date",
+        "description": "Run the complete collection in order against a local test API. Session state is local to the run.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"dueDate\": \"2026-11-15T10:00:00+07:00\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "07 - Reschedule to November 18",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.variables.get('pbi029Stage') !== \"06\") {",
+              "  pm.test('Prerequisite completed', () => pm.expect.fail('Run the full collection from request 00; a prerequisite did not finish.'));",
+              "  pm.execution.setNextRequest(null); pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "(() => {",
+              "function check(name, assertion) {",
+              "  let passed = false;",
+              "  pm.test(name, () => { assertion(); passed = true; });",
+              "  if (!passed) pm.execution.setNextRequest(null);",
+              "  return passed;",
+              "}",
+              "function unchanged(card) {",
+              "  const before = JSON.parse(pm.variables.get('pbi029Snapshot'));",
+              "  ['id', 'title', 'listId', 'position', 'createdAt'].forEach(key => pm.expect(card[key], key).to.eql(before[key]));",
+              "}",
+              "if (!check('HTTP 200', () => pm.expect(pm.response.code).to.eql(200))) return;",
+              "let json;",
+              "if (!check('Response is JSON', () => { json = pm.response.json(); pm.expect(json).to.be.an('object'); })) return;",
+              "if (!check('Persisted card and unchanged fields', () => { unchanged(json.data); pm.expect(json.data.dueDate).to.eql(\"2026-11-18T03:00:00.000Z\"); })) return;",
+              "pm.variables.set('pbi029Stage', \"07\");",
+              "})();"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{pbi029AccessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{pbi029ApiBase}}/api/cards/{{pbi029CardId}}/due-date",
+        "description": "Run the complete collection in order against a local test API. Session state is local to the run.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"dueDate\": \"2026-11-18T10:00:00+07:00\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "08 - Verify persisted November due date",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.variables.get('pbi029Stage') !== \"07\") {",
+              "  pm.test('Prerequisite completed', () => pm.expect.fail('Run the full collection from request 00; a prerequisite did not finish.'));",
+              "  pm.execution.setNextRequest(null); pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "(() => {",
+              "function check(name, assertion) {",
+              "  let passed = false;",
+              "  pm.test(name, () => { assertion(); passed = true; });",
+              "  if (!passed) pm.execution.setNextRequest(null);",
+              "  return passed;",
+              "}",
+              "function unchanged(card) {",
+              "  const before = JSON.parse(pm.variables.get('pbi029Snapshot'));",
+              "  ['id', 'title', 'listId', 'position', 'createdAt'].forEach(key => pm.expect(card[key], key).to.eql(before[key]));",
+              "}",
+              "if (!check('HTTP 200', () => pm.expect(pm.response.code).to.eql(200))) return;",
+              "let json;",
+              "if (!check('Response is JSON', () => { json = pm.response.json(); pm.expect(json).to.be.an('object'); })) return;",
+              "if (!check('Fresh GET returns expected persisted data', () => {",
+              "pm.expect(json.data.cards).to.be.an('array');",
+              "pm.expect(json.data.nextOffset).to.eql(null);",
+              "pm.expect(json.data.cards).to.have.lengthOf(1);",
+              "const card = json.data.cards[0];",
+              "const before = JSON.parse(pm.variables.get('pbi029Snapshot'));",
+              "['id','title','listId','position'].forEach(key => pm.expect(card[key], key).to.eql(before[key]));",
+              "pm.expect(card.dueDate).to.eql(\"2026-11-18T03:00:00.000Z\");",
+              "})) return;",
+              "pm.variables.set('pbi029Stage', \"08\");",
+              "})();"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{pbi029AccessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{pbi029ApiBase}}/api/boards/{{pbi029BoardId}}/cards?start=2026-10-31T17:00:00.000Z&end=2026-11-30T17:00:00.000Z&limit=100&offset=0",
+        "description": "Run the complete collection in order against a local test API. Session state is local to the run."
+      },
+      "response": []
+    },
+    {
+      "name": "09 - Reject invalid date",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.variables.get('pbi029Stage') !== \"08\") {",
+              "  pm.test('Prerequisite completed', () => pm.expect.fail('Run the full collection from request 00; a prerequisite did not finish.'));",
+              "  pm.execution.setNextRequest(null); pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "(() => {",
+              "function check(name, assertion) {",
+              "  let passed = false;",
+              "  pm.test(name, () => { assertion(); passed = true; });",
+              "  if (!passed) pm.execution.setNextRequest(null);",
+              "  return passed;",
+              "}",
+              "function unchanged(card) {",
+              "  const before = JSON.parse(pm.variables.get('pbi029Snapshot'));",
+              "  ['id', 'title', 'listId', 'position', 'createdAt'].forEach(key => pm.expect(card[key], key).to.eql(before[key]));",
+              "}",
+              "if (!check('HTTP 400', () => pm.expect(pm.response.code).to.eql(400))) return;",
+              "let json;",
+              "if (!check('Response is JSON', () => { json = pm.response.json(); pm.expect(json).to.be.an('object'); })) return;",
+              "if (!check('Validation error contract', () => pm.expect(json.error.code).to.eql('VALIDATION_ERROR'))) return;",
+              "pm.variables.set('pbi029Stage', \"09\");",
+              "})();"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{pbi029AccessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{pbi029ApiBase}}/api/cards/{{pbi029CardId}}/due-date",
+        "description": "Run the complete collection in order against a local test API. Session state is local to the run.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"dueDate\": \"invalid-date\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "10 - Invalid request leaves due date unchanged",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.variables.get('pbi029Stage') !== \"09\") {",
+              "  pm.test('Prerequisite completed', () => pm.expect.fail('Run the full collection from request 00; a prerequisite did not finish.'));",
+              "  pm.execution.setNextRequest(null); pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "(() => {",
+              "function check(name, assertion) {",
+              "  let passed = false;",
+              "  pm.test(name, () => { assertion(); passed = true; });",
+              "  if (!passed) pm.execution.setNextRequest(null);",
+              "  return passed;",
+              "}",
+              "function unchanged(card) {",
+              "  const before = JSON.parse(pm.variables.get('pbi029Snapshot'));",
+              "  ['id', 'title', 'listId', 'position', 'createdAt'].forEach(key => pm.expect(card[key], key).to.eql(before[key]));",
+              "}",
+              "if (!check('HTTP 200', () => pm.expect(pm.response.code).to.eql(200))) return;",
+              "let json;",
+              "if (!check('Response is JSON', () => { json = pm.response.json(); pm.expect(json).to.be.an('object'); })) return;",
+              "if (!check('Fresh GET returns expected persisted data', () => {",
+              "pm.expect(json.data.cards).to.be.an('array');",
+              "pm.expect(json.data.nextOffset).to.eql(null);",
+              "pm.expect(json.data.cards).to.have.lengthOf(1);",
+              "const card = json.data.cards[0];",
+              "const before = JSON.parse(pm.variables.get('pbi029Snapshot'));",
+              "['id','title','listId','position'].forEach(key => pm.expect(card[key], key).to.eql(before[key]));",
+              "pm.expect(card.dueDate).to.eql(\"2026-11-18T03:00:00.000Z\");",
+              "})) return;",
+              "pm.variables.set('pbi029Stage', \"10\");",
+              "})();"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{pbi029AccessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{pbi029ApiBase}}/api/boards/{{pbi029BoardId}}/cards?start=2026-10-31T17:00:00.000Z&end=2026-11-30T17:00:00.000Z&limit=100&offset=0",
+        "description": "Run the complete collection in order against a local test API. Session state is local to the run."
+      },
+      "response": []
+    },
+    {
+      "name": "11 - Reschedule across month boundary",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.variables.get('pbi029Stage') !== \"10\") {",
+              "  pm.test('Prerequisite completed', () => pm.expect.fail('Run the full collection from request 00; a prerequisite did not finish.'));",
+              "  pm.execution.setNextRequest(null); pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "(() => {",
+              "function check(name, assertion) {",
+              "  let passed = false;",
+              "  pm.test(name, () => { assertion(); passed = true; });",
+              "  if (!passed) pm.execution.setNextRequest(null);",
+              "  return passed;",
+              "}",
+              "function unchanged(card) {",
+              "  const before = JSON.parse(pm.variables.get('pbi029Snapshot'));",
+              "  ['id', 'title', 'listId', 'position', 'createdAt'].forEach(key => pm.expect(card[key], key).to.eql(before[key]));",
+              "}",
+              "if (!check('HTTP 200', () => pm.expect(pm.response.code).to.eql(200))) return;",
+              "let json;",
+              "if (!check('Response is JSON', () => { json = pm.response.json(); pm.expect(json).to.be.an('object'); })) return;",
+              "if (!check('Persisted card and unchanged fields', () => { unchanged(json.data); pm.expect(json.data.dueDate).to.eql(\"2026-12-03T03:00:00.000Z\"); })) return;",
+              "pm.variables.set('pbi029Stage', \"11\");",
+              "})();"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{pbi029AccessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{pbi029ApiBase}}/api/cards/{{pbi029CardId}}/due-date",
+        "description": "Run the complete collection in order against a local test API. Session state is local to the run.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"dueDate\": \"2026-12-03T10:00:00+07:00\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "12 - Card absent from November after move",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.variables.get('pbi029Stage') !== \"11\") {",
+              "  pm.test('Prerequisite completed', () => pm.expect.fail('Run the full collection from request 00; a prerequisite did not finish.'));",
+              "  pm.execution.setNextRequest(null); pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "(() => {",
+              "function check(name, assertion) {",
+              "  let passed = false;",
+              "  pm.test(name, () => { assertion(); passed = true; });",
+              "  if (!passed) pm.execution.setNextRequest(null);",
+              "  return passed;",
+              "}",
+              "function unchanged(card) {",
+              "  const before = JSON.parse(pm.variables.get('pbi029Snapshot'));",
+              "  ['id', 'title', 'listId', 'position', 'createdAt'].forEach(key => pm.expect(card[key], key).to.eql(before[key]));",
+              "}",
+              "if (!check('HTTP 200', () => pm.expect(pm.response.code).to.eql(200))) return;",
+              "let json;",
+              "if (!check('Response is JSON', () => { json = pm.response.json(); pm.expect(json).to.be.an('object'); })) return;",
+              "if (!check('Fresh GET returns expected persisted data', () => {",
+              "pm.expect(json.data.cards).to.be.an('array');",
+              "pm.expect(json.data.nextOffset).to.eql(null);",
+              "pm.expect(json.data.cards).to.have.lengthOf(0);",
+              "})) return;",
+              "pm.variables.set('pbi029Stage', \"12\");",
+              "})();"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{pbi029AccessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{pbi029ApiBase}}/api/boards/{{pbi029BoardId}}/cards?start=2026-10-31T17:00:00.000Z&end=2026-11-30T17:00:00.000Z&limit=100&offset=0",
+        "description": "Run the complete collection in order against a local test API. Session state is local to the run."
+      },
+      "response": []
+    },
+    {
+      "name": "13 - Card present in December after move",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.variables.get('pbi029Stage') !== \"12\") {",
+              "  pm.test('Prerequisite completed', () => pm.expect.fail('Run the full collection from request 00; a prerequisite did not finish.'));",
+              "  pm.execution.setNextRequest(null); pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "(() => {",
+              "function check(name, assertion) {",
+              "  let passed = false;",
+              "  pm.test(name, () => { assertion(); passed = true; });",
+              "  if (!passed) pm.execution.setNextRequest(null);",
+              "  return passed;",
+              "}",
+              "function unchanged(card) {",
+              "  const before = JSON.parse(pm.variables.get('pbi029Snapshot'));",
+              "  ['id', 'title', 'listId', 'position', 'createdAt'].forEach(key => pm.expect(card[key], key).to.eql(before[key]));",
+              "}",
+              "if (!check('HTTP 200', () => pm.expect(pm.response.code).to.eql(200))) return;",
+              "let json;",
+              "if (!check('Response is JSON', () => { json = pm.response.json(); pm.expect(json).to.be.an('object'); })) return;",
+              "if (!check('Fresh GET returns expected persisted data', () => {",
+              "pm.expect(json.data.cards).to.be.an('array');",
+              "pm.expect(json.data.nextOffset).to.eql(null);",
+              "pm.expect(json.data.cards).to.have.lengthOf(1);",
+              "const card = json.data.cards[0];",
+              "const before = JSON.parse(pm.variables.get('pbi029Snapshot'));",
+              "['id','title','listId','position'].forEach(key => pm.expect(card[key], key).to.eql(before[key]));",
+              "pm.expect(card.dueDate).to.eql(\"2026-12-03T03:00:00.000Z\");",
+              "})) return;",
+              "pm.variables.set('pbi029Stage', \"13\");",
+              "})();"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{pbi029AccessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{pbi029ApiBase}}/api/boards/{{pbi029BoardId}}/cards?start=2026-11-30T17:00:00.000Z&end=2026-12-31T17:00:00.000Z&limit=100&offset=0",
+        "description": "Run the complete collection in order against a local test API. Session state is local to the run."
+      },
+      "response": []
+    },
+    {
+      "name": "14 - Reject update without Authorization",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.variables.get('pbi029Stage') !== \"13\") {",
+              "  pm.test('Prerequisite completed', () => pm.expect.fail('Run the full collection from request 00; a prerequisite did not finish.'));",
+              "  pm.execution.setNextRequest(null); pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "(() => {",
+              "function check(name, assertion) {",
+              "  let passed = false;",
+              "  pm.test(name, () => { assertion(); passed = true; });",
+              "  if (!passed) pm.execution.setNextRequest(null);",
+              "  return passed;",
+              "}",
+              "function unchanged(card) {",
+              "  const before = JSON.parse(pm.variables.get('pbi029Snapshot'));",
+              "  ['id', 'title', 'listId', 'position', 'createdAt'].forEach(key => pm.expect(card[key], key).to.eql(before[key]));",
+              "}",
+              "if (!check('HTTP 401', () => pm.expect(pm.response.code).to.eql(401))) return;",
+              "let json;",
+              "if (!check('Response is JSON', () => { json = pm.response.json(); pm.expect(json).to.be.an('object'); })) return;",
+              "if (!check('Unauthenticated request rejected', () => pm.expect(json.error.code).to.eql('UNAUTHENTICATED'))) return;",
+              "pm.variables.set('pbi029Stage', \"14\");",
+              "})();"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        },
+        "url": "{{pbi029ApiBase}}/api/cards/{{pbi029CardId}}/due-date",
+        "description": "Run the complete collection in order against a local test API. Session state is local to the run.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"dueDate\": \"2026-12-10T10:00:00+07:00\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "15 - Unauthorized request leaves due date unchanged",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.variables.get('pbi029Stage') !== \"14\") {",
+              "  pm.test('Prerequisite completed', () => pm.expect.fail('Run the full collection from request 00; a prerequisite did not finish.'));",
+              "  pm.execution.setNextRequest(null); pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "(() => {",
+              "function check(name, assertion) {",
+              "  let passed = false;",
+              "  pm.test(name, () => { assertion(); passed = true; });",
+              "  if (!passed) pm.execution.setNextRequest(null);",
+              "  return passed;",
+              "}",
+              "function unchanged(card) {",
+              "  const before = JSON.parse(pm.variables.get('pbi029Snapshot'));",
+              "  ['id', 'title', 'listId', 'position', 'createdAt'].forEach(key => pm.expect(card[key], key).to.eql(before[key]));",
+              "}",
+              "if (!check('HTTP 200', () => pm.expect(pm.response.code).to.eql(200))) return;",
+              "let json;",
+              "if (!check('Response is JSON', () => { json = pm.response.json(); pm.expect(json).to.be.an('object'); })) return;",
+              "if (!check('Fresh GET returns expected persisted data', () => {",
+              "pm.expect(json.data.cards).to.be.an('array');",
+              "pm.expect(json.data.nextOffset).to.eql(null);",
+              "pm.expect(json.data.cards).to.have.lengthOf(1);",
+              "const card = json.data.cards[0];",
+              "const before = JSON.parse(pm.variables.get('pbi029Snapshot'));",
+              "['id','title','listId','position'].forEach(key => pm.expect(card[key], key).to.eql(before[key]));",
+              "pm.expect(card.dueDate).to.eql(\"2026-12-03T03:00:00.000Z\");",
+              "})) return;",
+              "pm.variables.set('pbi029Stage', \"15\");",
+              "})();"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{pbi029AccessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{pbi029ApiBase}}/api/boards/{{pbi029BoardId}}/cards?start=2026-11-30T17:00:00.000Z&end=2026-12-31T17:00:00.000Z&limit=100&offset=0",
+        "description": "Run the complete collection in order against a local test API. Session state is local to the run."
+      },
+      "response": []
+    },
+    {
+      "name": "16 - Clear due date",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.variables.get('pbi029Stage') !== \"15\") {",
+              "  pm.test('Prerequisite completed', () => pm.expect.fail('Run the full collection from request 00; a prerequisite did not finish.'));",
+              "  pm.execution.setNextRequest(null); pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "(() => {",
+              "function check(name, assertion) {",
+              "  let passed = false;",
+              "  pm.test(name, () => { assertion(); passed = true; });",
+              "  if (!passed) pm.execution.setNextRequest(null);",
+              "  return passed;",
+              "}",
+              "function unchanged(card) {",
+              "  const before = JSON.parse(pm.variables.get('pbi029Snapshot'));",
+              "  ['id', 'title', 'listId', 'position', 'createdAt'].forEach(key => pm.expect(card[key], key).to.eql(before[key]));",
+              "}",
+              "if (!check('HTTP 200', () => pm.expect(pm.response.code).to.eql(200))) return;",
+              "let json;",
+              "if (!check('Response is JSON', () => { json = pm.response.json(); pm.expect(json).to.be.an('object'); })) return;",
+              "if (!check('Persisted card and unchanged fields', () => { unchanged(json.data); pm.expect(json.data.dueDate).to.eql(null); })) return;",
+              "pm.variables.set('pbi029Stage', \"16\");",
+              "})();"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{pbi029AccessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{pbi029ApiBase}}/api/cards/{{pbi029CardId}}/due-date",
+        "description": "Run the complete collection in order against a local test API. Session state is local to the run.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"dueDate\": null\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "17 - Cleared card absent from calendar range",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.variables.get('pbi029Stage') !== \"16\") {",
+              "  pm.test('Prerequisite completed', () => pm.expect.fail('Run the full collection from request 00; a prerequisite did not finish.'));",
+              "  pm.execution.setNextRequest(null); pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "(() => {",
+              "function check(name, assertion) {",
+              "  let passed = false;",
+              "  pm.test(name, () => { assertion(); passed = true; });",
+              "  if (!passed) pm.execution.setNextRequest(null);",
+              "  return passed;",
+              "}",
+              "function unchanged(card) {",
+              "  const before = JSON.parse(pm.variables.get('pbi029Snapshot'));",
+              "  ['id', 'title', 'listId', 'position', 'createdAt'].forEach(key => pm.expect(card[key], key).to.eql(before[key]));",
+              "}",
+              "if (!check('HTTP 200', () => pm.expect(pm.response.code).to.eql(200))) return;",
+              "let json;",
+              "if (!check('Response is JSON', () => { json = pm.response.json(); pm.expect(json).to.be.an('object'); })) return;",
+              "if (!check('Fresh GET returns expected persisted data', () => {",
+              "pm.expect(json.data.cards).to.be.an('array');",
+              "pm.expect(json.data.nextOffset).to.eql(null);",
+              "pm.expect(json.data.cards).to.have.lengthOf(0);",
+              "})) return;",
+              "pm.variables.set('pbi029Stage', \"17\");",
+              "})();"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{pbi029AccessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{pbi029ApiBase}}/api/boards/{{pbi029BoardId}}/cards?start=2026-11-30T17:00:00.000Z&end=2026-12-31T17:00:00.000Z&limit=100&offset=0",
+        "description": "Run the complete collection in order against a local test API. Session state is local to the run."
+      },
+      "response": []
+    },
+    {
+      "name": "18 - Cleared card appears in unscheduled filter",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.variables.get('pbi029Stage') !== \"17\") {",
+              "  pm.test('Prerequisite completed', () => pm.expect.fail('Run the full collection from request 00; a prerequisite did not finish.'));",
+              "  pm.execution.setNextRequest(null); pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "(() => {",
+              "function check(name, assertion) {",
+              "  let passed = false;",
+              "  pm.test(name, () => { assertion(); passed = true; });",
+              "  if (!passed) pm.execution.setNextRequest(null);",
+              "  return passed;",
+              "}",
+              "function unchanged(card) {",
+              "  const before = JSON.parse(pm.variables.get('pbi029Snapshot'));",
+              "  ['id', 'title', 'listId', 'position', 'createdAt'].forEach(key => pm.expect(card[key], key).to.eql(before[key]));",
+              "}",
+              "if (!check('HTTP 200', () => pm.expect(pm.response.code).to.eql(200))) return;",
+              "let json;",
+              "if (!check('Response is JSON', () => { json = pm.response.json(); pm.expect(json).to.be.an('object'); })) return;",
+              "if (!check('Fresh GET returns expected persisted data', () => {",
+              "pm.expect(json.data.cards).to.be.an('array');",
+              "pm.expect(json.data.nextOffset).to.eql(null);",
+              "pm.expect(json.data.cards).to.have.lengthOf(1);",
+              "const card = json.data.cards[0];",
+              "const before = JSON.parse(pm.variables.get('pbi029Snapshot'));",
+              "['id','title','listId','position'].forEach(key => pm.expect(card[key], key).to.eql(before[key]));",
+              "pm.expect(card.dueDate).to.eql(null);",
+              "})) return;",
+              "pm.variables.set('pbi029Stage', \"18\");",
+              "})();"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{pbi029AccessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{pbi029ApiBase}}/api/boards/{{pbi029BoardId}}/cards?dueDateFilter=no_due_date&limit=100&offset=0",
+        "description": "Run the complete collection in order against a local test API. Session state is local to the run."
+      },
+      "response": []
+    }
+  ]
+}

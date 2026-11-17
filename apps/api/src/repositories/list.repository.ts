@@ -6,6 +6,7 @@ export interface ListRecord {
   boardId: string;
   title: string;
   position: number;
+  isArchived?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -20,6 +21,7 @@ export interface ListTransaction {
   getBoardListStats(boardId: string): Promise<{ count: number; maxPosition: number | null }>;
   createList(input: { boardId: string; title: string; position: number }): Promise<ListRecord>;
   updateTitle(boardId: string, listId: string, title: string): Promise<ListRecord>;
+  updateArchived?(boardId: string, listId: string, isArchived: boolean): Promise<ListRecord>;
   countCards(boardId: string, listId: string): Promise<number>;
   /** Must atomically refuse a nonempty List, including concurrent Card inserts.
    * Never cascade Card deletion. The eventual adapter needs reviewed FK/locking.

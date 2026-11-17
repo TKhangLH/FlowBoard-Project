@@ -1,3 +1,4 @@
+  # API request/response contract and implementation gaps: ../api-contract.md
 Feature: Quản lý Board, List và Card (Nền tảng tĩnh - Sprint 1)
   Để tổ chức công việc một cách trực quan
   Với tư cách là một người dùng thuộc Workspace

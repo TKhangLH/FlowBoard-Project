@@ -10,17 +10,25 @@ import { createBoardRepository } from './src/boards/board.repository.js';
 import { createBoardOperationsRepository } from './src/authorization/operations.repository.js';
 import { createDbBoardReaders } from './src/authorization/repository.js';
 import { createCardPostgresRepository } from './src/cards/card.repository.js';
+import { createArchivedItemsReader, createCardListReader } from './src/cards/card-list.js';
+import { createCardAssigneePostgresRepository } from './src/cards/card.assignees.repository.js';
 import { createFractionalCardKeyAllocator } from './src/cards/card.allocator.js';
 import { createListPostgresRepository, createListBoardAuthorization } from './src/repositories/list.postgres.repository.js';
 import { createListService } from './src/services/list.service.js';
 import { createLabelRepository } from './src/labels/label.repository.js';
+import { createChecklistPostgresRepository } from './src/checklists/checklist.repository.js';
+import { createActivityRepository } from './src/activities/activity.repository.js';
+import { createCommentPostgresRepository } from './src/comments/comment.repository.js';
 import { startAttemptCleanup } from './src/attempt-cleanup.js';
+import { readEmailConfig } from './src/email/config.js';
+import { attachEmailRuntime } from './src/email/runtime.js';
 
 loadEnv({ path: resolve(process.cwd(), '.env') });
 loadEnv({ path: resolve(process.cwd(), '../../.env') });
 
 async function start() {
   const config = readConfig(process.env);
+  const emailConfig = readEmailConfig(process.env);
   const pool = new pg.Pool({ connectionString: config.databaseUrl, connectionTimeoutMillis: 5000 });
   pool.on('error', () => console.error('Database connection failed (details withheld)'));
   try {
@@ -31,10 +39,14 @@ async function start() {
     const dbReaders = createDbBoardReaders(pool);
     const cardRepo = createCardPostgresRepository(pool);
     const cardAllocator = createFractionalCardKeyAllocator();
+    const cardAssigneeRepo = createCardAssigneePostgresRepository(pool);
     const listRepo = createListPostgresRepository(pool);
     const listAuth = createListBoardAuthorization();
     const listService = createListService(listRepo, listAuth);
     const labelRepo = createLabelRepository(createDatabase(pool));
+    const checklistRepo = createChecklistPostgresRepository(pool);
+    const activityRepo = createActivityRepository(pool);
+    const commentRepo = createCommentPostgresRepository(pool);
     const app = await buildApp({
       config,
       repo,
@@ -42,9 +54,15 @@ async function start() {
       boardRepo,
       boardOperationsRepo,
       cardRepo,
+      readCards: createCardListReader(pool),
+      readArchivedItems: createArchivedItemsReader(pool),
       cardAllocator,
+      cardAssigneeRepo,
       listService,
       labelRepo,
+      checklistRepo,
+      activityRepo,
+      commentRepo,
       boardRoleReader: dbReaders.roles,
       logger: true,
     });
@@ -56,6 +74,8 @@ async function start() {
       });
     });
     app.addHook('onClose', async () => { await cleanup?.stop(); await pool.end(); });
+    // Fastify onClose hooks run in reverse registration order: drain email before Pool.end().
+    attachEmailRuntime(app, pool, emailConfig);
     for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => { void app.close(); });
     await app.listen({ port: config.port, host: '0.0.0.0' });
   } catch (err) {

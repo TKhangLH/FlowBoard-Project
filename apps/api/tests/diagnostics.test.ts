@@ -51,7 +51,12 @@ describe('safe failure diagnostics', () => {
       const response = await app.inject({ method: 'POST', url: '/api/auth/login', headers: origin,
         payload: { email: user.email, password: 'PRIVATE_PASSWORD' } });
       expect(response.statusCode).toBe(503);
-      expect(response.json()).toEqual({ message: 'Dịch vụ tạm thời không khả dụng. Vui lòng thử lại.' });
+      expect(response.json()).toEqual({
+        error: {
+          code: 'SERVICE_UNAVAILABLE',
+          message: 'Dịch vụ tạm thời không khả dụng. Vui lòng thử lại.',
+        },
+      });
       expect(response.headers['set-cookie']).toBeUndefined();
       expect(memory.attempts.size).toBe(0); expect(memory.refresh.size).toBe(0);
       const event = logs.split('\n').filter(Boolean).map(line => JSON.parse(line)).find(line => line.event === 'request_failed');

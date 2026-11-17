@@ -1,9 +1,17 @@
 import { z } from 'zod';
+import type { DueDatePublisher } from '../realtime/card-events.js';
 import type { AuthenticatedActor } from '../authorization/contracts.js';
 import { BoardAuthorizationError, createBoardAuthorization } from '../authorization/service.js';
 import type { CardCreateRepository, CardCreateTransaction, CardKeyAllocator, CardRecord } from './card.contracts.js';
 import { CardMoveError, type CardMoveRepository } from './card.contracts.js';
-import { CARD_MAX_LIMIT, cardCreateInputSchema, cardMoveInputSchema, cardUpdateInputSchema } from './card.schema.js';
+import {
+  CARD_MAX_LIMIT,
+  cardCreateInputSchema,
+  cardDueDateBodySchema,
+  cardIdParamSchema,
+  cardMoveInputSchema,
+  cardUpdateInputSchema,
+} from './card.schema.js';
 
 export type CardErrorCode = 'VALIDATION_ERROR' | 'LIST_NOT_FOUND' | 'BOARD_NOT_FOUND'
   | 'CARD_NOT_FOUND' | 'CARD_LIMIT_REACHED' | 'CARD_ORDER_UNAVAILABLE' | 'INTERNAL_ERROR';
@@ -21,6 +29,8 @@ export const CardError = CardCreateError;
 export interface CardTransaction<Key> extends CardCreateTransaction<Key> {
   updateTitle?(cardId: string, title: string): Promise<CardRecord<Key>>;
   moveCard?(input: { cardId: string; listId: string; position: Key }): Promise<CardRecord<Key>>;
+  updateDueDate?(cardId: string, dueDate: Date | null): Promise<CardRecord<Key> & { listTitle?: string }>;
+  updateArchived?(cardId: string, isArchived: boolean): Promise<CardRecord<Key>>;
 }
 
 export type CardRepository<Key> = {
@@ -32,9 +42,23 @@ const boardIdSchema = z.string().uuid();
 const orderUnavailable = () => new CardCreateError(503, 'CARD_ORDER_UNAVAILABLE', 'Không thể cấp thứ tự thẻ.');
 const moveOrderUnavailable = () => new CardMoveError(500, 'ORDER_UNAVAILABLE', 'Không thể cấp thứ tự thẻ.');
 
+export function isCardOverdue(
+  dueDate: Date | string | null | undefined,
+  listTitle: string | null | undefined,
+  now = new Date(),
+): boolean {
+  if (!dueDate) return false;
+  const d = typeof dueDate === 'string' ? new Date(dueDate) : dueDate;
+  if (isNaN(d.getTime())) return false;
+  const title = (listTitle ?? '').trim().toLowerCase();
+  const isDone = title === 'done' || title === 'hoàn thành';
+  return d.getTime() < now.getTime() && !isDone;
+}
+
 export function createCardService<Key>(
   repository: CardCreateRepository<Key> | CardRepository<Key> | CardMoveRepository<Key>,
   allocator: CardKeyAllocator<Key>,
+  events?: DueDatePublisher,
 ) {
   async function requireList(tx: CardCreateTransaction<Key>, listId: string) {
     const list = await tx.resources.findList(listId);
@@ -121,6 +145,88 @@ export function createCardService<Key>(
           throw new CardCreateError(500, 'INTERNAL_ERROR', 'Không thể cập nhật tiêu đề thẻ.');
         });
       });
+    },
+
+    /** Cập nhật hoặc xóa hạn chót (Due date) của thẻ (PBI-017). */
+    async updateDueDate(
+      actor: AuthenticatedActor | null | undefined,
+      cardId: unknown,
+      inputDueDate: unknown,
+    ): Promise<CardRecord<Key> & { isOverdue: boolean }> {
+      const identity = actorSchema.safeParse(actor);
+      if (!identity.success) throw new BoardAuthorizationError(401);
+
+      const parsedCardId = cardIdParamSchema.safeParse({ id: cardId });
+      if (!parsedCardId.success) {
+        throw new CardCreateError(400, 'VALIDATION_ERROR', 'ID thẻ không hợp lệ.');
+      }
+
+      const parsedBody = cardDueDateBodySchema.safeParse({ dueDate: inputDueDate });
+      if (!parsedBody.success) {
+        const issue = parsedBody.error.issues[0];
+        throw new CardCreateError(400, 'VALIDATION_ERROR', issue?.message ?? 'Định dạng ngày giờ không hợp lệ.');
+      }
+
+      const dueDate = parsedBody.data.dueDate ? new Date(parsedBody.data.dueDate) : null;
+
+      const committed = await (repository as CardRepository<Key>).transaction(async tx => {
+        // 1. Tìm thẻ
+        const cardResource = await tx.resources.findCard(parsedCardId.data.id);
+        if (!cardResource) {
+          throw new CardCreateError(404, 'CARD_NOT_FOUND', 'Không tìm thấy thẻ.');
+        }
+
+        // 2. Tìm danh sách chứa thẻ để lấy boardId & tiêu đề
+        const listResource = await tx.resources.findList(cardResource.listId);
+        if (!listResource || !boardIdSchema.safeParse(listResource.boardId).success) {
+          throw new CardCreateError(404, 'LIST_NOT_FOUND', 'Không tìm thấy danh sách.');
+        }
+        const boardId = listResource.boardId;
+
+        // 3. Khóa board để serialize
+        if (!await tx.lockBoard(boardId)) {
+          throw new CardCreateError(404, 'BOARD_NOT_FOUND', 'Không tìm thấy bảng.');
+        }
+
+        // 4. Phân quyền: chỉ Admin/Member mới được sửa thẻ (Observer bị chặn)
+        return createBoardAuthorization(tx).runAuthorized({
+          actor: identity.data,
+          action: 'card.update',
+          target: { kind: 'card', cardId: parsedCardId.data.id, expectedBoardId: boardId },
+        }, async context => {
+          if (context.boardId !== boardId) throw new BoardAuthorizationError(403);
+
+          if (!tx.updateDueDate) {
+            throw new CardCreateError(500, 'INTERNAL_ERROR', 'Không thể cập nhật hạn chót thẻ.');
+          }
+
+          const updated = await tx.updateDueDate(parsedCardId.data.id, dueDate);
+          const rawTitle = (updated as { listTitle?: string }).listTitle ?? (listResource as { title?: string }).title ?? '';
+          const listTitle = rawTitle.trim().toLowerCase();
+          const isDone = listTitle === 'done' || listTitle === 'hoàn thành';
+          const isOverdue = Boolean(dueDate && dueDate.getTime() < Date.now() && !isDone);
+
+          return {
+            boardId: context.boardId,
+            record: { ...updated, isOverdue },
+          };
+        });
+      });
+
+      // Repository resolves only after COMMIT. Never convert an already persisted
+      // mutation into an HTTP failure because best-effort notification failed.
+      const { record, boardId } = committed;
+      try {
+        await events?.publish({
+          boardId,
+          cardId: record.id,
+          dueDate: record.dueDate?.toISOString() ?? null,
+          updatedAt: record.updatedAt.toISOString(),
+        });
+      } catch {
+        // A reconnect/refetch recovers missed notifications.
+      }
+      return record;
     },
 
     /** Di chuyển thẻ sang danh sách khác hoặc thay đổi thứ tự trong cùng danh sách (PBI-012). */
@@ -214,6 +320,49 @@ export function createCardService<Key>(
             throw new CardMoveError(500, 'INTERNAL_ERROR', 'Không thể di chuyển thẻ.');
           }
           return tx.moveCard({ cardId: data.id, listId: targetListId, position: newPosition });
+        });
+      });
+    },
+
+    async setArchived(actor: AuthenticatedActor, cardId: string, isArchived: boolean): Promise<CardRecord<Key>> {
+      const identity = actorSchema.safeParse(actor);
+      if (!identity.success) {
+        throw new BoardAuthorizationError(401);
+      }
+
+      const idParsed = cardIdParamSchema.safeParse({ id: cardId });
+      if (!idParsed.success) {
+        throw new CardCreateError(400, 'VALIDATION_ERROR', 'Mã thẻ không hợp lệ.');
+      }
+
+      return (repository as CardRepository<Key>).transaction(async tx => {
+        const card = await tx.resources.findCard(idParsed.data.id);
+        if (!card) {
+          throw new CardCreateError(404, 'CARD_NOT_FOUND', 'Không tìm thấy thẻ.');
+        }
+
+        const list = await tx.resources.findList(card.listId);
+        if (!list) {
+          if (!isArchived) {
+            throw new CardCreateError(404, 'LIST_NOT_FOUND', 'Không thể khôi phục thẻ. List ban đầu không còn tồn tại.');
+          }
+          throw new CardCreateError(404, 'LIST_NOT_FOUND', 'Không tìm thấy danh sách.');
+        }
+
+        if (!boardIdSchema.safeParse(list.boardId).success || !await tx.lockBoard(list.boardId)) {
+          throw new CardCreateError(404, 'BOARD_NOT_FOUND', 'Không tìm thấy bảng.');
+        }
+
+        return createBoardAuthorization(tx).runAuthorized({
+          actor: identity.data,
+          action: 'card.update',
+          target: { kind: 'card', cardId: idParsed.data.id, expectedBoardId: list.boardId },
+        }, async context => {
+          if (context.boardId !== list.boardId) throw new BoardAuthorizationError(403);
+          if (!tx.updateArchived) {
+            throw new Error('updateArchived is not implemented on transaction');
+          }
+          return tx.updateArchived(idParsed.data.id, isArchived);
         });
       });
     },

@@ -75,7 +75,7 @@ export function createCardPostgresRepository(
                SELECT $1, id, $3, $4, NOW(), NOW()
                FROM lists
                WHERE id = $2 AND board_id = $5
-               RETURNING id, list_id AS "listId", title, position, created_at AS "createdAt", updated_at AS "updatedAt"`,
+               RETURNING id, list_id AS "listId", title, position, due_date AS "dueDate", created_at AS "createdAt", updated_at AS "updatedAt"`,
               [id, input.listId, input.title, input.position, input.boardId],
             );
             const row = res.rows[0];
@@ -87,6 +87,7 @@ export function createCardPostgresRepository(
               listId: row.listId,
               title: row.title,
               position: row.position,
+              dueDate: row.dueDate ? new Date(row.dueDate) : null,
               createdAt: new Date(row.createdAt),
               updatedAt: new Date(row.updatedAt),
             };
@@ -99,7 +100,7 @@ export function createCardPostgresRepository(
               `UPDATE cards
                SET title = $2, updated_at = NOW()
                WHERE id = $1
-               RETURNING id, list_id AS "listId", title, position, created_at AS "createdAt", updated_at AS "updatedAt"`,
+               RETURNING id, list_id AS "listId", title, position, due_date AS "dueDate", created_at AS "createdAt", updated_at AS "updatedAt"`,
               [cardId, title.trim()],
             );
             const row = res.rows[0];
@@ -111,6 +112,7 @@ export function createCardPostgresRepository(
               listId: row.listId,
               title: row.title,
               position: row.position,
+              dueDate: row.dueDate ? new Date(row.dueDate) : null,
               createdAt: new Date(row.createdAt),
               updatedAt: new Date(row.updatedAt),
             };
@@ -123,7 +125,7 @@ export function createCardPostgresRepository(
               `UPDATE cards
                SET list_id = $2, position = $3, updated_at = NOW()
                WHERE id = $1
-               RETURNING id, list_id AS "listId", title, position, created_at AS "createdAt", updated_at AS "updatedAt"`,
+               RETURNING id, list_id AS "listId", title, position, due_date AS "dueDate", created_at AS "createdAt", updated_at AS "updatedAt"`,
               [input.cardId, input.listId, input.position],
             );
             const row = res.rows[0];
@@ -135,6 +137,60 @@ export function createCardPostgresRepository(
               listId: row.listId,
               title: row.title,
               position: row.position,
+              dueDate: row.dueDate ? new Date(row.dueDate) : null,
+              createdAt: new Date(row.createdAt),
+              updatedAt: new Date(row.updatedAt),
+            };
+          },
+          updateDueDate: async (cardId: string, dueDate: Date | null): Promise<CardRecord<string> & { listTitle?: string }> => {
+            if (!UUID_REGEX.test(cardId)) {
+              throw new Error('Invalid card ID');
+            }
+            const res = await client.query(
+              `UPDATE cards
+               SET due_date = $2, updated_at = NOW()
+               FROM lists
+               WHERE cards.id = $1 AND cards.list_id = lists.id
+               RETURNING cards.id, cards.list_id AS "listId", cards.title, cards.position, cards.due_date AS "dueDate", lists.title AS "listTitle", cards.created_at AS "createdAt", cards.updated_at AS "updatedAt"`,
+              [cardId, dueDate],
+            );
+            const row = res.rows[0];
+            if (!row) {
+              throw new Error('Update failed: Card does not exist');
+            }
+            return {
+              id: row.id,
+              listId: row.listId,
+              title: row.title,
+              position: row.position,
+              dueDate: row.dueDate ? new Date(row.dueDate) : null,
+              listTitle: row.listTitle,
+              createdAt: new Date(row.createdAt),
+              updatedAt: new Date(row.updatedAt),
+            };
+          },
+          updateArchived: async (cardId: string, isArchived: boolean): Promise<CardRecord<string>> => {
+            if (!UUID_REGEX.test(cardId)) {
+              throw new Error('Invalid card ID');
+            }
+            const res = await client.query(
+              `UPDATE cards
+               SET is_archived = $2, updated_at = NOW()
+               WHERE id = $1
+               RETURNING id, list_id AS "listId", title, position, due_date AS "dueDate", is_archived AS "isArchived", created_at AS "createdAt", updated_at AS "updatedAt"`,
+              [cardId, isArchived],
+            );
+            const row = res.rows[0];
+            if (!row) {
+              throw new Error('Update failed: Card does not exist');
+            }
+            return {
+              id: row.id,
+              listId: row.listId,
+              title: row.title,
+              position: row.position,
+              dueDate: row.dueDate ? new Date(row.dueDate) : null,
+              isArchived: Boolean(row.isArchived),
               createdAt: new Date(row.createdAt),
               updatedAt: new Date(row.updatedAt),
             };

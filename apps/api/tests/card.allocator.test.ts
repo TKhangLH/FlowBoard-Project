@@ -57,7 +57,9 @@ describe('Fractional Card Key Allocator', () => {
     expect(allocator.isValid('')).toBe(false);
     expect(allocator.isValid('a')).toBe(false); // head 'a' requires at least 1 digit
     expect(allocator.isValid('b1')).toBe(false); // head 'b' requires at least 2 digits
-    expect(allocator.isValid('A0')).toBe(false); // head must be lower case a-z
+    expect(allocator.isValid('A0')).toBe(false); // uppercase integer keys still require their full integer part
+    expect(allocator.isValid('Zz')).toBe(true);
+    expect(allocator.isValid('ZYz')).toBe(true);
     expect(allocator.isValid('0a')).toBe(false);
     expect(allocator.isValid('a!')).toBe(false);
     expect(allocator.isValid('a ')).toBe(false);
@@ -138,8 +140,19 @@ describe('Fractional Card Key Allocator', () => {
       expect(beforeA0V < 'a0V').toBe(true);
     });
 
-    it('throws error requiring rebalance when attempting to allocate before minimum key "a0"', async () => {
-      await expect(allocator.allocateBetween(null, 'a0')).rejects.toThrow('Key boundary reached');
+    it('allocates a valid uppercase fractional key before the minimum positive key "a0"', async () => {
+      const beforeA0 = await allocator.allocateBetween(null, 'a0');
+      expect(beforeA0).toBe('Zz');
+      expect(allocator.isValid(beforeA0)).toBe(true);
+      expect(beforeA0 < 'a0').toBe(true);
+      await expect(allocator.allocateAfter(beforeA0)).resolves.toBe('a0');
+    });
+
+    it('continues allocating before uppercase keys and between the uppercase and lowercase ranges', async () => {
+      await expect(allocator.allocateBetween(null, 'Zz')).resolves.toBe('Zy');
+      await expect(allocator.allocateBetween(null, 'ZzV')).resolves.toBe('Zz');
+      await expect(allocator.allocateBetween('Zz', 'a0')).resolves.toBe('ZzV');
+      await expect(allocator.allocateBetween('Zy', 'Zz')).resolves.toBe('ZyV');
     });
 
     it('reports the boundary when no key exists between a key and its zero-extension', async () => {
