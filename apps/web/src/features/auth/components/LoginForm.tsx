@@ -39,7 +39,6 @@ export function LoginForm({ showSuccess, onLoginSuccess, onFeedbackReset }: Logi
   const emailErrorId = `${baseId}-email-error`
   const passwordId = `${baseId}-password`
   const passwordErrorId = `${baseId}-password-error`
-  const forgotNoteId = `${baseId}-forgot-note`
   const resendNoteId = `${baseId}-resend-note`
 
   const isUnverifiedError = errorCode === AUTH_ERROR_CODES.UNVERIFIED_ACCOUNT
@@ -144,27 +143,10 @@ export function LoginForm({ showSuccess, onLoginSuccess, onFeedbackReset }: Logi
           >
             Mật khẩu
           </label>
-          <div className="flex items-center gap-1.5 text-xs">
-            <button
-              type="button"
-              disabled
-              aria-describedby={forgotNoteId}
-              className="cursor-not-allowed"
-              style={{ color: 'var(--clr-text-faint)' }}
-            >
-              Quên mật khẩu?
-            </button>
-            <span
-              id={forgotNoteId}
-              className="rounded px-1.5 py-0.5"
-              style={{
-                backgroundColor: 'var(--clr-surface-badge)',
-                color: 'var(--clr-text-muted)',
-              }}
-            >
-              Sắp có
-            </span>
-          </div>
+          <a href="/forgot-password" className="rounded text-xs underline focus-visible:outline-2 focus-visible:outline-indigo-400"
+            style={{ color: 'var(--clr-text-secondary)' }}>
+            Quên mật khẩu?
+          </a>
         </div>
         <div className="relative">
           <input

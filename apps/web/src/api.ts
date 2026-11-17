@@ -20,9 +20,17 @@ interface ApiRequestOptions {
 
 interface ErrorPayload {
   message?: unknown
+  error?: { message?: unknown } | null
 }
 
 let refreshRequest: Promise<string | null> | null = null
+
+// Auth success replies are flat in the old API and wrapped by the newer BE.
+// Keep this opt-in: workspace/board callers already handle their own data field.
+export function unwrapAuthResponse(payload: unknown): unknown {
+  return typeof payload === 'object' && payload !== null && 'data' in payload
+    ? payload.data : payload
+}
 
 async function refreshAccessToken(): Promise<string | null> {
   if (!refreshRequest) {
@@ -32,12 +40,12 @@ async function refreshAccessToken(): Promise<string | null> {
     })
       .then(async (response) => {
         if (!response.ok) return null
-        const payload: unknown = await response.json()
+        const payload = unwrapAuthResponse(await response.json())
         if (
           typeof payload === 'object' &&
           payload !== null &&
           'accessToken' in payload &&
-          typeof payload.accessToken === 'string'
+          typeof payload.accessToken === 'string' && payload.accessToken.length > 0
         ) {
           return payload.accessToken
         }
@@ -55,8 +63,9 @@ async function toApiError(response: Response): Promise<ApiError> {
   const contentType = response.headers.get('content-type') ?? ''
   if (contentType.includes('application/json')) {
     const payload: ErrorPayload = await response.json()
-    if (typeof payload.message === 'string') {
-      return new ApiError(payload.message, response.status)
+    const message = payload.message ?? payload.error?.message
+    if (typeof message === 'string') {
+      return new ApiError(message, response.status)
     }
   }
   return new ApiError(`Yêu cầu API thất bại (${response.status}).`, response.status)

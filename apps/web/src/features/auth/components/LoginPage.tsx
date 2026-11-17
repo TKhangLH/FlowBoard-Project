@@ -1,14 +1,15 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CircleCheck } from 'lucide-react'
 import { useAuthStore } from '../stores/useAuthStore'
 import { LoginForm } from './LoginForm'
 import { SocialLoginButton } from './SocialLoginButton'
 import { AUTH_MESSAGES } from '../constants/auth.constants'
 import { BrandLogo, ThemeToggle } from '../../../shared'
+import { RESET_SUCCESS_MESSAGE } from '../services/passwordRecovery'
 
 type SuccessSource = 'password' | 'google' | null
 
-export function LoginPage() {
+export function LoginPage({ passwordResetComplete = false }: { passwordResetComplete?: boolean }) {
   const loginWithGoogle = useAuthStore((state) => state.loginWithGoogle)
   const isLoading = useAuthStore((state) => state.isLoading)
   const errorMessage = useAuthStore((state) => state.errorMessage)
@@ -17,6 +18,11 @@ export function LoginPage() {
   const [isGoogleLoading, setIsGoogleLoading] = useState(false)
 
   const isGoogleSubmittingRef = useRef(false)
+  const resetMessageRef = useRef<HTMLParagraphElement>(null)
+
+  useEffect(() => {
+    if (passwordResetComplete) resetMessageRef.current?.focus()
+  }, [passwordResetComplete])
 
   const handleGoogleLogin = async () => {
     if (isLoading || isGoogleSubmittingRef.current) return
@@ -75,6 +81,11 @@ export function LoginPage() {
           </h1>
         </header>
 
+        {passwordResetComplete && (
+          <p ref={resetMessageRef} tabIndex={-1} role="status" className="mb-5 rounded-lg border border-emerald-500/40 bg-emerald-950/40 px-3 py-2.5 text-sm text-emerald-200">
+            {RESET_SUCCESS_MESSAGE}
+          </p>
+        )}
         <LoginForm
           showSuccess={successSource === 'password'}
           onLoginSuccess={() => setSuccessSource('password')}

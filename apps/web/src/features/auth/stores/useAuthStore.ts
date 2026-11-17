@@ -1,14 +1,18 @@
 import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
-import type { AuthErrorCode, AuthState, LoginCredentials, User } from '../types/auth.types'
+import { z } from 'zod'
+import type { AuthErrorCode, AuthState, LoginCredentials } from '../types/auth.types'
 import { AUTH_ERROR_CODES, AUTH_MESSAGES } from '../constants/auth.constants'
-import { apiRequest, ApiError } from '../../../api'
+import { apiRequest, ApiError, unwrapAuthResponse } from '../../../api'
 import { isMockMode } from '../../../dataMode'
 
-interface LoginResponse {
-  user: User
-  accessToken: string
-}
+const loginResponseSchema = z.object({
+  user: z.object({
+    id: z.string().min(1), email: z.string().min(1), name: z.string(),
+    avatarUrl: z.string().optional(), isEmailVerified: z.boolean().optional(),
+  }).passthrough(),
+  accessToken: z.string().min(1),
+})
 
 export const useAuthStore = create<AuthState>()(
   persist(
@@ -23,7 +27,7 @@ export const useAuthStore = create<AuthState>()(
       login: async (credentials: LoginCredentials): Promise<boolean> => {
         set({ isLoading: true, errorMessage: null, errorCode: null })
         try {
-          const session = await apiRequest<LoginResponse>(
+          const payload = await apiRequest<unknown>(
             '/api/auth/login',
             {
               method: 'POST',
@@ -32,6 +36,7 @@ export const useAuthStore = create<AuthState>()(
             },
             { refreshOnUnauthorized: false },
           )
+          const session = loginResponseSchema.parse(unwrapAuthResponse(payload))
 
           set({
             user: session.user,
