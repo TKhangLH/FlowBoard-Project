@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Pencil, Trash2 } from 'lucide-react'
 import type { Board, BoardCardItem } from '../types/board.types'
 import {
   canEditChecklists,
@@ -9,18 +10,28 @@ import {
 } from './checklist'
 import { checklistApi } from './checklistApi'
 
-export function CardChecklists({ board, card }: { board: Board; card: BoardCardItem }) {
-  return <CardChecklistsContent key={card.id} board={board} cardId={card.id} />
+export function CardChecklists({ board, card, createFormOpen, onCreateFormClose }: {
+  board: Board
+  card: BoardCardItem
+  createFormOpen: boolean
+  onCreateFormClose: () => void
+}) {
+  return <CardChecklistsContent key={card.id} board={board} cardId={card.id}
+    createFormOpen={createFormOpen} onCreateFormClose={onCreateFormClose} />
 }
 
-function CardChecklistsContent({ board, cardId }: { board: Board; cardId: string }) {
+function CardChecklistsContent({ board, cardId, createFormOpen, onCreateFormClose }: {
+  board: Board
+  cardId: string
+  createFormOpen: boolean
+  onCreateFormClose: () => void
+}) {
   const editable = canEditChecklists(board)
 
   const [checklists, setChecklists] = useState<ChecklistDto[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
 
-  const [showCreateForm, setShowCreateForm] = useState(false)
   const [titleDraft, setTitleDraft] = useState('')
   const [createError, setCreateError] = useState('')
   const [creatingChecklist, setCreatingChecklist] = useState(false)
@@ -96,7 +107,7 @@ function CardChecklistsContent({ board, cardId }: { board: Board; cardId: string
       if (!isCurrentCard(requestCardId)) return
       setChecklists(prev => [...prev, created])
       setTitleDraft('')
-      setShowCreateForm(false)
+      onCreateFormClose()
     } catch (error) {
       if (!isCurrentCard(requestCardId)) return
       setCreateError(checklistErrorMessage(error))
@@ -203,21 +214,9 @@ function CardChecklistsContent({ board, cardId }: { board: Board; cardId: string
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-semibold">Danh sách kiểm tra</h3>
-        {editable && !showCreateForm && (
-          <button
-            type="button"
-            className="label-button"
-            onClick={() => {
-              setCreateError('')
-              setShowCreateForm(true)
-            }}
-          >
-            Thêm Checklist
-          </button>
-        )}
       </div>
 
-      {editable && showCreateForm && (
+      {editable && createFormOpen && (
         <form
           noValidate
           className="space-y-2 rounded-lg border p-3"
@@ -254,7 +253,7 @@ function CardChecklistsContent({ board, cardId }: { board: Board; cardId: string
               className="label-button"
               disabled={creatingChecklist}
               onClick={() => {
-                setShowCreateForm(false)
+                onCreateFormClose()
                 setCreateError('')
                 setTitleDraft('')
               }}
@@ -266,9 +265,10 @@ function CardChecklistsContent({ board, cardId }: { board: Board; cardId: string
       )}
 
       {loading && (
-        <p role="status" className="text-sm">
-          Đang tải danh sách kiểm tra...
-        </p>
+        <div role="status" aria-label="Đang tải danh sách kiểm tra" className="space-y-3">
+          <div className="h-2 w-2/3 animate-pulse rounded bg-[var(--clr-surface-badge)]" />
+          <div className="h-20 animate-pulse rounded-lg bg-[var(--clr-surface-badge)]" />
+        </div>
       )}
 
       {!loading && loadError && (
@@ -280,10 +280,6 @@ function CardChecklistsContent({ board, cardId }: { board: Board; cardId: string
             Thử lại
           </button>
         </div>
-      )}
-
-      {!loading && !loadError && checklists.length === 0 && (
-        <p className="text-sm">Thẻ chưa có danh sách kiểm tra.</p>
       )}
 
       {!loading &&
@@ -307,12 +303,34 @@ function CardChecklistsContent({ board, cardId }: { board: Board; cardId: string
             >
               <div className="flex items-center justify-between gap-2">
                 <h4 className="font-medium">{checklist.title}</h4>
-                <span
-                  data-checklist-progress={checklist.id}
-                  className="text-xs font-semibold tabular-nums"
-                >
-                  {`${checklist.progressPercentage}%`}
-                </span>
+                <div className="flex items-center gap-2">
+                  <span
+                    data-checklist-progress={checklist.id}
+                    className="text-xs font-semibold tabular-nums"
+                  >
+                    {`${checklist.progressPercentage}%`}
+                  </span>
+                  <button
+                    type="button"
+                    disabled
+                    title="Sắp có"
+                    aria-label={`Sửa checklist ${checklist.title}`}
+                    className="rounded p-1 text-[var(--clr-text-muted)] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {/* TODO(BE): Cần API cập nhật tiêu đề checklist. */}
+                    <Pencil className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                  {/* TODO(BE): Cần API xóa checklist của thẻ. */}
+                  <button
+                    type="button"
+                    disabled
+                    title="Sắp có"
+                    aria-label={`Xóa checklist ${checklist.title}`}
+                    className="rounded p-1 text-[var(--clr-text-muted)] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
               </div>
 
               <div
@@ -334,21 +352,35 @@ function CardChecklistsContent({ board, cardId }: { board: Board; cardId: string
                   {checklist.items.map(item => {
                     const isToggling = Boolean(togglingItemIds[item.id])
                     return (
-                      <li key={item.id} className="flex items-center gap-2 text-sm">
-                        <label className="flex cursor-pointer items-center gap-2">
-                          <input
-                            type="checkbox"
-                            checked={item.isCompleted}
-                            disabled={!editable || isChecklistMutating || isToggling}
-                            onChange={event => {
-                              void handleToggleItem(checklist.id, item.id, event.target.checked)
-                            }}
-                          />
-                          <span className={item.isCompleted ? 'line-through opacity-75' : ''}>
-                            {item.content}
-                          </span>
-                        </label>
-                      </li>
+                    <li key={item.id} className="flex items-center justify-between gap-2 text-sm">
+                      <label className="flex min-w-0 cursor-pointer items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={item.isCompleted}
+                          disabled={!editable || isChecklistMutating || isToggling}
+                          onChange={event => {
+                            void handleToggleItem(checklist.id, item.id, event.target.checked)
+                          }}
+                        />
+                        <span className={`min-w-0 break-words ${item.isCompleted ? 'line-through opacity-75' : ''}`}>
+                          {item.content}
+                        </span>
+                      </label>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button type="button" disabled title="Sắp có"
+                          aria-label={`Sửa mục ${item.content}`}
+                          className="rounded p-1 text-[var(--clr-text-muted)] disabled:cursor-not-allowed disabled:opacity-50">
+                          {/* TODO(BE): Cần API cập nhật nội dung mục checklist. */}
+                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                        <button type="button" disabled title="Sắp có"
+                          aria-label={`Xóa mục ${item.content}`}
+                          className="rounded p-1 text-[var(--clr-text-muted)] disabled:cursor-not-allowed disabled:opacity-50">
+                          {/* TODO(BE): Cần API xóa mục checklist. */}
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </li>
                     )
                   })}
                 </ul>

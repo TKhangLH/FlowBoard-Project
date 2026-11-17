@@ -145,11 +145,10 @@ describe('PBI-015 BDD Scenarios — Quản lý Danh sách kiểm tra (Checklist)
     render(<LiveBoard />)
     fireEvent.click(screen.getByText('Thiết kế giao diện Đăng nhập'))
 
-    await waitFor(() => {
-      expect(screen.getByText('Thẻ chưa có danh sách kiểm tra.')).toBeTruthy()
-    })
+    await screen.findByRole('button', { name: 'Checklist' })
+    expect(screen.queryByText('Thẻ chưa có danh sách kiểm tra.')).toBeNull()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Thêm Checklist' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Checklist' }))
     const titleInput = screen.getByLabelText('Tiêu đề Checklist')
     fireEvent.change(titleInput, { target: { value: 'Thiết kế UI' } })
     fireEvent.click(screen.getByRole('button', { name: 'Thêm' }))
@@ -319,14 +318,15 @@ describe('PBI-015 BDD Scenarios — Quản lý Danh sách kiểm tra (Checklist)
     render(<LiveBoard />)
     fireEvent.click(screen.getByText('Thiết kế giao diện Đăng nhập'))
 
-    await screen.findByText('Thẻ chưa có danh sách kiểm tra.')
+    await screen.findByRole('button', { name: 'Checklist' })
+    expect(screen.queryByText('Thẻ chưa có danh sách kiểm tra.')).toBeNull()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Thêm Checklist' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Checklist' }))
     fireEvent.change(screen.getByLabelText('Tiêu đề Checklist'), { target: { value: 'Thiết kế UI' } })
     fireEvent.click(screen.getByRole('button', { name: 'Thêm' }))
     await screen.findByRole('heading', { name: 'Thiết kế UI' })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Thêm Checklist' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Checklist' }))
     fireEvent.change(screen.getByLabelText('Tiêu đề Checklist'), {
       target: { value: 'Phát triển Backend' },
     })
@@ -357,8 +357,10 @@ describe('Phân quyền, khóa thao tác đang gửi, xử lý lỗi và đổi 
     fireEvent.click(screen.getByText('Thiết kế giao diện Đăng nhập'))
 
     await screen.findByRole('heading', { name: 'Thiết kế UI' })
-    expect(screen.queryByRole('button', { name: 'Thêm Checklist' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Checklist' })).toBeTruthy()
+    expect(screen.queryByLabelText('Tiêu đề Checklist')).toBeNull()
     expect(screen.queryByLabelText('Thêm mục vào Thiết kế UI')).toBeNull()
+    expect((screen.getByRole('button', { name: 'Xóa checklist Thiết kế UI' }) as HTMLButtonElement).disabled).toBe(true)
 
     const checkbox = screen.getByRole('checkbox', { name: 'Vẽ wireframe' }) as HTMLInputElement
     expect(checkbox.disabled).toBe(true)
@@ -390,9 +392,10 @@ describe('Phân quyền, khóa thao tác đang gửi, xử lý lỗi và đổi 
 
     render(<LiveBoard />)
     fireEvent.click(screen.getByText('Thiết kế giao diện Đăng nhập'))
-    await screen.findByText('Thẻ chưa có danh sách kiểm tra.')
+    await screen.findByRole('button', { name: 'Checklist' })
+    expect(screen.queryByText('Thẻ chưa có danh sách kiểm tra.')).toBeNull()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Thêm Checklist' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Checklist' }))
     const input = screen.getByLabelText('Tiêu đề Checklist') as HTMLInputElement
 
     // Validate rỗng không gọi API
@@ -692,17 +695,18 @@ describe('Phân quyền, khóa thao tác đang gửi, xử lý lỗi và đổi 
       <CardDetailsModal board={board} card={serverCard} onClose={() => {}} />,
     )
 
-    await screen.findByText('Thẻ chưa có danh sách kiểm tra.')
+    await screen.findByRole('button', { name: 'Checklist' })
+    expect(screen.queryByText('Thẻ chưa có danh sách kiểm tra.')).toBeNull()
 
     // Tạo 2 checklist trên cùng thẻ
-    fireEvent.click(screen.getByRole('button', { name: 'Thêm Checklist' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Checklist' }))
     fireEvent.change(screen.getByLabelText('Tiêu đề Checklist'), {
       target: { value: 'Nghiệm thu PBI-015' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Thêm' }))
     await screen.findByRole('heading', { name: 'Nghiệm thu PBI-015' })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Thêm Checklist' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Checklist' }))
     fireEvent.change(screen.getByLabelText('Tiêu đề Checklist'), {
       target: { value: 'Checklist Phụ' },
     })
@@ -755,7 +759,8 @@ describe('Phân quyền, khóa thao tác đang gửi, xử lý lỗi và đổi 
     secondRender.rerender(
       <CardDetailsModal board={makeBoard('Observer')} card={serverCard} onClose={() => {}} />,
     )
-    expect(screen.queryByRole('button', { name: 'Thêm Checklist' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Checklist' })).toBeTruthy()
+    expect(screen.queryByLabelText('Tiêu đề Checklist')).toBeNull()
     expect(screen.queryByLabelText('Thêm mục vào Nghiệm thu PBI-015')).toBeNull()
     expect((within(reopenedCk1).getByRole('checkbox', { name: 'Mục 1' }) as HTMLInputElement).disabled).toBe(true)
     expect(fetchSpy).toHaveBeenCalled()

@@ -1,21 +1,31 @@
 import { useEffect, useId, useRef } from 'react'
 import type { ReactNode } from 'react'
+import { X } from 'lucide-react'
 import './Modal.css'
 
 /** Native modal supplies focus trapping, inert background and Escape semantics. */
-export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Modal({ title, onClose, children, className, hideHeader = false }: {
+  title: string; onClose: () => void; children: ReactNode; className?: string; hideHeader?: boolean
+}) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
   useEffect(() => {
     const dialog = ref.current!
-    const previous = document.activeElement
+    const previousActiveElement = document.activeElement
     dialog.showModal()
     return () => {
       dialog.close()
-      if (previous instanceof HTMLElement && previous.isConnected) previous.focus()
+      if (previousActiveElement instanceof HTMLElement && previousActiveElement.isConnected) previousActiveElement.focus()
     }
   }, [])
-  return <dialog ref={ref} className="flow-modal" aria-labelledby={titleId} aria-modal="true"
+  const isCardModal = className?.split(/\s+/).includes('flow-modal--card') ?? false
+  return <dialog ref={ref} className={`flow-modal ${className ?? ''}`} aria-labelledby={titleId} aria-modal="true"
+    onClick={event => {
+      if (event.target !== event.currentTarget) return
+      if (isCardModal) { onClose(); return }
+      const bounds = event.currentTarget.getBoundingClientRect()
+      if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) onClose()
+    }}
     onKeyDown={event => {
       if (event.key !== 'Tab') return
       const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href], [tabindex]'))
@@ -26,10 +36,15 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus() }
     }}
     onCancel={event => { event.preventDefault(); onClose() }}>
-    <header className="mb-5 flex items-start justify-between gap-4">
-      <h2 id={titleId} className="text-xl font-semibold [overflow-wrap:anywhere]">{title}</h2>
-      <button type="button" className="label-button shrink-0" autoFocus onClick={onClose} aria-label="Đóng cửa sổ">Đóng</button>
-    </header>
-    {children}
+    <div className={isCardModal ? 'flow-modal__panel' : undefined}>
+      <h2 id={titleId} className="sr-only">{title}</h2>
+      {!hideHeader && <header className="mb-5 flex items-start justify-between gap-4">
+        <h2 className="text-xl font-semibold [overflow-wrap:anywhere]">{title}</h2>
+        <button type="button" className="label-button shrink-0" onClick={onClose} aria-label="Đóng cửa sổ">
+          <X className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </header>}
+      {children}
+    </div>
   </dialog>
 }

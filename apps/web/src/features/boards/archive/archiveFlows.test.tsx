@@ -148,8 +148,7 @@ async function mount() {
   await waitFor(() => expect(useArchiveStore.getState().boards[boardId]?.catalogReady).toBe(true))
 }
 async function openArchived() {
-  fireEvent.click(screen.getByText('Menu Board'))
-  fireEvent.click(screen.getByRole('button', { name: 'Mục đã lưu trữ' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Mở mục đã lưu trữ' }))
   await waitFor(() => expect(useArchiveStore.getState().boards[boardId]?.loading).toBe(false))
   return screen.getByRole('dialog', { name: 'Mục đã lưu trữ' })
 }
@@ -158,8 +157,10 @@ function archiveButton(kind: Kind) {
     fireEvent.click(screen.getByRole('button', { name: 'Mở thẻ Target' }))
     return within(screen.getByRole('dialog', { name: 'Chi tiết thẻ: Target' })).getByRole('button', { name: 'Lưu trữ thẻ' })
   }
+  const menu = screen.getByLabelText('Menu List Todo').closest('details')
+  if (!menu) throw new Error('Không tìm thấy menu danh sách Todo.')
   fireEvent.click(screen.getByLabelText('Menu List Todo'))
-  return within(screen.getByRole('region', { name: 'Todo' })).getByRole('button', { name: 'Lưu trữ List' })
+  return within(menu).getByRole('button', { name: 'Lưu trữ List' })
 }
 function prepareRestore(kind: Kind) {
   archived = archivedPayload(board(), kind)
@@ -210,7 +211,10 @@ describe('PBI-035 pending and failed writes', () => {
     patch = () => pending.promise
     await mount()
     const dialog = await openArchived()
-    const button = within(dialog).getByRole('button', { name: scenario.kind === 'card' ? 'Khôi phục thẻ Target' : 'Khôi phục List Todo' })
+    if (scenario.kind === 'list') fireEvent.click(within(dialog).getByRole('tab', { name: /Danh sách/ }))
+    const button = within(dialog).getByRole('button', {
+      name: scenario.kind === 'card' ? 'Gửi về bảng thẻ Target' : 'Gửi về bảng danh sách Todo',
+    })
     const before = currentBoard()
     const dataBefore = useArchiveStore.getState().boards[boardId].data
     const requestsBefore = fetcher.mock.calls.length
@@ -218,14 +222,14 @@ describe('PBI-035 pending and failed writes', () => {
     fireEvent.click(button)
     fireEvent.click(button)
     expect(button.hasAttribute('disabled')).toBe(true)
-    expect(within(dialog).getByText('Target')).toBeDefined()
+    expect(within(dialog).getByText(scenario.kind === 'card' ? 'Target' : 'Todo')).toBeDefined()
     expect(currentBoard()).toBe(before)
     expect(useArchiveStore.getState().boards[boardId].data).toBe(dataBefore)
     expect(patches()).toHaveLength(1)
     await act(async () => { pending.resolve(failure(scenario.status, scenario.code)) })
 
     await screen.findAllByText(scenario.message)
-    expect(within(dialog).getByText('Target')).toBeDefined()
+    expect(within(dialog).getByText(scenario.kind === 'card' ? 'Target' : 'Todo')).toBeDefined()
     expect(currentBoard()).toBe(before)
     expect(useArchiveStore.getState().boards[boardId].data).toBe(dataBefore)
     expect(button.hasAttribute('disabled')).toBe(false)
@@ -238,7 +242,11 @@ describe('PBI-035 confirmed writes and authoritative refresh', () => {
     if (!isArchived) prepareRestore('list')
     await mount()
     const button = isArchived ? archiveButton('list')
-      : within(await openArchived()).getByRole('button', { name: 'Khôi phục List Todo' })
+      : await (async () => {
+        const dialog = await openArchived()
+        fireEvent.click(within(dialog).getByRole('tab', { name: /Danh sách/ }))
+        return within(dialog).getByRole('button', { name: 'Gửi về bảng danh sách Todo' })
+      })()
     const pendingPatch = deferred<Response>()
     const pendingActive = deferred<Response>()
     const pendingArchived = deferred<Response>()
@@ -326,8 +334,9 @@ describe('PBI-035 permissions and Board isolation', () => {
     fireEvent.click(within(detail).getByRole('button', { name: 'Đóng cửa sổ' }))
     const dialog = await openArchived()
     expect(within(dialog).getByText('Target')).toBeDefined()
+    fireEvent.click(within(dialog).getByRole('tab', { name: /Danh sách/ }))
     expect(within(dialog).getByText('Todo')).toBeDefined()
-    expect(within(dialog).queryByRole('button', { name: /Khôi phục/ })).toBeNull()
+    expect(within(dialog).queryByRole('button', { name: /Gửi về bảng/ })).toBeNull()
     expect(fetcher.mock.calls.some(([path, init]) => path === `/api/boards/${boardId}/archived` && init.method === 'GET')).toBe(true)
     const callsBefore = fetcher.mock.calls.length
     for (const kind of ['card', 'list'] as const) {
@@ -372,7 +381,7 @@ describe('PBI-035 permissions and Board isolation', () => {
     expect(useBoardStore.getState().currentBoardId).toBe(otherBoardId)
     expect(useBoardStore.getState().getBoardById(otherBoardId)).toBe(boardBBefore)
     expect(useArchiveStore.getState().boards[otherBoardId]).toBe(archiveBBefore)
-    expect(screen.getByRole('region', { name: 'Board B list' })).toBeDefined()
+    expect(screen.getByRole('region', { name: `Các danh sách của bảng Synthetic Board ${otherBoardId}` })).toBeDefined()
     expect(screen.queryByRole('button', { name: 'Mở thẻ Target' })).toBeNull()
   })
 })

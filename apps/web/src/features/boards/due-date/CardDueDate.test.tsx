@@ -6,6 +6,7 @@ import type { Board } from '../types/board.types'
 import { KanbanBoard } from '../components/KanbanBoard'
 import { dueDateData } from './dueDateData'
 import { DUE_DATE_ERROR, DUE_DATE_UNSAVED, parseDueDate } from './dueDate'
+import { DueDateBadge } from './DueDateBadge'
 import { boardMoveController } from '../dnd/storePort'
 import { intentAt } from '../dnd/model'
 import { useDueDate } from './useDueDate'
@@ -24,7 +25,9 @@ function LiveBoard() {
   return <KanbanBoard board={current} onBack={() => {}} />
 }
 function openEditor() {
-  fireEvent.click(screen.getByRole('button', { name: 'Mở chi tiết thẻ Alpha' }))
+  const cardElement = screen.getByText('Alpha').closest('li')
+  if (!cardElement) throw new Error('Không tìm thấy bề mặt thẻ Alpha.')
+  fireEvent.click(cardElement)
   fireEvent.click(screen.getByRole('button', { name: 'Ngày hết hạn' }))
 }
 function fill(date = input.date, time = input.time) {
@@ -106,7 +109,7 @@ describe('due date on the real Card details shell', () => {
     await submit()
     expect(screen.getAllByText('31/12/2026 10:00')).toHaveLength(2)
     fireEvent.click(screen.getByRole('button', { name: 'Ngày hết hạn' }))
-    await submit('Xóa ngày hết hạn')
+    await submit('Xóa')
     expect(document.querySelectorAll('[data-due-date]')).toHaveLength(0)
     expect(document.querySelector('[data-card-overdue="true"]')).toBeNull()
     expect(screen.getAllByText('Bug', { exact: false })).toHaveLength(2)
@@ -130,7 +133,7 @@ describe('due date on the real Card details shell', () => {
     act(() => useBoardStore.setState({ boards: [{ ...board(), role: 'Observer' }] }))
     expect(screen.queryByRole('button', { name: 'Lưu' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Ngày hết hạn' })).toBeNull()
-    expect(within(screen.getByRole('dialog')).getByText('30/12/2026 17:00')).toBeTruthy()
+    expect(within(screen.getByRole('dialog', { name: 'Chi tiết thẻ: Alpha' })).getByText('30/12/2026 17:00')).toBeTruthy()
   })
   it('uses a fixed clock before/at/after the deadline and clears warning when date is removed', async () => {
     vi.useFakeTimers()
@@ -182,6 +185,16 @@ describe('due date on the real Card details shell', () => {
 })
 
 describe('deadline lifecycle', () => {
+  it('marks deadlines within 24 hours as upcoming, not those further away', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-30T00:00:00.000Z'))
+    const soon = render(<DueDateBadge value="2026-12-30T23:00:00.000Z" overdue={false} />)
+    expect(soon.container.querySelector('[data-due-status="upcoming"]')).not.toBeNull()
+    soon.unmount()
+    const later = render(<DueDateBadge value="2026-12-31T01:00:00.000Z" overdue={false} />)
+    expect(later.container.querySelector('[data-due-status="normal"]')).not.toBeNull()
+  })
+
   it('refreshes on tab visibility/window focus and cleans timers/listeners on unmount', () => {
     vi.useFakeTimers()
     const deadline = Date.parse(parseDueDate(input)!)

@@ -6,10 +6,13 @@ import { useArchiveState, useArchiveStore } from './archiveStore'
 
 export function ArchiveButton({ boardId, kind, id }: { boardId: string; kind: 'card' | 'list'; id: string }) {
   const state = useArchiveState(boardId)
-  return <button type="button" className="label-button" disabled={state.pending || state.loading || state.needsRefresh}
-    onClick={() => void useArchiveStore.getState().mutate(boardId, kind, id, true)}>
-    {state.pending ? 'Đang gửi…' : kind === 'card' ? 'Lưu trữ thẻ' : 'Lưu trữ List'}
-  </button>
+  return <>
+    <button type="button" className="label-button" disabled={state.pending || state.loading || state.needsRefresh}
+      onClick={() => void useArchiveStore.getState().mutate(boardId, kind, id, true)}>
+      {state.pending ? 'Đang gửi…' : kind === 'card' ? 'Lưu trữ thẻ' : 'Lưu trữ List'}
+    </button>
+    {state.error && <p role="alert" className="mt-1 text-xs text-rose-400">{state.error}</p>}
+  </>
 }
 
 export function ArchiveStatus({ boardId, showLoading = true }: { boardId: string; showLoading?: boolean }) {

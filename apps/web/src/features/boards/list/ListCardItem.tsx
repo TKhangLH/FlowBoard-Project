@@ -16,7 +16,8 @@ interface ListCardItemProps {
 
 export function ListCardItem({ card, list, board }: ListCardItemProps) {
   const { openCard } = useContext(CardDetailsContext)
-  const overdue = useDueDate(card.dueDate, isDoneList(list))
+  const done = isDoneList(list)
+  const overdue = useDueDate(card.dueDate, done)
   const labels = labelsForCard(board, card)
 
   return (
@@ -53,7 +54,7 @@ export function ListCardItem({ card, list, board }: ListCardItemProps) {
           </div>
         )}
 
-        {card.dueDate && <DueDateBadge value={card.dueDate} overdue={overdue} />}
+        {card.dueDate && <DueDateBadge value={card.dueDate} overdue={overdue} isDone={done} />}
 
         {card.assignees && card.assignees.length > 0 && (
           <div className="!mt-0">

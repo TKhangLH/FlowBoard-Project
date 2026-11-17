@@ -12,9 +12,11 @@ export function MemberAvatar({ member }: { member: CardAssignee }) {
   </span>
 }
 
-export function AssigneeAvatars({ members = [] }: { members?: CardAssignee[] }) {
+export function AssigneeAvatars({ members = [], className = 'mt-3 flex flex-wrap gap-1' }: {
+  members?: CardAssignee[]; className?: string
+}) {
   if (!members.length) return null
-  return <ul aria-label="Thành viên phụ trách" className="mt-3 flex flex-wrap gap-1">
+  return <ul aria-label="Thành viên phụ trách" className={className}>
     {members.map(member => <li key={member.id}><MemberAvatar member={member} /></li>)}
   </ul>
 }

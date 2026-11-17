@@ -8,11 +8,11 @@ import { createCardSchema } from '../schemas/cardSchema'
 export function CardTitleEditor({ board, card, onSaved }: {
   board: Board; card: BoardCardItem; onSaved: () => void
 }) {
-  const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(card.title)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const busy = useRef(false)
+  const cancelBlur = useRef(false)
   const active = useRef(false)
   useEffect(() => { active.current = true; return () => { active.current = false } }, [])
   const editable = canBoard(normalizeBoardRole(board.role), 'card:update') && !isMockMode()
@@ -22,13 +22,13 @@ export function CardTitleEditor({ board, card, onSaved }: {
     const list = board.lists.find(item => item.cards.some(value => value.id === card.id))
     const parsed = createCardSchema.safeParse({ title: draft, boardId: board.id, listId: list?.id })
     if (!parsed.success) { setError(parsed.error.issues[0].message); return }
-    if (parsed.data.title === card.title) { setEditing(false); return }
+    if (parsed.data.title === card.title) { setDraft(card.title); setError(''); return }
     busy.current = true
     setPending(true); setError('')
     try {
       const result = await useBoardStore.getState().renameCard(board.id, card.id, parsed.data.title)
       if (!active.current) return
-      if (result.success) { setEditing(false); onSaved() }
+      if (result.success) { setDraft(parsed.data.title); onSaved() }
       else setError(result.error || 'Không thể đổi tên thẻ. Vui lòng thử lại.')
     } catch {
       if (active.current) setError('Không thể đổi tên thẻ. Vui lòng thử lại.')
@@ -38,19 +38,30 @@ export function CardTitleEditor({ board, card, onSaved }: {
     }
   }
 
-  if (!editable) return null
-  return <section aria-label="Tên thẻ" className="mb-5 space-y-3">
-    {!editing && <button type="button" className="label-button" onClick={() => {
-      setDraft(card.title); setError(''); setEditing(true)
-    }}>Đổi tên thẻ</button>}
-    {editing && <form onSubmit={event => { event.preventDefault(); void save() }}>
-      <fieldset disabled={pending} aria-busy={pending} className="space-y-2">
-        <label>Tên thẻ<input autoFocus className="label-input" value={draft} onChange={event => setDraft(event.target.value)} /></label>
-        {error && <p role="alert">{error}</p>}
-        {pending && <p role="status">Đang lưu tên thẻ…</p>}
-        <button type="submit" className="label-button">Lưu tên thẻ</button>
-        <button type="button" className="label-button" onClick={() => setEditing(false)}>Hủy đổi tên</button>
-      </fieldset>
-    </form>}
+  return <section aria-label="Tên thẻ" className="min-w-0 flex-1">
+    <input
+      aria-label="Tên thẻ"
+      className="w-full min-w-0 rounded border border-transparent bg-transparent px-1 py-1 text-xl font-semibold text-[var(--clr-text)] outline-none focus:border-[var(--clr-border-input-hover)] focus:ring-2 focus:ring-[var(--clr-accent-soft-border)]"
+      value={draft}
+      readOnly={!editable || pending}
+      onChange={event => { setDraft(event.target.value); setError('') }}
+      onBlur={() => {
+        if (cancelBlur.current) { cancelBlur.current = false; return }
+        void save()
+      }}
+      onKeyDown={event => {
+        if (event.key === 'Enter') { event.preventDefault(); void save() }
+        if (event.key === 'Escape') {
+          event.preventDefault()
+          cancelBlur.current = true
+          setDraft(card.title)
+          setError('')
+          event.currentTarget.blur()
+        }
+      }}
+      maxLength={100}
+    />
+    {error && <p role="alert" className="mt-1 text-sm text-red-400">{error}</p>}
+    {pending && <p role="status" className="mt-1 text-xs text-[var(--clr-text-muted)]">Đang lưu tên thẻ…</p>}
   </section>
 }
