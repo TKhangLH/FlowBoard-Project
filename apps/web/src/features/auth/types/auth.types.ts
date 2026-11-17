@@ -11,10 +11,18 @@ export interface LoginCredentials {
   password: string
 }
 
+export interface RegisterCredentials {
+  fullName: string
+  email: string
+  password: string
+  confirmPassword?: string
+}
+
 export type AuthErrorCode =
   | 'INVALID_CREDENTIALS'
   | 'UNVERIFIED_ACCOUNT'
   | 'GOOGLE_NOT_LINKED'
+  | 'EMAIL_ALREADY_EXISTS'
   | 'UNKNOWN_ERROR'
 
 export interface AuthState {
@@ -27,6 +35,7 @@ export interface AuthState {
 
   // Actions
   login: (credentials: LoginCredentials) => Promise<boolean>
+  register: (credentials: RegisterCredentials) => Promise<boolean>
   loginWithGoogle: () => Promise<boolean>
   logout: () => Promise<void>
   clearError: () => void

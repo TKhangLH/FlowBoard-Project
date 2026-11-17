@@ -1,17 +1,34 @@
 import { isMockMode } from './dataMode'
 import { mockApiRequest } from './mock/mockApi'
 
+const API_BASE_URL = (
+  (import.meta as { env?: { VITE_API_URL?: string } }).env?.VITE_API_URL ?? ''
+)
+  .trim()
+  .replace(/\/+$/, '')
+
+export function resolveApiUrl(path: string): string {
+  if (!API_BASE_URL || /^https?:\/\//i.test(path)) return path
+  return `${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`
+}
+
 export class ApiError extends Error {
   readonly status: number
+  readonly code?: string
+  readonly details?: unknown
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, code?: string, details?: unknown) {
     super(message)
     this.name = 'ApiError'
     this.status = status
+    this.code = code
+    this.details = details
   }
 }
 
 interface ApiRequestOptions {
+  isSessionCurrent?: () => boolean
+  refreshScope?: unknown
   accessToken?: string | null
   onAccessToken?: (token: string) => void
   onUnauthorized?: () => void
@@ -19,55 +36,80 @@ interface ApiRequestOptions {
 }
 
 interface ErrorPayload {
+  code?: unknown
   message?: unknown
-  error?: { message?: unknown } | null
+  details?: unknown
 }
 
-let refreshRequest: Promise<string | null> | null = null
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
 
-// Auth success replies are flat in the old API and wrapped by the newer BE.
-// Keep this opt-in: workspace/board callers already handle their own data field.
+const refreshRequests = new Map<unknown, Promise<string | null>>()
+
+// Keep Auth compatibility local; other callers own their data envelopes.
 export function unwrapAuthResponse(payload: unknown): unknown {
-  return typeof payload === 'object' && payload !== null && 'data' in payload
-    ? payload.data : payload
+  return isRecord(payload) && 'data' in payload ? payload.data : payload
 }
 
-async function refreshAccessToken(): Promise<string | null> {
+async function refreshAccessToken(scope?: unknown): Promise<string | null> {
+  let refreshRequest = refreshRequests.get(scope)
   if (!refreshRequest) {
-    refreshRequest = fetch('/api/auth/refresh', {
+    refreshRequest = fetch(resolveApiUrl('/api/auth/refresh'), {
       method: 'POST',
       credentials: 'include',
     })
       .then(async (response) => {
         if (!response.ok) return null
-        const payload = unwrapAuthResponse(await response.json())
+        const session = unwrapAuthResponse(await response.json())
         if (
-          typeof payload === 'object' &&
-          payload !== null &&
-          'accessToken' in payload &&
-          typeof payload.accessToken === 'string' && payload.accessToken.length > 0
+          isRecord(session) &&
+          'accessToken' in session &&
+          typeof session.accessToken === 'string' && session.accessToken.length > 0
         ) {
-          return payload.accessToken
+          return session.accessToken
         }
         throw new Error('API refresh response did not contain an access token.')
       })
       .finally(() => {
-        refreshRequest = null
+        refreshRequests.delete(scope)
       })
+    refreshRequests.set(scope, refreshRequest)
   }
 
   return refreshRequest
 }
 
 async function toApiError(response: Response): Promise<ApiError> {
-  const contentType = response.headers.get('content-type') ?? ''
-  if (contentType.includes('application/json')) {
-    const payload: ErrorPayload = await response.json()
-    const message = payload.message ?? payload.error?.message
-    if (typeof message === 'string') {
-      return new ApiError(message, response.status)
+  try {
+    const rawText = await response.text()
+    if (rawText) {
+      const parsed: unknown = (() => {
+        try {
+          return JSON.parse(rawText)
+        } catch {
+          return rawText
+        }
+      })()
+
+      if (isRecord(parsed)) {
+        const payload = (isRecord(parsed.error) ? parsed.error : parsed) as ErrorPayload
+        const message = payload.message
+        if (typeof message === 'string' && message.trim()) {
+          return new ApiError(message, response.status,
+            typeof payload.code === 'string' ? payload.code : undefined,
+            payload.details)
+        }
+      }
+
+      if (typeof parsed === 'string' && parsed.trim()) {
+        return new ApiError(parsed.trim(), response.status)
+      }
     }
+  } catch {
+    // Ignore body parsing issues and fall back to the generic status message below.
   }
+
   return new ApiError(`Yêu cầu API thất bại (${response.status}).`, response.status)
 }
 
@@ -76,25 +118,37 @@ export async function apiRequest<T>(
   init: RequestInit = {},
   options: ApiRequestOptions = {},
 ): Promise<T> {
+  const checkSession = () => {
+    if (options.isSessionCurrent && !options.isSessionCurrent()) {
+      throw new ApiError('Phiên đăng nhập đã thay đổi. Vui lòng thử lại.', 409, 'SESSION_CHANGED')
+    }
+  }
   const send = (accessToken?: string | null) => {
+    checkSession()
     const headers = new Headers(init.headers)
     if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`)
 
     const requestInit = { ...init, headers, credentials: 'include' as const }
-    return isMockMode() ? mockApiRequest(path, requestInit) : fetch(path, requestInit)
+    return isMockMode()
+      ? mockApiRequest(path, requestInit)
+      : fetch(resolveApiUrl(path), requestInit)
   }
 
   let response = await send(options.accessToken)
+  checkSession()
   if (response.status === 401 && options.refreshOnUnauthorized !== false) {
-    const refreshedToken = await refreshAccessToken()
+    const refreshedToken = await refreshAccessToken(options.refreshScope)
+    checkSession()
     if (refreshedToken) {
       options.onAccessToken?.(refreshedToken)
       response = await send(refreshedToken)
+      checkSession()
     }
   }
 
   if (!response.ok) {
     const error = await toApiError(response)
+    checkSession()
     if (error.status === 401) options.onUnauthorized?.()
     throw error
   }

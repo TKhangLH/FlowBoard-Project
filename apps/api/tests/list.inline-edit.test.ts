@@ -149,7 +149,7 @@ describe('[PBI-023] API Sửa nhanh tên cột Inline (PATCH /api/lists/:id)', (
       });
 
       expect(response.statusCode).toBe(400);
-      expect(response.json().message).toBe('Tên cột không được để trống hoặc chỉ chứa khoảng trắng');
+      expect(response.json().error.message).toBe('Tên cột không được để trống hoặc chỉ chứa khoảng trắng');
       expect(f.getCurrentTitle()).toBe('Cần làm');
     }
   });
@@ -164,7 +164,7 @@ describe('[PBI-023] API Sửa nhanh tên cột Inline (PATCH /api/lists/:id)', (
     });
 
     expect(response.statusCode).toBe(400);
-    expect(response.json().message).toBe('Tên danh sách quá dài, tối đa 255 ký tự');
+    expect(response.json().error.message).toBe('Tên danh sách quá dài, tối đa 255 ký tự');
     expect(f.getCurrentTitle()).toBe('Cần làm');
   });
 
@@ -178,7 +178,7 @@ describe('[PBI-023] API Sửa nhanh tên cột Inline (PATCH /api/lists/:id)', (
     });
 
     expect(response.statusCode).toBe(409);
-    expect(response.json().message).toBe('Tên danh sách đã tồn tại trong bảng này.');
+    expect(response.json().error.message).toBe('Tên danh sách đã tồn tại trong bảng này.');
     expect(f.getCurrentTitle()).toBe('Cần làm');
   });
 
@@ -192,7 +192,7 @@ describe('[PBI-023] API Sửa nhanh tên cột Inline (PATCH /api/lists/:id)', (
     });
 
     expect(response.statusCode).toBe(403);
-    expect(response.json().message).toBe('Không đủ quyền thực hiện thao tác.');
+    expect(response.json().error.message).toBe('Không đủ quyền thực hiện thao tác.');
     expect(f.getCurrentTitle()).toBe('Cần làm');
   });
 
@@ -219,7 +219,7 @@ describe('[PBI-023] API Sửa nhanh tên cột Inline (PATCH /api/lists/:id)', (
     });
 
     expect(response.statusCode).toBe(404);
-    expect(response.json().message).toBe('Không tìm thấy danh sách.');
+    expect(response.json().error.message).toBe('Không tìm thấy danh sách.');
   });
 
   it('xử lý lỗi hệ thống: trả về HTTP 500 kèm thông báo chuẩn', async () => {
@@ -236,7 +236,7 @@ describe('[PBI-023] API Sửa nhanh tên cột Inline (PATCH /api/lists/:id)', (
     });
 
     expect(response.statusCode).toBe(500);
-    expect(response.json().message).toBe('Đã xảy ra lỗi trong quá trình đổi tên. Vui lòng thử lại sau.');
+    expect(response.json().error.message).toBe('Đã xảy ra lỗi trong quá trình đổi tên. Vui lòng thử lại sau.');
   });
 });
 

@@ -1,10 +1,13 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import type { createActivityService } from '../activities/activity.service.js';
 import { BoardAuthorizationError } from '../authorization/service.js';
 import type { CardDto } from './card.contracts.js';
 import {
+  cardArchiveBodySchema,
   cardCreateBodySchema,
   cardCreateParamsSchema,
+  cardDueDateBodySchema,
   cardIdParamSchema,
   cardMoveBodySchema,
   cardMoveParamsSchema,
@@ -12,14 +15,24 @@ import {
 } from './card.schema.js';
 import { CardCreateError, type createCardService } from './card.service.js';
 import { CardMoveError } from './card.contracts.js';
+import {
+  cardListParamsSchema,
+  cardListQuerySchema,
+  type createArchivedItemsReader,
+  type createCardListReader,
+} from './card-list.js';
 
 export interface CardRoutesOptions {
   service: ReturnType<typeof createCardService<string>>;
+  activityService?: ReturnType<typeof createActivityService>;
+  readCards?: ReturnType<typeof createCardListReader>;
+  readArchivedItems?: ReturnType<typeof createArchivedItemsReader>;
 }
 
 const emptyQuerySchema = z.object({}).strict();
+const cardListPath = '/api/boards/:boardId/cards';
 
-export async function cardRoutes(app: FastifyInstance, { service }: CardRoutesOptions) {
+export async function cardRoutes(app: FastifyInstance, { service, activityService, readCards, readArchivedItems }: CardRoutesOptions) {
   if (!app.hasDecorator('authenticate')) {
     throw new Error('Card routes require existing authentication decorator');
   }
@@ -33,6 +46,7 @@ export async function cardRoutes(app: FastifyInstance, { service }: CardRoutesOp
     if (!request.userId) {
       throw new BoardAuthorizationError(401);
     }
+    if (request.routeOptions.url === cardListPath) return;
     const queryResult = emptyQuerySchema.safeParse(request.query);
     if (!queryResult.success) {
       throw new CardCreateError(400, 'VALIDATION_ERROR', 'Dữ liệu thẻ không hợp lệ.');
@@ -72,16 +86,49 @@ export async function cardRoutes(app: FastifyInstance, { service }: CardRoutesOp
     }
 
     const isMove = request.url.includes('/move');
+    const isDueDate = request.url.includes('/due-date');
+    const isArchive = request.url.includes('/archive') || request.url.includes('/restore');
     const isPatch = request.method === 'PATCH';
+    const hasSortBy = typeof (request.query as Record<string, unknown> | undefined)?.sortBy === 'string';
     return reply.code(500).send({
       code: 'INTERNAL_ERROR',
-      message: isMove
+      message: request.routeOptions.url === cardListPath
+        ? (hasSortBy
+          ? 'Đã xảy ra lỗi trong quá trình sắp xếp. Vui lòng thử lại sau.'
+          : 'Đã xảy ra lỗi khi tải danh sách thẻ. Vui lòng thử lại sau.')
+        : isArchive
+        ? 'Đã xảy ra lỗi trong quá trình lưu trữ. Vui lòng thử lại sau.'
+        : isMove
         ? 'Đã xảy ra lỗi trong quá trình di chuyển thẻ. Vui lòng thử lại sau.'
-        : (isPatch
-          ? 'Đã xảy ra lỗi trong quá trình đổi tên. Vui lòng thử lại sau.'
-          : 'Đã xảy ra lỗi trong quá trình tạo thẻ. Vui lòng thử lại sau.'),
+        : (isDueDate
+          ? 'Đã xảy ra lỗi trong quá trình cập nhật hạn chót. Vui lòng thử lại sau.'
+          : (isPatch
+            ? 'Đã xảy ra lỗi trong quá trình đổi tên. Vui lòng thử lại sau.'
+            : 'Đã xảy ra lỗi trong quá trình tạo thẻ. Vui lòng thử lại sau.')),
     });
   });
+
+  if (readCards) {
+    app.get(cardListPath, async request => {
+      const params = cardListParamsSchema.safeParse(request.params);
+      const query = cardListQuerySchema.safeParse(request.query);
+      if (!params.success || !query.success) {
+        throw new CardCreateError(400, 'VALIDATION_ERROR', 'Tham số danh sách thẻ không hợp lệ.');
+      }
+      return readCards(request.userId!, params.data.boardId.toLowerCase(), query.data);
+    });
+  }
+
+  if (readArchivedItems) {
+    app.get('/api/boards/:boardId/archived', async request => {
+      const params = cardListParamsSchema.safeParse(request.params);
+      if (!params.success) {
+        throw new CardCreateError(400, 'VALIDATION_ERROR', 'Mã bảng không hợp lệ.');
+      }
+      const data = await readArchivedItems(request.userId!, params.data.boardId.toLowerCase());
+      return { data };
+    });
+  }
 
   app.post('/api/boards/:boardId/lists/:listId/cards', async (request, reply) => {
     const paramsParsed = cardCreateParamsSchema.safeParse(request.params);
@@ -104,11 +151,25 @@ export async function cardRoutes(app: FastifyInstance, { service }: CardRoutesOp
       },
     );
 
+    if (activityService) {
+      try {
+        await activityService.logCardCreated(
+          record.id,
+          request.userId!,
+          undefined,
+          record.title,
+        );
+      } catch {
+        // Logging should not block card creation
+      }
+    }
+
     const dto: CardDto<string> = {
       id: record.id,
       listId: record.listId,
       title: record.title,
       position: record.position,
+      dueDate: record.dueDate ? record.dueDate.toISOString() : null,
       createdAt: record.createdAt.toISOString(),
       updatedAt: record.updatedAt.toISOString(),
     };
@@ -128,6 +189,16 @@ export async function cardRoutes(app: FastifyInstance, { service }: CardRoutesOp
       throw new CardCreateError(400, 'VALIDATION_ERROR', customIssue?.message ?? 'Dữ liệu thẻ không hợp lệ.');
     }
 
+    let oldTitle: string | undefined;
+    if (activityService) {
+      try {
+        const existing = await activityService.findCard(paramsParsed.data.id);
+        oldTitle = existing?.title;
+      } catch {
+        // Non-blocking
+      }
+    }
+
     const record = await service.updateTitle(
       { userId: request.userId! },
       {
@@ -136,11 +207,26 @@ export async function cardRoutes(app: FastifyInstance, { service }: CardRoutesOp
       },
     );
 
+    if (activityService && oldTitle && oldTitle !== record.title) {
+      try {
+        await activityService.logCardRenamed(
+          record.id,
+          request.userId!,
+          undefined,
+          oldTitle,
+          record.title,
+        );
+      } catch {
+        // Non-blocking
+      }
+    }
+
     const dto: CardDto<string> = {
       id: record.id,
       listId: record.listId,
       title: record.title,
       position: record.position,
+      dueDate: record.dueDate ? record.dueDate.toISOString() : null,
       createdAt: record.createdAt.toISOString(),
       updatedAt: record.updatedAt.toISOString(),
     };
@@ -169,6 +255,24 @@ export async function cardRoutes(app: FastifyInstance, { service }: CardRoutesOp
       throw new CardMoveError(400, 'VALIDATION_ERROR', 'Dữ liệu di chuyển thẻ không hợp lệ.');
     }
 
+    let oldCard: { title: string; listId: string } | undefined;
+    let fromListTitle: string | undefined;
+    let toListTitle: string | undefined;
+
+    if (activityService) {
+      try {
+        const existing = await activityService.findCard(paramsParsed.data.id);
+        if (existing) {
+          oldCard = { title: existing.title, listId: existing.listId ?? '' };
+          fromListTitle = (await activityService.findListTitle(existing.listId ?? '')) ?? undefined;
+          const targetId = bodyParsed.data.targetListId ?? bodyParsed.data.listId!;
+          toListTitle = (await activityService.findListTitle(targetId)) ?? undefined;
+        }
+      } catch {
+        // Non-blocking
+      }
+    }
+
     const record = await service.move(
       { userId: request.userId! },
       {
@@ -177,15 +281,139 @@ export async function cardRoutes(app: FastifyInstance, { service }: CardRoutesOp
       },
     );
 
+    if (activityService && oldCard && fromListTitle && toListTitle && oldCard.listId !== record.listId) {
+      try {
+        await activityService.logCardMoved(
+          record.id,
+          request.userId!,
+          undefined,
+          record.title,
+          fromListTitle,
+          toListTitle,
+        );
+      } catch {
+        // Non-blocking
+      }
+    }
+
     const dto: CardDto<string> = {
       id: record.id,
       listId: record.listId,
       title: record.title,
       position: record.position,
+      dueDate: record.dueDate ? record.dueDate.toISOString() : null,
       createdAt: record.createdAt.toISOString(),
       updatedAt: record.updatedAt.toISOString(),
     };
 
     return reply.code(200).send({ data: dto });
   });
+
+  // --- PBI-017: Cập nhật hoặc xóa hạn chót (Due date) cho thẻ ---
+  app.patch('/api/cards/:id/due-date', async (request, reply) => {
+    const paramsParsed = cardIdParamSchema.safeParse(request.params);
+    if (!paramsParsed.success) {
+      throw new CardCreateError(400, 'VALIDATION_ERROR', 'Mã thẻ không hợp lệ.');
+    }
+
+    const bodyParsed = cardDueDateBodySchema.safeParse(request.body);
+    if (!bodyParsed.success) {
+      const issue = bodyParsed.error.issues.find(i => i.path.includes('dueDate'));
+      throw new CardCreateError(400, 'VALIDATION_ERROR', issue?.message ?? 'Định dạng ngày giờ không hợp lệ.');
+    }
+
+    if (!service.updateDueDate) {
+      throw new Error('updateDueDate is not implemented on service');
+    }
+
+    let cardTitle: string | undefined;
+    if (activityService) {
+      try {
+        const existing = await activityService.findCard(paramsParsed.data.id);
+        cardTitle = existing?.title;
+      } catch {
+        // Non-blocking
+      }
+    }
+
+    const record = await service.updateDueDate(
+      { userId: request.userId! },
+      paramsParsed.data.id,
+      bodyParsed.data.dueDate,
+    );
+
+    if (activityService && cardTitle && bodyParsed.data.dueDate) {
+      try {
+        const d = new Date(bodyParsed.data.dueDate);
+        const day = String(d.getUTCDate()).padStart(2, '0');
+        const month = String(d.getUTCMonth() + 1).padStart(2, '0');
+        const year = d.getUTCFullYear();
+        const formattedDate = `${day}/${month}/${year}`;
+        await activityService.logCardDueDateUpdated(
+          record.id,
+          request.userId!,
+          undefined,
+          cardTitle,
+          formattedDate,
+        );
+      } catch {
+        // Non-blocking
+      }
+    }
+
+    const dto: CardDto<string> = {
+      id: record.id,
+      listId: record.listId,
+      title: record.title,
+      position: record.position,
+      dueDate: record.dueDate ? record.dueDate.toISOString() : null,
+      isOverdue: record.isOverdue,
+      createdAt: record.createdAt.toISOString(),
+      updatedAt: record.updatedAt.toISOString(),
+    };
+
+    return reply.code(200).send({ data: dto });
+  });
+
+  // --- PBI-035: Lưu trữ (Archive) / Khôi phục (Restore) thẻ ---
+  async function handleCardArchive(
+    request: { params: unknown; body: unknown; userId?: string | null },
+    reply: { code: (status: number) => { send: (payload: unknown) => unknown } },
+    defaultArchived: boolean,
+  ) {
+    const paramsParsed = cardIdParamSchema.safeParse(request.params);
+    if (!paramsParsed.success) {
+      throw new CardCreateError(400, 'VALIDATION_ERROR', 'Mã thẻ không hợp lệ.');
+    }
+
+    let isArchived = defaultArchived;
+    if (request.body !== undefined && request.body !== null) {
+      const bodyParsed = cardArchiveBodySchema.safeParse(request.body);
+      if (!bodyParsed.success) {
+        throw new CardCreateError(400, 'VALIDATION_ERROR', 'Dữ liệu lưu trữ thẻ không hợp lệ.');
+      }
+      isArchived = bodyParsed.data.isArchived;
+    }
+
+    if (!service.setArchived) {
+      throw new Error('setArchived is not implemented on service');
+    }
+
+    const record = await service.setArchived({ userId: request.userId! }, paramsParsed.data.id, isArchived);
+    const dto: CardDto<string> = {
+      id: record.id,
+      listId: record.listId,
+      title: record.title,
+      position: record.position,
+      dueDate: record.dueDate ? record.dueDate.toISOString() : null,
+      isArchived: record.isArchived ?? isArchived,
+      createdAt: record.createdAt.toISOString(),
+      updatedAt: record.updatedAt.toISOString(),
+    };
+
+    return reply.code(200).send({ data: dto });
+  }
+
+  app.patch('/api/cards/:id/archive', async (request, reply) => handleCardArchive(request, reply, true));
+  app.patch('/api/cards/:id/restore', async (request, reply) => handleCardArchive(request, reply, false));
 }

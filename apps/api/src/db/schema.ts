@@ -1,7 +1,39 @@
-import { sql } from 'drizzle-orm';
-import { pgTable, uuid, text, integer, timestamp, uniqueIndex, index, check, primaryKey } from 'drizzle-orm/pg-core';
+import { relations, sql } from 'drizzle-orm';
+import { pgTable, uuid, text, integer, timestamp, uniqueIndex, index, check, primaryKey, boolean, foreignKey } from 'drizzle-orm/pg-core';
 
 const time = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
+// PBI-041: durable outbox; sensitive template data is encrypted, then erased on completion.
+export const emailJobs = pgTable('email_jobs', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  jobType: text('job_type').notNull(),
+  recipient: text('recipient').notNull(),
+  payloadCiphertext: text('payload_ciphertext'),
+  status: text('status').notNull().default('pending'),
+  attempts: integer('attempts').notNull().default(0),
+  maxAttempts: integer('max_attempts').notNull(),
+  nextAttemptAt: time('next_attempt_at').notNull().defaultNow(),
+  expiresAt: time('expires_at').notNull(),
+  lockedUntil: time('locked_until'),
+  lockedBy: uuid('locked_by'),
+  idempotencyKey: text('idempotency_key').notNull(),
+  lastErrorCode: text('last_error_code'),
+  createdAt: time('created_at').notNull().defaultNow(),
+  sentAt: time('sent_at'),
+  updatedAt: time('updated_at').notNull().defaultNow(),
+}, t => [
+  uniqueIndex('email_jobs_idempotency_unique').on(t.idempotencyKey),
+  index('email_jobs_pending_idx').on(t.nextAttemptAt, t.createdAt, t.id).where(sql`${t.status} = 'pending'`),
+  index('email_jobs_lease_idx').on(t.lockedUntil, t.id).where(sql`${t.status} = 'processing'`),
+  index('email_jobs_expiry_idx').on(t.expiresAt, t.id).where(sql`${t.status} IN ('pending', 'processing')`),
+  index('email_jobs_cleanup_idx').on(t.updatedAt, t.id).where(sql`${t.status} IN ('sent', 'failed')`),
+  check('email_jobs_type_valid', sql`${t.jobType} IN ('reset_password', 'invitation')`),
+  check('email_jobs_status_valid', sql`${t.status} IN ('pending', 'processing', 'sent', 'failed')`),
+  check('email_jobs_attempts_valid', sql`${t.attempts} >= 0 AND ${t.maxAttempts} BETWEEN 1 AND 20 AND ${t.attempts} <= ${t.maxAttempts}`),
+  check('email_jobs_lease_valid', sql`(${t.status} = 'processing' AND ${t.lockedUntil} IS NOT NULL AND ${t.lockedBy} IS NOT NULL) OR (${t.status} <> 'processing' AND ${t.lockedUntil} IS NULL AND ${t.lockedBy} IS NULL)`),
+  check('email_jobs_payload_valid', sql`(${t.status} IN ('pending', 'processing') AND ${t.payloadCiphertext} IS NOT NULL) OR (${t.status} IN ('sent', 'failed') AND ${t.payloadCiphertext} IS NULL)`),
+  check('email_jobs_expiry_valid', sql`${t.expiresAt} > ${t.createdAt}`),
+]);
+
 export const users = pgTable('users', {
   id: uuid('id').defaultRandom().primaryKey(),
   fullName: text('full_name').notNull(),
@@ -114,8 +146,17 @@ export const boardMembers = pgTable('board_members', {
 export type Board = typeof boards.$inferSelect;
 export type BoardMember = typeof boardMembers.$inferSelect;
 
+export const tableViewPreferences = pgTable('table_view_preferences', {
+  boardId: uuid('board_id').notNull().references(() => boards.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  hiddenColumns: text('hidden_columns').array().notNull(),
+}, t => [
+  primaryKey({ columns: [t.boardId, t.userId] }),
+  index('idx_table_view_preferences_user').on(t.userId),
+]);
 
-// --- PBI-010 & PBI-011: Bảng List và Card ---
+
+// --- PBI-010 & PBI-011 & PBI-020: Bảng List và Card (chuẩn hóa schema & index cho đa View: lọc/sắp xếp/nhóm) ---
 export const lists = pgTable('lists', {
   id: uuid('id').defaultRandom().primaryKey(),
   boardId: uuid('board_id')
@@ -123,10 +164,13 @@ export const lists = pgTable('lists', {
     .notNull(),
   title: text('title').notNull(),
   position: integer('position').notNull().default(0),
+  isArchived: boolean('is_archived').notNull().default(false),
   createdAt: time('created_at').notNull().defaultNow(),
   updatedAt: time('updated_at').notNull().defaultNow(),
 }, t => [
   index('idx_lists_board').on(t.boardId),
+  index('idx_lists_board_position').on(t.boardId, t.position),
+  index('idx_lists_board_archived').on(t.boardId, t.isArchived),
 ]);
 
 export type List = typeof lists.$inferSelect;
@@ -137,15 +181,49 @@ export const cards = pgTable('cards', {
     .references(() => lists.id, { onDelete: 'cascade' })
     .notNull(),
   title: text('title').notNull(),
+  description: text('description'),
   position: text('position').notNull(),
+  dueDate: time('due_date'),
+  isArchived: boolean('is_archived').notNull().default(false),
   createdAt: time('created_at').notNull().defaultNow(),
   updatedAt: time('updated_at').notNull().defaultNow(),
 }, t => [
   uniqueIndex('cards_list_id_position_unique').on(t.listId, t.position),
   index('idx_cards_list_id').on(t.listId),
+  index('idx_cards_due_date').on(t.dueDate),
+  index('idx_cards_list_due_date').on(t.listId, t.dueDate),
+  index('idx_cards_list_title').on(t.listId, t.title),
+  index('idx_cards_list_created_at').on(t.listId, t.createdAt),
+  index('idx_cards_list_archived').on(t.listId, t.isArchived),
 ]);
 
 export type Card = typeof cards.$inferSelect;
+
+// --- PBI-016: Bảng CardAssignees (gán thành viên vào thẻ) ---
+export const cardAssignees = pgTable('card_assignees', {
+  cardId: uuid('card_id')
+    .references(() => cards.id, { onDelete: 'cascade' })
+    .notNull(),
+  boardId: uuid('board_id')
+    .references(() => boards.id, { onDelete: 'cascade' })
+    .notNull(),
+  userId: uuid('user_id')
+    .references(() => users.id, { onDelete: 'cascade' })
+    .notNull(),
+  assignedAt: time('assigned_at').notNull().defaultNow(),
+}, t => [
+  primaryKey({ columns: [t.cardId, t.userId] }),
+  foreignKey({
+    columns: [t.boardId, t.userId],
+    foreignColumns: [boardMembers.boardId, boardMembers.userId],
+  }).onDelete('cascade'),
+  index('idx_card_assignees_card').on(t.cardId),
+  index('idx_card_assignees_user_id').on(t.userId),
+  index('idx_card_assignees_board_user').on(t.boardId, t.userId),
+  index('idx_card_assignees_board_user_card').on(t.boardId, t.userId, t.cardId),
+]);
+
+export type CardAssignee = typeof cardAssignees.$inferSelect;
 
 // --- PBI-014: Quản lý Nhãn (Labels) cho thẻ ---
 export const labels = pgTable('labels', {
@@ -180,3 +258,156 @@ export const cardLabels = pgTable('card_labels', {
 ]);
 
 export type CardLabel = typeof cardLabels.$inferSelect;
+
+export const checklists = pgTable('checklists', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  cardId: uuid('card_id')
+    .references(() => cards.id, { onDelete: 'cascade' })
+    .notNull(),
+  title: text('title').notNull(),
+  position: integer('position').notNull().default(0),
+  createdAt: time('created_at').notNull().defaultNow(),
+  updatedAt: time('updated_at').notNull().defaultNow(),
+}, t => [
+  index('idx_checklists_card_id').on(t.cardId),
+]);
+
+export type Checklist = typeof checklists.$inferSelect;
+
+export const checklistItems = pgTable('checklist_items', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  checklistId: uuid('checklist_id')
+    .references(() => checklists.id, { onDelete: 'cascade' })
+    .notNull(),
+  content: text('content').notNull(),
+  isCompleted: boolean('is_completed').notNull().default(false),
+  position: integer('position').notNull().default(0),
+  createdAt: time('created_at').notNull().defaultNow(),
+  updatedAt: time('updated_at').notNull().defaultNow(),
+}, t => [
+  index('idx_checklist_items_checklist_id').on(t.checklistId),
+]);
+
+export type ChecklistItem = typeof checklistItems.$inferSelect;
+
+export const activityLogs = pgTable('activity_logs', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  cardId: uuid('card_id')
+    .references(() => cards.id, { onDelete: 'cascade' })
+    .notNull(),
+  actorUserId: uuid('actor_user_id')
+    .references(() => users.id, { onDelete: 'set null' }),
+  action: text('action').notNull(),
+  description: text('description').notNull(),
+  createdAt: time('created_at').notNull().defaultNow(),
+}, t => [
+  index('idx_activity_logs_card_created_at').on(t.cardId, t.createdAt),
+  index('idx_activity_logs_actor_user_id').on(t.actorUserId),
+]);
+
+export type ActivityLog = typeof activityLogs.$inferSelect;
+
+export const usersRelations = relations(users, ({ many }) => ({
+  refreshTokens: many(refreshTokens),
+  ownedWorkspaces: many(workspaces),
+  workspaceMemberships: many(workspaceMembers),
+  boardMemberships: many(boardMembers),
+  cardAssignments: many(cardAssignees),
+  activityLogs: many(activityLogs),
+}));
+
+export const refreshTokensRelations = relations(refreshTokens, ({ one }) => ({
+  user: one(users, { fields: [refreshTokens.userId], references: [users.id] }),
+}));
+
+export const workspacesRelations = relations(workspaces, ({ one, many }) => ({
+  owner: one(users, { fields: [workspaces.ownerId], references: [users.id] }),
+  members: many(workspaceMembers),
+  boards: many(boards),
+}));
+
+export const workspaceMembersRelations = relations(workspaceMembers, ({ one }) => ({
+  workspace: one(workspaces, { fields: [workspaceMembers.workspaceId], references: [workspaces.id] }),
+  user: one(users, { fields: [workspaceMembers.userId], references: [users.id] }),
+}));
+
+export const boardsRelations = relations(boards, ({ one, many }) => ({
+  workspace: one(workspaces, { fields: [boards.workspaceId], references: [workspaces.id] }),
+  members: many(boardMembers),
+  lists: many(lists),
+  labels: many(labels),
+}));
+
+export const boardMembersRelations = relations(boardMembers, ({ one }) => ({
+  board: one(boards, { fields: [boardMembers.boardId], references: [boards.id] }),
+  user: one(users, { fields: [boardMembers.userId], references: [users.id] }),
+}));
+
+export const listsRelations = relations(lists, ({ one, many }) => ({
+  board: one(boards, { fields: [lists.boardId], references: [boards.id] }),
+  cards: many(cards),
+}));
+
+export const cardsRelations = relations(cards, ({ one, many }) => ({
+  list: one(lists, { fields: [cards.listId], references: [lists.id] }),
+  labels: many(cardLabels),
+  assignees: many(cardAssignees),
+  checklists: many(checklists),
+  activityLogs: many(activityLogs),
+}));
+
+export const cardAssigneesRelations = relations(cardAssignees, ({ one }) => ({
+  card: one(cards, { fields: [cardAssignees.cardId], references: [cards.id] }),
+  user: one(users, { fields: [cardAssignees.userId], references: [users.id] }),
+  board: one(boards, { fields: [cardAssignees.boardId], references: [boards.id] }),
+}));
+
+export const labelsRelations = relations(labels, ({ one, many }) => ({
+  board: one(boards, { fields: [labels.boardId], references: [boards.id] }),
+  cards: many(cardLabels),
+}));
+
+export const cardLabelsRelations = relations(cardLabels, ({ one }) => ({
+  card: one(cards, { fields: [cardLabels.cardId], references: [cards.id] }),
+  label: one(labels, { fields: [cardLabels.labelId], references: [labels.id] }),
+}));
+
+export const checklistsRelations = relations(checklists, ({ one, many }) => ({
+  card: one(cards, { fields: [checklists.cardId], references: [cards.id] }),
+  items: many(checklistItems),
+}));
+
+export const checklistItemsRelations = relations(checklistItems, ({ one }) => ({
+  checklist: one(checklists, { fields: [checklistItems.checklistId], references: [checklists.id] }),
+}));
+
+export const activityLogsRelations = relations(activityLogs, ({ one }) => ({
+  card: one(cards, { fields: [activityLogs.cardId], references: [cards.id] }),
+  actor: one(users, { fields: [activityLogs.actorUserId], references: [users.id] }),
+}));
+
+
+// --- PBI-018: Quản lý Bình luận (Comments) trong thẻ ---
+export const cardComments = pgTable('card_comments', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  cardId: uuid('card_id')
+    .references(() => cards.id, { onDelete: 'cascade' })
+    .notNull(),
+  userId: uuid('user_id')
+    .references(() => users.id, { onDelete: 'cascade' })
+    .notNull(),
+  content: text('content').notNull(),
+  createdAt: time('created_at').notNull().defaultNow(),
+  updatedAt: time('updated_at').notNull().defaultNow(),
+}, t => [
+  index('idx_card_comments_card_id').on(t.cardId),
+  index('idx_card_comments_user_id').on(t.userId),
+  index('idx_card_comments_card_created_at').on(t.cardId, t.createdAt),
+]);
+
+export type CardComment = typeof cardComments.$inferSelect;
+
+export const cardCommentsRelations = relations(cardComments, ({ one }) => ({
+  card: one(cards, { fields: [cardComments.cardId], references: [cards.id] }),
+  user: one(users, { fields: [cardComments.userId], references: [users.id] }),
+}));

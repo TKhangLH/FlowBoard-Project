@@ -172,6 +172,7 @@ export type Attempt = typeof loginAttempts.$inferSelect;
 export interface AuthTransaction {
   lockAttempt(identifierHash: string, now: Date): Promise<Attempt>;
   findUser(email: string): Promise<User | undefined>;
+  createUser?(input: { fullName: string; email: string; passwordHash: string; now: Date }): Promise<User>;
   lockUser(id: string): Promise<User | undefined>;
   saveAttempt(attempt: Attempt): Promise<void>;
   saveLoginState(user: User): Promise<void>;

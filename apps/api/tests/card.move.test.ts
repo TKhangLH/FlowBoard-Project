@@ -166,6 +166,20 @@ describe('[PBI-012] API Kéo-thả và Di chuyển Thẻ (PATCH /api/cards/:id/m
       expect(response.json().data.listId).toBe(f.targetListId);
     });
 
+    it('accepts and persists the uppercase fractional key generated before a0', async () => {
+      const f = await fixture('Member');
+      const response = await f.app.inject({
+        method: 'PATCH',
+        url: f.url,
+        headers: f.headers,
+        payload: { targetListId: f.targetListId, position: 'Zz' },
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.json().data.position).toBe('Zz');
+      expect(f.getCurrentPosition()).toBe('Zz');
+    });
+
     it('đổi vị trí thẻ trong cùng một cột bằng Fractional Indexing (nextKey: a0)', async () => {
       const f = await fixture('Member');
       const response = await f.app.inject({
@@ -220,7 +234,7 @@ describe('[PBI-012] API Kéo-thả và Di chuyển Thẻ (PATCH /api/cards/:id/m
       });
 
       expect(response.statusCode).toBe(403);
-      expect(response.json().message).toBe('Không đủ quyền thực hiện thao tác.');
+      expect(response.json().error.message).toBe('Không đủ quyền thực hiện thao tác.');
       // Đảm bảo không ghi DB
       expect(f.getCurrentListId()).toBe(f.sourceListId);
     });
@@ -234,7 +248,7 @@ describe('[PBI-012] API Kéo-thả và Di chuyển Thẻ (PATCH /api/cards/:id/m
       });
 
       expect(response.statusCode).toBe(401);
-      expect(response.json().message).toBe('Phiên đăng nhập không hợp lệ hoặc đã hết hạn.');
+      expect(response.json().error.message).toBe('Phiên đăng nhập không hợp lệ hoặc đã hết hạn.');
     });
 
     it('chặn người dùng không phải thành viên của Board: trả về 403 Forbidden', async () => {
@@ -247,7 +261,7 @@ describe('[PBI-012] API Kéo-thả và Di chuyển Thẻ (PATCH /api/cards/:id/m
       });
 
       expect(response.statusCode).toBe(403);
-      expect(response.json().message).toBe('Không đủ quyền thực hiện thao tác.');
+      expect(response.json().error.message).toBe('Không đủ quyền thực hiện thao tác.');
     });
   });
 
@@ -262,7 +276,7 @@ describe('[PBI-012] API Kéo-thả và Di chuyển Thẻ (PATCH /api/cards/:id/m
       });
 
       expect(response.statusCode).toBe(400);
-      expect(response.json().message).toBe('Không thể di chuyển thẻ sang bảng khác.');
+      expect(response.json().error.message).toBe('Không thể di chuyển thẻ sang bảng khác.');
       expect(f.getCurrentListId()).toBe(f.sourceListId);
     });
 
@@ -278,7 +292,7 @@ describe('[PBI-012] API Kéo-thả và Di chuyển Thẻ (PATCH /api/cards/:id/m
       });
 
       expect(response.statusCode).toBe(404);
-      expect(response.json().message).toBe('Không tìm thấy thẻ.');
+      expect(response.json().error.message).toBe('Không tìm thấy thẻ.');
     });
 
     it('thất bại khi cột đích không tồn tại: trả về 404', async () => {
@@ -293,7 +307,7 @@ describe('[PBI-012] API Kéo-thả và Di chuyển Thẻ (PATCH /api/cards/:id/m
       });
 
       expect(response.statusCode).toBe(404);
-      expect(response.json().message).toBe('Không tìm thấy danh sách đích.');
+      expect(response.json().error.message).toBe('Không tìm thấy danh sách đích.');
     });
 
     it('thất bại khi payload thiếu thông tin cột đích (Zod Validation): trả về 400', async () => {
@@ -306,7 +320,7 @@ describe('[PBI-012] API Kéo-thả và Di chuyển Thẻ (PATCH /api/cards/:id/m
       });
 
       expect(response.statusCode).toBe(400);
-      expect(response.json().message).toBe('targetListId hoặc listId là bắt buộc');
+      expect(response.json().error.message).toBe('targetListId hoặc listId là bắt buộc');
     });
 
     it('thất bại khi prevKey và nextKey bị trùng nhau (Zod Validation): trả về 400', async () => {
@@ -319,7 +333,7 @@ describe('[PBI-012] API Kéo-thả và Di chuyển Thẻ (PATCH /api/cards/:id/m
       });
 
       expect(response.statusCode).toBe(400);
-      expect(response.json().message).toBe('prevKey và nextKey không được trùng nhau');
+      expect(response.json().error.message).toBe('prevKey và nextKey không được trùng nhau');
     });
 
     it('thất bại khi prevKey >= nextKey: trả về 400', async () => {
@@ -332,7 +346,7 @@ describe('[PBI-012] API Kéo-thả và Di chuyển Thẻ (PATCH /api/cards/:id/m
       });
 
       expect(response.statusCode).toBe(400);
-      expect(response.json().message).toBe('prevKey phải nhỏ hơn nextKey');
+      expect(response.json().error.message).toBe('prevKey phải nhỏ hơn nextKey');
     });
 
     it('thất bại khi param cardId không phải UUID hợp lệ: trả về 400', async () => {
@@ -345,7 +359,7 @@ describe('[PBI-012] API Kéo-thả và Di chuyển Thẻ (PATCH /api/cards/:id/m
       });
 
       expect(response.statusCode).toBe(400);
-      expect(response.json().code).toBe('VALIDATION_ERROR');
+      expect(response.json().error.code).toBe('VALIDATION_ERROR');
     });
 
     it('từ chối các trường lạ trong body với 400', async () => {
@@ -358,7 +372,7 @@ describe('[PBI-012] API Kéo-thả và Di chuyển Thẻ (PATCH /api/cards/:id/m
       });
 
       expect(response.statusCode).toBe(400);
-      expect(response.json().code).toBe('VALIDATION_ERROR');
+      expect(response.json().error.code).toBe('VALIDATION_ERROR');
     });
 
     it('bảo toàn dữ liệu và trả về 500 khi xảy ra lỗi hệ thống', async () => {
@@ -375,7 +389,7 @@ describe('[PBI-012] API Kéo-thả và Di chuyển Thẻ (PATCH /api/cards/:id/m
       });
 
       expect(response.statusCode).toBe(500);
-      expect(response.json().message).toBe('Đã xảy ra lỗi trong quá trình di chuyển thẻ. Vui lòng thử lại sau.');
+      expect(response.json().error.message).toBe('Đã xảy ra lỗi trong quá trình di chuyển thẻ. Vui lòng thử lại sau.');
     });
   });
 });

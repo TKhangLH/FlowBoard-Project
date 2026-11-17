@@ -41,6 +41,16 @@ export function createRepository(pool: Pool): Repository {
           const [row] = await dbtx.select().from(users).where(sql`lower(btrim(${users.email})) = ${email}`).for('update');
           return row;
         },
+        async createUser({ fullName, email, passwordHash, now }) {
+          const [row] = await dbtx.insert(users).values({
+            fullName,
+            email,
+            passwordHash,
+            createdAt: now,
+            updatedAt: now,
+          }).returning();
+          return row;
+        },
         async lockUser(id) {
           const [row] = await dbtx.select().from(users).where(eq(users.id, id)).for('update');
           return row;

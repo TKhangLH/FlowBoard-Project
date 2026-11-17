@@ -28,6 +28,27 @@
   --clr-text-placeholder: #6b7280;
   --clr-text-faint: #4b5563;
 
+  --clr-accent-soft-bg: rgba(99, 102, 241, 0.16);
+  --clr-accent-soft-text: #c7d2fe;
+  --clr-accent-soft-border: rgba(129, 140, 248, 0.42);
+  --clr-avatar-bg: rgba(99, 102, 241, 0.2);
+  --clr-avatar-text: #c7d2fe;
+  --clr-avatar-border: rgba(129, 140, 248, 0.48);
+  --clr-success: #34d399;
+
+  --clr-due-normal-bg: #334155;
+  --clr-due-normal-text: #e2e8f0;
+  --clr-due-normal-border: #475569;
+  --clr-due-overdue-bg: #7f1d1d;
+  --clr-due-overdue-text: #fecaca;
+  --clr-due-overdue-border: #b91c1c;
+  --clr-due-upcoming-bg: #78350f;
+  --clr-due-upcoming-text: #fde68a;
+  --clr-due-upcoming-border: #b45309;
+  --clr-due-done-bg: #14532d;
+  --clr-due-done-text: #bbf7d0;
+  --clr-due-done-border: #15803d;
+
   --clr-brand-from: #ffffff;
   --clr-brand-to: #9ca3af;
 
@@ -60,11 +81,37 @@
   --clr-text-placeholder: #94a3b8;
   --clr-text-faint: #94a3b8;
 
+  --clr-accent-soft-bg: #eef2ff;
+  --clr-accent-soft-text: #3730a3;
+  --clr-accent-soft-border: #c7d2fe;
+  --clr-avatar-bg: #e0e7ff;
+  --clr-avatar-text: #3730a3;
+  --clr-avatar-border: #a5b4fc;
+  --clr-success: #15803d;
+
+  --clr-due-normal-bg: #e2e8f0;
+  --clr-due-normal-text: #334155;
+  --clr-due-normal-border: #cbd5e1;
+  --clr-due-overdue-bg: #fee2e2;
+  --clr-due-overdue-text: #991b1b;
+  --clr-due-overdue-border: #fecaca;
+  --clr-due-upcoming-bg: #fef3c7;
+  --clr-due-upcoming-text: #92400e;
+  --clr-due-upcoming-border: #fcd34d;
+  --clr-due-done-bg: #dcfce7;
+  --clr-due-done-text: #166534;
+  --clr-due-done-border: #86efac;
+
   --clr-brand-from: #1e293b;
   --clr-brand-to: #475569;
 
   --clr-kbd-bg: #e2e8f0;
 }
+
+.due-date-badge[data-due-status='normal'] { background: var(--clr-due-normal-bg); color: var(--clr-due-normal-text); border-color: var(--clr-due-normal-border); }
+.due-date-badge[data-due-status='overdue'] { background: var(--clr-due-overdue-bg); color: var(--clr-due-overdue-text); border-color: var(--clr-due-overdue-border); }
+.due-date-badge[data-due-status='upcoming'] { background: var(--clr-due-upcoming-bg); color: var(--clr-due-upcoming-text); border-color: var(--clr-due-upcoming-border); }
+.due-date-badge[data-due-status='done'] { background: var(--clr-due-done-bg); color: var(--clr-due-done-text); border-color: var(--clr-due-done-border); }
 
 /* ─── Base ────────────────────────────────────────────────── */
 body {

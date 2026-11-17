@@ -1,20 +1,20 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { cardTitles, setupMainApp } from './main-app'
+import { cardIds, cardTitles, setupMainApp } from './main-app'
 
 const source = '# Mô tả gốc\n\nTiếng Việt.'
 const draft = '    # Code thụt đầu dòng  \n\n```ts\n  const value = 1;  \n```\n\n- [x] Đã làm\n- [ ] Chưa làm\n\n[Link ngoài](//outside.example/docs)'
 
 // Only the synthetic board created by setupMainApp is read or updated here.
 async function prepareDescription(page: Page, description: string) {
-  await page.evaluate(async value => {
+  await page.evaluate(async ({ value, targetCardId }) => {
     const modulePath = '/src/features/boards/stores/useBoardStore.ts'
     const { useBoardStore } = await import(modulePath)
     const board = useBoardStore.getState().getBoardById('synthetic-board')
     useBoardStore.setState({ boards: [{ ...board, lists: board.lists.map((list: { cards: { id: string }[] }) => ({
-      ...list, cards: list.cards.map(card => card.id === 'alpha' ? { ...card, description: value } : card),
+      ...list, cards: list.cards.map(card => card.id === targetCardId ? { ...card, description: value } : card),
     })) }] })
-  }, description)
+  }, { value: description, targetCardId: cardIds.alpha })
 }
 
 test('keyboard opening, native focus trap, Escape and draft isolation without persistence', async ({ page }) => {

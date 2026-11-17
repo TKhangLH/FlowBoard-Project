@@ -40,10 +40,13 @@ describe('login and middleware', () => {
   it('keeps health; uses Argon2id; returns the FE contract without marking email verified', async () => {
     const f = await setup();
     expect(passwordHash.startsWith('$argon2id$')).toBe(true);
-    expect((await f.app.inject('/health')).json()).toEqual({ status: 'FlowBoard API is running' });
+    expect((await f.app.inject('/health')).json()).toEqual({ data: { status: 'FlowBoard API is running' } });
+    expect((await f.app.inject('/api/missing')).json()).toEqual({
+      error: { code: 'NOT_FOUND', message: 'Không tìm thấy API.' },
+    });
     const response = await f.login(`  ${f.user.email.toUpperCase()}  `);
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual({ user: { id: f.user.id, email: f.user.email, name: f.user.fullName, isEmailVerified: false }, accessToken: expect.any(String) });
+    expect(response.json()).toEqual({ data: { user: { id: f.user.id, email: f.user.email, name: f.user.fullName, isEmailVerified: false }, accessToken: expect.any(String) } });
     expect(response.headers['cache-control']).toBe('no-store');
     expect(response.cookies.map(c => c.name)).toEqual(['refresh_token']);
     expect(response.headers['set-cookie']).toContain('HttpOnly');
@@ -52,7 +55,7 @@ describe('login and middleware', () => {
     expect(response.body).not.toContain(raw);
     expect([...f.repo.refresh.values()][0].tokenHash).toBe(digest(raw));
     expect(JSON.stringify([...f.repo.refresh.values()])).not.toContain(raw);
-    const access = response.json().accessToken;
+    const access = response.json().data.accessToken;
     const claims = await f.tokens.verify(access, 'access');
     expect(claims.exp - claims.iat).toBe(900);
     expect((await f.tokens.verify(raw, 'refresh')).exp - claims.iat).toBe(604800);
@@ -65,6 +68,9 @@ describe('login and middleware', () => {
     f.repo.users.get(f.user.id)!.passwordHash = null;
     const nullHash = await f.login();
     expect([wrong.statusCode, absent.statusCode, nullHash.statusCode]).toEqual([401, 401, 401]);
+    expect(wrong.json()).toEqual({
+      error: { code: 'UNAUTHENTICATED', message: expect.any(String) },
+    });
     expect(wrong.body).toBe(absent.body);
     expect(wrong.body).toBe(nullHash.body);
   });
@@ -81,9 +87,9 @@ describe('login and middleware', () => {
     f.repo.users.delete(f.user.id);
     expect((await f.app.inject({ url: '/fixture-protected', headers: { authorization: `Bearer ${response.json().accessToken}` } })).statusCode).toBe(401);
   });
-  it('does not add public registration, Google, reset or workspace endpoints', async () => {
+  it('does not add Google, reset or email-verify endpoints', async () => {
     const f = await setup();
-    for (const path of ['register', 'google', 'forgot-password', 'verify-email']) {
+    for (const path of ['google', 'forgot-password', 'verify-email']) {
       expect((await f.app.inject({ method: 'POST', url: `/api/auth/${path}`, headers: origin })).statusCode).toBe(404);
     }
   });
@@ -132,7 +138,7 @@ describe('account lock boundary (provisional settings)', () => {
   it('supports configurable thresholds and TTLs', async () => {
     const f = await setup({ maxFailures: 2, lockSeconds: 10, accessTtl: 30, refreshTtl: 60 });
     const session = await f.login();
-    const claims = await f.tokens.verify(session.json().accessToken, 'access');
+    const claims = await f.tokens.verify(session.json().data.accessToken, 'access');
     expect(claims.exp - claims.iat).toBe(30);
     await f.login(f.user.email, 'incorrect');
     expect((await f.login(f.user.email, 'incorrect')).headers['retry-after']).toBe('10');
@@ -152,7 +158,8 @@ describe('refresh and logout', () => {
     const other = refreshCookie(await f.login());
     const rotated = await f.refresh(first);
     expect(rotated.statusCode).toBe(200);
-    expect(Object.keys(rotated.json())).toEqual(['accessToken']);
+    expect(Object.keys(rotated.json())).toEqual(['data']);
+    expect(rotated.json().data).toEqual({ accessToken: expect.any(String) });
     expect(refreshCookie(rotated)).not.toBe(first);
     expect((await f.refresh(first)).statusCode).toBe(401);
     expect((await f.refresh(refreshCookie(rotated))).statusCode).toBe(401);
@@ -166,15 +173,16 @@ describe('refresh and logout', () => {
     const cookie = refreshCookie(session);
     const logout = () => f.app.inject({ method: 'POST', url: '/api/auth/logout', headers: { ...origin, cookie } });
     const response = await logout();
-    expect(response.statusCode).toBe(204);
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ data: null, message: 'Đăng xuất thành công.' });
     expect(response.headers['set-cookie']).toContain('Path=/');
     expect(response.headers['set-cookie']).toContain('Domain=example.invalid');
     expect(response.cookies[0].value).toBe('');
     expect((await f.refresh(cookie)).statusCode).toBe(401);
-    expect((await logout()).statusCode).toBe(204);
-    expect((await f.app.inject({ method: 'POST', url: '/api/auth/logout', headers: origin })).statusCode).toBe(204);
+    expect((await logout()).statusCode).toBe(200);
+    expect((await f.app.inject({ method: 'POST', url: '/api/auth/logout', headers: origin })).statusCode).toBe(200);
     // Access JWT remains valid until exp (documented contract).
-    expect((await f.app.inject({ url: '/fixture-protected', headers: { authorization: `Bearer ${session.json().accessToken}` } })).statusCode).toBe(200);
+    expect((await f.app.inject({ url: '/fixture-protected', headers: { authorization: `Bearer ${session.json().data.accessToken}` } })).statusCode).toBe(200);
   });
   it('rejects missing/malformed/expired refresh cookies and missing DB records', async () => {
     const f = await setup();
@@ -192,7 +200,7 @@ describe('JWT validation', () => {
   it('rejects tampering and using refresh JWT as access or access JWT as refresh', async () => {
     const f = await setup();
     const response = await f.login();
-    const access = response.json().accessToken;
+    const access = response.json().data.accessToken;
     const refresh = response.cookies[0].value;
     for (const raw of [refresh, `${access}broken`, 'broken']) {
       expect((await f.app.inject({ url: '/fixture-protected', headers: { authorization: `Bearer ${raw}` } })).statusCode).toBe(401);
@@ -259,7 +267,7 @@ describe('CSRF and database failure responses (fake repository, not DB integrati
     const response = await f.login();
     expect(response.statusCode).toBe(503);
     expect(response.headers['set-cookie']).toBeUndefined();
-    expect(response.json().accessToken).toBeUndefined();
+    expect(response.json().data).toBeUndefined();
     expect(f.repo.refresh.size).toBe(0);
   });
   it.each(['failInsert', 'failUse'] as const)('rolls back refresh state on %s', async fault => {
@@ -301,7 +309,7 @@ describe('CSRF and database failure responses (fake repository, not DB integrati
       payload: { email: user.email, password } })).statusCode).toBe(503);
     await app.close();
     expect(output).toContain('request_failed');
-    for (const value of [password, passwordHash, session.json().accessToken, session.cookies[0].value,
+    for (const value of [password, passwordHash, session.json().data.accessToken, session.cookies[0].value,
       marker, 'Synthetic write failure', user.email]) expect(output).not.toContain(value);
   });
   it('rejects malformed JSON and unsupported login content type without leaking payloads', async () => {

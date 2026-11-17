@@ -5,6 +5,7 @@ import { StrictMode } from 'react'
 import { KanbanBoard } from '../components/KanbanBoard'
 import { CardDetailModal } from '../components/CardDetailModal'
 import { useBoardStore } from '../stores/useBoardStore'
+import { useArchiveStore } from '../archive/archiveStore'
 import type { Board } from '../types/board.types'
 import * as api from '../../../api'
 import * as dataMode from '../../../dataMode'
@@ -45,6 +46,8 @@ function setRole(role: unknown) {
 }
 
 beforeEach(() => {
+  // This suite checks UI-only Markdown drafts; Archive has its own integration tests.
+  vi.spyOn(useArchiveStore.getState(), 'refresh').mockResolvedValue()
   vi.spyOn(dataMode, 'isMockMode').mockReturnValue(false)
   useBoardStore.setState({ boards: [initialBoard()], currentBoardId: 'detail-board', simulateCardError: false })
   // jsdom has no native modal behavior; browser tests verify focus trapping/Escape.
@@ -97,7 +100,7 @@ describe('Card Detail UI-only Markdown draft', () => {
     expect(within(panel).getByRole('link', { name: 'Link' }).getAttribute('rel')).toBe('noopener noreferrer')
     expect(screen.getByText('Thay đổi chưa được lưu. Đóng chi tiết sẽ bỏ bản nháp.')).toBeTruthy()
     expect(edit().value).toBe(draft)
-    expect(screen.queryByRole('button', { name: /^Lưu/ })).toBeNull()
+    expect(within(screen.getByRole('dialog')).queryByRole('button', { name: /^Lưu/ })).toBeNull()
   })
 
   it('supports tab navigation by arrows, Home and End', () => {
@@ -184,9 +187,9 @@ describe('Card Detail UI-only Markdown draft', () => {
   it.each(['edit', 'preview'])('discards the %s draft immediately on permission revocation and does not restore it after a regrant', mode => {
     render(<LiveBoard />); open(); edit('**Bí mật bản nháp**')
     if (mode === 'preview') fireEvent.click(screen.getByRole('tab', { name: 'Preview' }))
-    else screen.getByRole('textbox').focus()
+    else within(screen.getByRole('dialog')).getByRole('textbox').focus()
     setRole('Observer')
-    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(within(screen.getByRole('dialog')).queryByRole('textbox')).toBeNull()
     expect(screen.queryByRole('tab', { name: 'Edit' })).toBeNull()
     expect(screen.queryByText('Bí mật bản nháp')).toBeNull()
     expect(screen.getByRole('heading', { name: 'Mô tả gốc' })).toBeTruthy()

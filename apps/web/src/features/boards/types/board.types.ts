@@ -5,6 +5,24 @@ export interface BoardCardItem {
   title: string
   /** undefined: not loaded; null or an empty string: no description. */
   description?: string | null
+  /** Opaque ordering key returned by the Card API; absent on legacy/local Cards. */
+  position?: string
+  labelIds?: string[]
+  dueDate?: string | null
+  dueDateUnsaved?: boolean
+  assignees?: CardAssignee[]
+}
+
+export interface CardAssignee {
+  id: string
+  fullName: string
+  email: string
+  avatarUrl: string | null
+  initials: string
+}
+
+export interface AssignableMember extends CardAssignee {
+  role: string
 }
 
 export interface BoardList {
@@ -21,6 +39,14 @@ export interface Board {
   description?: string
   createdAt?: string
   lists: BoardList[]
+  labels?: BoardLabel[]
+  labelsUnsaved?: boolean
+}
+
+export interface BoardLabel {
+  id: string
+  name: string
+  color: 'red' | 'orange' | 'green' | 'blue' | 'purple' | 'gray'
 }
 
 export interface CreateBoardInput {

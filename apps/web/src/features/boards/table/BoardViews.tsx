@@ -1,0 +1,81 @@
+import { useId, type ReactNode } from 'react'
+import { TableView } from './TableView'
+import { ListView } from '../list/ListView'
+import { CalendarView } from '../calendar/CalendarView'
+import { useViewPreferenceStore } from '../stores/useViewPreferenceStore'
+
+export type ViewMode = 'kanban' | 'table' | 'list' | 'calendar'
+
+interface ViewOption {
+  id: ViewMode
+  label: string
+}
+
+const VIEW_OPTIONS: readonly ViewOption[] = [
+  { id: 'kanban', label: 'Bảng' },
+  { id: 'table', label: 'Bảng dữ liệu' },
+  { id: 'list', label: 'Danh sách' },
+  { id: 'calendar', label: 'Lịch' },
+] as const
+
+/** Integration: KanbanBoardSession supplies the open Board's id and Kanban body. */
+export function BoardViews({ boardId, children }: { boardId: string; children: ReactNode }) {
+  const view = useViewPreferenceStore((state) => state.getPreference(boardId).viewMode)
+  const setViewMode = useViewPreferenceStore((state) => state.setViewMode)
+  const setView = (mode: ViewMode) => setViewMode(boardId, mode)
+  const baseId = useId()
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, currentIndex: number) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+
+    event.preventDefault()
+    let nextIndex = currentIndex
+
+    if (event.key === 'Home') {
+      nextIndex = 0
+    } else if (event.key === 'End') {
+      nextIndex = VIEW_OPTIONS.length - 1
+    } else if (event.key === 'ArrowRight') {
+      nextIndex = (currentIndex + 1) % VIEW_OPTIONS.length
+    } else if (event.key === 'ArrowLeft') {
+      nextIndex = (currentIndex - 1 + VIEW_OPTIONS.length) % VIEW_OPTIONS.length
+    }
+
+    const nextMode = VIEW_OPTIONS[nextIndex].id
+    setView(nextMode)
+    document.getElementById(`${baseId}-${nextMode}`)?.focus()
+  }
+
+  return (
+    <>
+      <div role="tablist" aria-label="Chế độ xem Board" className="sticky top-[7.5rem] z-20 mb-4 flex flex-wrap gap-1 border-b border-[var(--clr-border)] bg-[var(--clr-surface-header)] px-4">
+        {VIEW_OPTIONS.map((option, index) => {
+          const isSelected = view === option.id
+          return (
+            <button
+              key={option.id}
+              type="button"
+              role="tab"
+              id={`${baseId}-${option.id}`}
+              aria-controls={`${baseId}-panel`}
+              aria-selected={isSelected}
+              tabIndex={isSelected ? 0 : -1}
+              className={`border-b-2 px-3 py-2 text-sm font-medium transition-colors ${isSelected ? 'border-indigo-500 text-[var(--clr-text)]' : 'border-transparent text-[var(--clr-text-muted)] hover:text-[var(--clr-text)]'}`}
+              onClick={() => setView(option.id)}
+              onKeyDown={(e) => handleKeyDown(e, index)}
+            >
+              {option.label}
+            </button>
+          )
+        })}
+      </div>
+
+      <div role="tabpanel" id={`${baseId}-panel`} aria-labelledby={`${baseId}-${view}`}>
+        {view === 'kanban' && children}
+        {view === 'table' && <TableView boardId={boardId} />}
+        {view === 'list' && <ListView boardId={boardId} />}
+        {view === 'calendar' && <CalendarView boardId={boardId} />}
+      </div>
+    </>
+  )
+}

@@ -44,6 +44,7 @@ function DragSession({ board, controller, children }: BoardDragDropProps & { con
   const root = useRef<HTMLDivElement>(null)
   const pointer = useRef<{ x: number; y: number } | null>(null)
   const gestureCancelled = useRef(false)
+  const restoreKeyboardFocus = useRef<string | null>(null)
   // Survives a Card moving to another List (and remounting). The next deliberate
   // pointer/key gesture clears it; a trailing synthetic touch click does not.
   const suppressClickUntil = useRef(0)
@@ -122,10 +123,15 @@ function DragSession({ board, controller, children }: BoardDragDropProps & { con
   const title = activeCard?.title ?? 'thẻ'
   const location = effectiveSlot ? `${board.lists.find(list => list.id === effectiveSlot.listId)?.title}, vị trí ${effectiveSlot.index + 1}` : 'ngoài vùng thả'
   return (
-    <div ref={root} onFocusCapture={event => {
-      if ((event.target as HTMLElement).matches('input, textarea, [contenteditable="true"]')) clear()
+    <div ref={root} onPointerDownCapture={() => { restoreKeyboardFocus.current = null }}
+      onKeyDownCapture={() => { restoreKeyboardFocus.current = null }} onFocusCapture={event => {
+      if ((event.target as HTMLElement).matches('input, textarea, [contenteditable="true"]')) {
+        restoreKeyboardFocus.current = null
+        clear()
+      }
     }}>
-      {state.message && <p role="status" className="mb-2 text-xs" style={{ color: 'var(--clr-text-muted)' }}>
+      {state.message && <p role={state.message.startsWith('Không thể lưu') ? 'alert' : 'status'}
+        className={state.message.startsWith('Không thể lưu') ? 'fixed bottom-4 right-4 z-50 max-w-md rounded-lg border bg-red-950 p-4 text-sm text-white shadow-lg' : 'mb-2 text-xs'}>
         {state.message}
       </p>}
       {state.phase === 'blocked' && <button type="button" className="mb-3 rounded border px-2 py-1 text-sm" onClick={() => void controller.open(board.id)}>Đồng bộ lại thứ tự</button>}
@@ -152,15 +158,38 @@ function DragSession({ board, controller, children }: BoardDragDropProps & { con
         onDragEnd={event => {
           const target = slotRef.current
           const intent = !gestureCancelled.current && !cancelled && event.over && target ? intentAt(board, String(event.active.id), target.listId, target.index) : null
+          const keyboard = event.activatorEvent instanceof KeyboardEvent
+          const focused = document.activeElement
           clear()
-          if (intent) void controller.move(intent)
+          // The keyboard sensor can finish during document capture, before the
+          // dropping key reaches our root capture handler. Arm after that event.
+          queueMicrotask(() => { restoreKeyboardFocus.current = keyboard && intent ? intent.cardId : null })
+          if (intent) void controller.move(intent).finally(() => {
+            // Pending API writes temporarily disable the activator. Restore the
+            // keyboard user's focus after it is enabled, unless they moved focus.
+            if (!keyboard) return
+            requestAnimationFrame(() => {
+              if (restoreKeyboardFocus.current !== intent.cardId) return
+              restoreKeyboardFocus.current = null
+              const active = document.activeElement
+              // dnd-kit's own restoration may focus the Card's details button.
+              // Explicit new pointer/key gestures above cancel our restoration.
+              if (active !== document.body && active !== focused
+                && !(active instanceof HTMLElement && active.closest<HTMLElement>('[data-card-id]')?.dataset.cardId === intent.cardId)) return
+              const card = Array.from(root.current?.querySelectorAll<HTMLElement>('[data-card-id]') ?? [])
+                .find(element => element.dataset.cardId === intent.cardId)
+              if (card && card.tabIndex >= 0) card.focus()
+            })
+          })
         }}>
         <DragContext.Provider value={{ boardId: board.id, canUpdateCard: canBoard(normalizeBoardRole(board.role), 'card:update'),
           enabled, activeId: effectiveActiveId, slot: effectiveSlot,
           allowNextClick: () => { if (!activeId) suppressClickUntil.current = 0 },
           suppressClick: () => Date.now() < suppressClickUntil.current,
           cancelEditingDrag: cardId => { if (activeId === cardId) clear() } }}>{children}</DragContext.Provider>
-        <DragOverlay dropAnimation={null}>{effectiveActiveId && activeCard ? <div className="rounded-lg border border-indigo-400 bg-indigo-950 p-3 text-sm text-white shadow-xl">{activeCard.title}</div> : null}</DragOverlay>
+        <DragOverlay dropAnimation={null}>{effectiveActiveId && activeCard ? <div className="w-[272px] rotate-1 rounded-lg border border-indigo-400 shadow-2xl">
+          <KanbanCard card={activeCard} boardId={board.id} canUpdate={false} />
+        </div> : null}</DragOverlay>
       </DndContext>
     </div>
   )
@@ -211,7 +240,6 @@ export function DroppableCardList({
             )
           })}
           {marker(slot)}
-          {list.cards.length === 0 && <li className="rounded-lg border border-dashed px-3 py-5 text-center text-sm" style={{ borderColor: 'var(--clr-border-subtle)', color: 'var(--clr-text-muted)' }}>Chưa có thẻ nào.</li>}
         </ul>
       </SortableContext>
     </div>
@@ -253,7 +281,7 @@ export function SortableKanbanCard({
   useEffect(() => {
     if (effectiveEditing) cancelEditingDrag(card.id)
   }, [effectiveEditing, card.id, cancelEditingDrag])
-  return <KanbanCard card={card} boardId={effectiveBoardId} canUpdate={effectiveCanUpdate}
+  return <KanbanCard card={card} boardId={effectiveBoardId} canUpdate={effectiveCanUpdate} isEditing={effectiveEditing}
     onOpenDetail={onOpenDetail}
     onEditingChange={editing => {
       setLocalEditing(editing)

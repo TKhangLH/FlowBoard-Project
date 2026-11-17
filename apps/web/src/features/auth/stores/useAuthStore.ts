@@ -1,10 +1,19 @@
 import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
 import { z } from 'zod'
-import type { AuthErrorCode, AuthState, LoginCredentials } from '../types/auth.types'
+import type { AuthErrorCode, AuthState, LoginCredentials, RegisterCredentials, User } from '../types/auth.types'
 import { AUTH_ERROR_CODES, AUTH_MESSAGES } from '../constants/auth.constants'
 import { apiRequest, ApiError, unwrapAuthResponse } from '../../../api'
 import { isMockMode } from '../../../dataMode'
+
+interface AuthSessionResponse {
+  user: User
+  accessToken: string
+}
+
+interface AuthResponseEnvelope {
+  data: AuthSessionResponse
+}
 
 const loginResponseSchema = z.object({
   user: z.object({
@@ -52,6 +61,45 @@ export const useAuthStore = create<AuthState>()(
             isLoading: false,
             errorCode: error instanceof ApiError && error.status === 401
               ? AUTH_ERROR_CODES.INVALID_CREDENTIALS
+              : AUTH_ERROR_CODES.UNKNOWN_ERROR,
+            errorMessage: error instanceof ApiError
+              ? error.message
+              : error instanceof TypeError
+                ? 'Không thể kết nối máy chủ. Hãy kiểm tra API đang chạy.'
+                : AUTH_MESSAGES.SYSTEM_ERROR,
+          })
+          return false
+        }
+      },
+
+      register: async (credentials: RegisterCredentials): Promise<boolean> => {
+        set({ isLoading: true, errorMessage: null, errorCode: null })
+        try {
+          const response = await apiRequest<AuthResponseEnvelope>(
+            '/api/auth/register',
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(credentials),
+            },
+            { refreshOnUnauthorized: false },
+          )
+
+          set({
+            user: response.data.user,
+            token: response.data.accessToken,
+            isAuthenticated: true,
+            isLoading: false,
+            errorMessage: null,
+            errorCode: null,
+          })
+          return true
+        } catch (error) {
+          const is409 = error instanceof ApiError && error.status === 409
+          set({
+            isLoading: false,
+            errorCode: is409
+              ? AUTH_ERROR_CODES.EMAIL_ALREADY_EXISTS
               : AUTH_ERROR_CODES.UNKNOWN_ERROR,
             errorMessage: error instanceof ApiError
               ? error.message

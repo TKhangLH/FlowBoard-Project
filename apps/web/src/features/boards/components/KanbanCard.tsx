@@ -1,10 +1,18 @@
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import type { HTMLAttributes, KeyboardEvent, ReactNode, Ref } from 'react'
 import { FileText, Pencil } from 'lucide-react'
 import type { BoardCardItem } from '../types/board.types'
 import { cardTitleSchema } from '../schemas/cardSchema'
 import { CARD_ERROR_MESSAGES, CARD_TITLE_MAX_LENGTH } from '../constants/board.constants'
 import { useBoardStore } from '../stores/useBoardStore'
+import { CardDetailsContext } from '../labels/CardDetailsContext'
+import { LabelBadge } from '../labels/LabelBadge'
+import { labelsForCard } from '../labels/labelData'
+import { isCardDragOrigin } from '../dnd/cardActivation'
+import { DueDateBadge } from '../due-date/DueDateBadge'
+import { DUE_DATE_UNSAVED, isDoneList } from '../due-date/dueDate'
+import { useDueDate } from '../due-date/useDueDate'
+import { AssigneeAvatars } from '../assignees/AssigneeAvatars'
 
 interface KanbanCardProps {
   card: BoardCardItem
@@ -15,6 +23,7 @@ interface KanbanCardProps {
   children?: ReactNode
   containerRef?: Ref<HTMLLIElement>
   containerProps?: HTMLAttributes<HTMLLIElement> & { 'data-card-id'?: string; 'data-dragging'?: boolean }
+  isEditing?: boolean
 }
 
 export function KanbanCard({
@@ -26,8 +35,17 @@ export function KanbanCard({
   children,
   containerRef,
   containerProps,
+  isEditing: externalEditing = false,
 }: KanbanCardProps) {
   const [isEditing, setIsEditing] = useState(false)
+  const [pending, setPending] = useState(false)
+  const detailsTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const cancelDetails = () => {
+    if (detailsTimer.current !== null) clearTimeout(detailsTimer.current)
+    detailsTimer.current = null
+  }
+  const active = useRef(false)
+  useEffect(() => { active.current = true; return () => { active.current = false; cancelDetails() } }, [])
   const [draftTitle, setDraftTitle] = useState(card.title)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
@@ -54,7 +72,8 @@ export function KanbanCard({
   }, [isEditingEffective])
 
   const openEditor = () => {
-    if (!canUpdate) return
+    if (!canUpdate || isSubmittingRef.current) return
+    cancelDetails()
     closedRef.current = false
     isSubmittingRef.current = false
     setDraftTitle(card.title)
@@ -64,6 +83,7 @@ export function KanbanCard({
   }
 
   const cancelEditor = () => {
+    if (isSubmittingRef.current) return
     closedRef.current = true
     isSubmittingRef.current = false
     setDraftTitle(card.title)
@@ -96,8 +116,10 @@ export function KanbanCard({
     }
 
     isSubmittingRef.current = true
+    setPending(true)
     try {
       const result = await renameCard(targetBoardId, card.id, parsed.data)
+      if (!active.current) return
       if (result.success) {
         closedRef.current = true
         isSubmittingRef.current = false
@@ -110,13 +132,18 @@ export function KanbanCard({
         inputRef.current?.focus()
       }
     } catch {
+      if (!active.current) return
       isSubmittingRef.current = false
       setErrorMessage(CARD_ERROR_MESSAGES.RENAME_SYSTEM_ERROR)
       inputRef.current?.focus()
+    } finally {
+      isSubmittingRef.current = false
+      if (active.current) setPending(false)
     }
   }
 
   const handleInputKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.nativeEvent.isComposing) return
     if (e.key === 'Enter') {
       e.preventDefault()
       e.stopPropagation()
@@ -128,18 +155,47 @@ export function KanbanCard({
     }
   }
 
+  const { board, openCard } = useContext(CardDetailsContext)
+  const pointerCanOpen = useRef(true)
+  const done = isDoneList(board?.lists.find(list => list.cards.some(item => item.id === card.id)))
+  const overdue = useDueDate(card.dueDate, done)
   return (
     <li
       {...containerProps}
+      data-card-overdue={overdue}
+      onPointerDownCapture={event => {
+        cancelDetails()
+        pointerCanOpen.current = isCardDragOrigin(event.target, event.currentTarget)
+        containerProps?.onPointerDownCapture?.(event)
+      }}
+      onClick={event => {
+        containerProps?.onClick?.(event)
+        if (board && !isEditingEffective && !externalEditing && pointerCanOpen.current && !event.defaultPrevented && isCardDragOrigin(event.target, event.currentTarget)) {
+          if (event.target instanceof Element && event.target.closest('[data-card-title]') && canUpdate) {
+            cancelDetails()
+            detailsTimer.current = setTimeout(() => { detailsTimer.current = null; openCard(card.id) }, 350)
+          } else openCard(card.id)
+        }
+      }}
       ref={containerRef}
-      className={`group rounded-lg border p-3 text-sm leading-snug shadow-sm [overflow-wrap:anywhere] ${containerProps?.className ?? ''}`}
+      className={`group rounded-lg border p-2.5 text-sm leading-snug shadow-sm hover:border-slate-500/50 hover:shadow-md transition-all cursor-pointer [overflow-wrap:anywhere] ${containerProps?.className ?? ''}`}
       style={{
         backgroundColor: 'var(--clr-surface-card)',
         borderColor: 'var(--clr-border)',
         color: 'var(--clr-text)',
         ...containerProps?.style,
+        ...(overdue ? { borderColor: '#dc2626' } : {}),
       }}
     >
+      {/* Labels on top like Trello */}
+      {board && labelsForCard(board, card).length > 0 && (
+        <div className="mb-1.5 flex flex-wrap gap-1" aria-label="Nhãn trên thẻ">
+          {labelsForCard(board, card).map(label => (
+            <LabelBadge key={label.id} label={label} />
+          ))}
+        </div>
+      )}
+
       {children ?? (
         isEditingEffective ? (
           <div className="flex flex-col gap-1.5" data-no-drag>
@@ -155,6 +211,8 @@ export function KanbanCard({
               onBlur={() => {
                 void submitRename()
               }}
+              readOnly={pending}
+              aria-busy={pending}
               maxLength={CARD_TITLE_MAX_LENGTH}
               aria-label={`Đổi tiêu đề thẻ ${card.title}`}
               aria-invalid={errorMessage ? 'true' : 'false'}
@@ -165,6 +223,7 @@ export function KanbanCard({
                 color: 'var(--clr-text)',
               }}
             />
+            {pending && <p role="status" className="text-xs">Đang lưu tên thẻ…</p>}
             {errorMessage && (
               <p role="alert" className="text-xs text-rose-400">
                 {errorMessage}
@@ -176,7 +235,7 @@ export function KanbanCard({
             <span
               data-card-title
               onDoubleClick={canUpdate ? openEditor : undefined}
-              className="min-w-0 flex-1"
+              className="min-w-0 flex-1 font-normal text-[var(--clr-text)]"
             >
               {card.title}
             </span>
@@ -207,7 +266,7 @@ export function KanbanCard({
                 }}
                 aria-label={`Chỉnh sửa tiêu đề thẻ ${card.title}`}
                 title="Chỉnh sửa tiêu đề thẻ"
-                className="shrink-0 rounded p-1 opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100 focus-visible:opacity-100 hover:bg-slate-700/50"
+                className="shrink-0 rounded p-1 opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100 focus-visible:opacity-100 hover:bg-[var(--clr-surface-hover)]"
                 style={{ color: 'var(--clr-text-muted)' }}
               >
                 <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
@@ -216,6 +275,30 @@ export function KanbanCard({
           </div>
         )
       )}
+
+      {/* Card footer: DueDate on left, Assignees on right */}
+      {(card.dueDate || (card.assignees && card.assignees.length > 0)) && (
+        <div className="mt-2.5 flex items-center justify-between gap-2 pt-1 border-t border-[var(--clr-border-subtle)]/40">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {card.dueDate && (
+              <div aria-live="polite">
+                <DueDateBadge value={card.dueDate} overdue={overdue} isDone={done} />
+              </div>
+            )}
+            {card.dueDateUnsaved && (
+              <p className="text-[10px]" style={{ color: 'var(--clr-text-muted)' }}>
+                {DUE_DATE_UNSAVED}
+              </p>
+            )}
+          </div>
+          {card.assignees && card.assignees.length > 0 && (
+            <div className="shrink-0 ml-auto">
+              <AssigneeAvatars members={card.assignees} />
+            </div>
+          )}
+        </div>
+      )}
+
     </li>
   )
 }
