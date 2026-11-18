@@ -9,7 +9,7 @@ export function ArchiveButton({ boardId, kind, id }: { boardId: string; kind: 'c
   return <>
     <button type="button" className="label-button" disabled={state.pending || state.loading || state.needsRefresh}
       onClick={() => void useArchiveStore.getState().mutate(boardId, kind, id, true)}>
-      {state.pending ? 'Đang gửi…' : kind === 'card' ? 'Lưu trữ thẻ' : 'Lưu trữ List'}
+      {state.pending ? 'Đang gửi…' : kind === 'card' ? 'Lưu trữ thẻ' : 'Lưu trữ danh sách'}
     </button>
     {state.error && <p role="alert" className="mt-1 text-xs text-rose-400">{state.error}</p>}
   </>

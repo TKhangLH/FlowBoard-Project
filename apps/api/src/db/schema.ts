@@ -39,6 +39,7 @@ export const users = pgTable('users', {
   fullName: text('full_name').notNull(),
   email: text('email').notNull(),
   passwordHash: text('password_hash'),
+  authVersion: integer('auth_version').notNull().default(0),
   emailVerifiedAt: time('email_verified_at'),
   failedLoginCount: integer('failed_login_count').notNull().default(0),
   lockedUntil: time('locked_until'),
@@ -49,6 +50,27 @@ export const users = pgTable('users', {
   check('users_name_not_empty', sql`length(btrim(${t.fullName})) > 0`),
   check('users_email_not_empty', sql`length(btrim(${t.email})) > 0`),
   check('users_failed_count_positive', sql`${t.failedLoginCount} >= 0`),
+  check('users_auth_version_nonnegative', sql`${t.authVersion} >= 0`),
+]);
+
+export const passwordResetTokens = pgTable('password_reset_tokens', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  tokenHash: text('token_hash').notNull(),
+  createdAt: time('created_at').notNull(), expiresAt: time('expires_at').notNull(),
+  usedAt: time('used_at'), revokedAt: time('revoked_at'),
+}, t => [
+  uniqueIndex('password_reset_hash_unique').on(t.tokenHash),
+  uniqueIndex('password_reset_one_active').on(t.userId).where(sql`${t.usedAt} IS NULL AND ${t.revokedAt} IS NULL`),
+  index('password_reset_expiry_idx').on(t.expiresAt, t.id),
+  check('password_reset_expiry_valid', sql`${t.expiresAt} > ${t.createdAt}`),
+]);
+export const passwordResetLimits = pgTable('password_reset_limits', {
+  identifierHash: text('identifier_hash').primaryKey(), windowStartedAt: time('window_started_at').notNull(),
+  requestCount: integer('request_count').notNull(),
+}, t => [
+  check('password_reset_count_valid', sql`${t.requestCount} BETWEEN 1 AND 4`),
+  index('password_reset_limits_window_idx').on(t.windowStartedAt, t.identifierHash),
 ]);
 
 export const refreshTokens = pgTable('refresh_tokens', {

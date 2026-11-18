@@ -31,6 +31,7 @@ function KanbanBoardSession({ board, onBack }: KanbanBoardProps) {
   }, [board.id])
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null)
   const [managingLabels, setManagingLabels] = useState(false)
+  const [openMenuListId, setOpenMenuListId] = useState<string | null>(null)
   const selectedCard = board.lists.flatMap(list => list.cards).find(card => card.id === selectedCardId)
   const normalizedRole = normalizeBoardRole(board.role)
   const canCreateList = canBoard(normalizedRole, 'list:create')
@@ -68,6 +69,8 @@ function KanbanBoardSession({ board, onBack }: KanbanBoardProps) {
             canDelete={canDeleteList}
             canCreateCard={canCreateCard}
             canUpdateCard={canUpdateCard}
+            menuOpen={openMenuListId === list.id}
+            onMenuOpenChange={(open) => setOpenMenuListId(open ? list.id : null)}
           />
         ))}
 

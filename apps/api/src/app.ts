@@ -43,6 +43,10 @@ import { createCardEventHub, type CardEventHub } from './realtime/card-events.js
 import { boardEventRoutes, BOARD_EVENTS_PATH } from './realtime/board-events.routes.js';
 import { invitationRoutes } from './invitations/routes.js';
 import type { InvitationService } from './invitations/service.js';
+import { emailSchema, passwordSchema, PASSWORD_POLICY_MESSAGE } from './auth-validation.js';
+import type { PasswordResetRepository } from './password-reset/contracts.js';
+import { createPasswordReset } from './password-reset/service.js';
+import { passwordResetRoutes } from './password-reset/routes.js';
 
 declare module 'fastify' {
   interface FastifyRequest { userId: string | null }
@@ -56,18 +60,11 @@ const loginSchema = z.object({
   password: z.string().min(1).max(1024),
 }).strict();
 
-const PASSWORD_POLICY_MESSAGE =
-  'Mật khẩu phải có ít nhất 8 ký tự, bao gồm chữ hoa, chữ thường, số và ký tự đặc biệt.';
-
 const registerSchema = z.object({
   fullName: z.string().trim().min(1, 'Vui lòng nhập tên đầy đủ.').max(255).optional(),
   name: z.string().trim().min(1, 'Vui lòng nhập tên đầy đủ.').max(255).optional(),
-  email: z.string().trim().toLowerCase().max(254).pipe(z.email({ message: 'Vui lòng nhập email hợp lệ.' })),
-  password: z.string().min(8, PASSWORD_POLICY_MESSAGE).max(1024, PASSWORD_POLICY_MESSAGE)
-    .refine(
-      val => /[A-Z]/.test(val) && /[a-z]/.test(val) && /[0-9]/.test(val) && /[^A-Za-z0-9]/.test(val),
-      { message: PASSWORD_POLICY_MESSAGE },
-    ),
+  email: emailSchema,
+  password: passwordSchema,
   confirmPassword: z.string().optional(),
 }).strict().superRefine((data, ctx) => {
   const resolvedName = data.fullName ?? data.name;
@@ -83,6 +80,7 @@ export async function buildApp(options: {
   config: Config;
   repo: Repository;
   invitationService?: InvitationService;
+  passwordResetRepo?: PasswordResetRepository;
   workspaceRepo?: WorkspaceRepository;
   boardRepo?: BoardRepository;
   boardOperationsRepo?: BoardOperationsRepository;
@@ -127,7 +125,7 @@ export async function buildApp(options: {
   });
 
   app.addHook('onSend', async (request, reply, payload) => {
-    if ((!request.url.startsWith('/api/') && request.url !== '/health') || request.method === 'OPTIONS') {
+    if ((!request.url.startsWith('/api/') && !request.url.startsWith('/auth/') && request.url !== '/health') || request.method === 'OPTIONS') {
       return payload;
     }
 
@@ -162,9 +160,10 @@ export async function buildApp(options: {
 
   app.decorateRequest('userId', null);
   const tokens = createTokens(config, now);
+  const passwords = options.passwords ?? await createPasswords(config.argon2);
   const auth = createAuth(
     repo,
-    options.passwords ?? await createPasswords(config.argon2),
+    passwords,
     tokens,
     config,
     now,
@@ -184,7 +183,7 @@ export async function buildApp(options: {
   async function verifySession(request: FastifyRequest) {
     const raw = request.headers.authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
     const claims = raw ? await tokens.verify(raw, 'access').catch(() => null) : null;
-    return claims && await repo.userExists(claims.sub) ? claims : null;
+    return claims && await repo.userExists(claims.sub, claims.auth_version) ? claims : null;
   }
   app.decorate('cardEvents', cardEvents);
   app.decorate('authenticate', async (request: FastifyRequest, reply: FastifyReply) => {
@@ -279,6 +278,14 @@ export async function buildApp(options: {
     return reply.code(503).send({ message: 'Dịch vụ tạm thời không khả dụng. Vui lòng thử lại.' });
   });
   app.setNotFoundHandler((_request, reply) => reply.code(404).send({ message: 'Không tìm thấy API.' }));
+  if (options.passwordResetRepo) {
+    const service = createPasswordReset(options.passwordResetRepo, passwords, now,
+      event => app.log.error({ event }, 'Password reset issue failed'));
+    for (const prefix of ['/api/auth', '/auth']) {
+      app.register(passwordResetRoutes, { prefix, service, origins: config.origins,
+        clearRefresh: reply => { reply.clearCookie('refresh_token', cookieOptions); } });
+    }
+  }
   app.get('/health', async () => ({ status: 'FlowBoard API is running' }));
 
   app.register(async routes => {

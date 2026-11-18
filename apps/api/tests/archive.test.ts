@@ -121,6 +121,7 @@ async function setupArchiveFixture(options: {
       };
     }),
     countCards: vi.fn(async () => 0),
+    deleteListAndCards: vi.fn(async () => {}),
     deleteEmptyList: vi.fn(async () => 'deleted' as const),
   };
 

@@ -63,7 +63,7 @@ export function createAuth(
           );
         }
 
-        const pair = await atStep('login.issue_tokens', () => tokens.issue(user.id));
+        const pair = await atStep('login.issue_tokens', () => tokens.issue(user.id, undefined, user.authVersion));
         await atStep('login.insert_refresh', () => tx.insertRefresh(pair.record));
         return {
           ...pair,
@@ -104,7 +104,7 @@ export function createAuth(
           throw error;
         }
 
-        const pair = await tokens.issue(user.id);
+        const pair = await tokens.issue(user.id, undefined, user.authVersion);
         await tx.insertRefresh(pair.record);
         return {
           ...pair,
@@ -124,7 +124,8 @@ export function createAuth(
     async refresh(raw: string) {
       const claims = await tokens.verify(raw, 'refresh').catch(() => { throw denied(); });
       const result = await repo.transaction(async tx => {
-        if (!await tx.lockUser(claims.sub)) return denied();
+        const user = await tx.lockUser(claims.sub);
+        if (!user || user.authVersion !== claims.auth_version) return denied();
         const record = await tx.findRefresh(claims.jti);
         const time = now();
         if (!record || record.userId !== claims.sub || record.tokenHash !== digest(raw)) return denied();
@@ -134,7 +135,7 @@ export function createAuth(
         }
         if (record.revokedAt || record.expiresAt <= time) return denied();
 
-        const pair = await tokens.issue(record.userId, record.familyId);
+        const pair = await tokens.issue(record.userId, record.familyId, user.authVersion);
         await tx.useRefresh(record.id, time);
         await tx.insertRefresh(pair.record);
         return pair;

@@ -184,7 +184,7 @@ export interface AuthTransaction {
 
 export interface Repository {
   transaction<T>(work: (tx: AuthTransaction) => Promise<T>): Promise<T>;
-  userExists(id: string): Promise<boolean>;
+  userExists(id: string, authVersion?: number): Promise<boolean>;
   cleanupAttempts(cutoff: Date, now: Date, limit: number): Promise<number>;
 }
 

@@ -40,7 +40,10 @@ export async function setupMainApp(page: Page) {
       const boardButton = page.getByRole('button', { name: /Dự án FlowBoard.*Xem bảng/ })
       if (role === 'Admin' || role === 'Member' || role === 'Observer') await expect(boardButton).toContainText(role)
       else await expect(boardButton).not.toContainText('Admin')
+      const catalogLoaded = page.waitForResponse(response => new URL(response.url()).pathname === `/api/boards/${cachedBoard.id}/cards`)
+      const archivedLoaded = page.waitForResponse(response => new URL(response.url()).pathname === `/api/boards/${cachedBoard.id}/archived`)
       await boardButton.click()
+      await Promise.all([catalogLoaded, archivedLoaded])
       await expect(page.getByRole('heading', { name: 'Dự án FlowBoard', exact: true })).toBeVisible()
       expect(new URL(page.url()).search).toBe('')
       if (role === 'Member' || role === 'Admin') {
@@ -62,6 +65,20 @@ export async function setupMainApp(page: Page) {
       return route.fulfill({ json: { data: [{ id: cachedBoard.id, workspaceId: cachedBoard.workspaceId,
         name: cachedBoard.name, description: '', createdAt: '2026-11-02T00:00:00.000Z',
         ...(network.role === null ? {} : { role: network.role }) }] } })
+    }
+    // Main refreshes the active/archived catalog on entry. Finish these reads
+    // before draft tests start measuring requests or cache changes.
+    if (method === 'GET' && path === `/api/boards/${cachedBoard.id}/archived`) {
+      return route.fulfill({ json: { data: { cards: [], lists: [] } } })
+    }
+    if (method === 'GET' && path === `/api/boards/${cachedBoard.id}/cards`) {
+      return route.fulfill({ json: { data: {
+        cards: cachedBoard.lists.flatMap(list => list.cards.map(card => ({ ...card,
+          listId: list.id, listTitle: list.title, dueDate: null, assignees: [], labels: [],
+        }))),
+        lists: cachedBoard.lists.map((list, index) => ({ id: list.id, title: list.title, position: index })),
+        nextOffset: null,
+      } } })
     }
     if (method === 'POST' && path === `/api/boards/${cachedBoard.id}/lists/${listIds.todo}/cards`) {
       const { title } = request.postDataJSON() as { title: string }

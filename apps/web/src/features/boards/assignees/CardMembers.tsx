@@ -14,12 +14,13 @@ function patchCardMembers(boardId: string, cardId: string, assignees: CardAssign
   }) }))
 }
 
-export function CardMembers({ board, card, open, onOpenChange, onError }: {
+export function CardMembers({ board, card, open, onOpenChange, onError, compact = false }: {
   board: Board
   card: BoardCardItem
   open?: boolean
   onOpenChange?: (open: boolean) => void
   onError?: (message: string) => void
+  compact?: boolean
 }) {
   const [localOpen, setLocalOpen] = useState(false)
   const isOpen = open ?? localOpen
@@ -82,7 +83,7 @@ export function CardMembers({ board, card, open, onOpenChange, onError }: {
   }
 
   return <section aria-label="Thành viên" className="relative min-w-0 space-y-2">
-    <h3 className="text-xs font-medium text-[var(--clr-text-muted)]">Thành viên</h3>
+    {!compact && <h3 className="text-xs font-medium text-[var(--clr-text-muted)]">Thành viên</h3>}
     <div className="flex min-h-8 flex-wrap items-center gap-2">
       <AssigneeAvatars members={card.assignees} className="flex flex-wrap gap-1" />
       {editable && <button ref={triggerRef} type="button" aria-label="Thành viên" aria-expanded={isOpen}

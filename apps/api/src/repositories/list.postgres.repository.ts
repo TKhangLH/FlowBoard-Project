@@ -174,6 +174,19 @@ export function createListPostgresRepository(pool: Pick<Pool, 'connect'>): ListR
             );
             return Number(res.rows[0]?.count ?? 0);
           },
+          async deleteListAndCards(boardId: string, listId: string): Promise<void> {
+            if (!UUID_REGEX.test(boardId) || !UUID_REGEX.test(listId)) {
+              throw new Error('Invalid Board or List ID');
+            }
+            const listLock = await client.query(
+              `SELECT id FROM lists WHERE id = $1 AND board_id = $2 FOR UPDATE`,
+              [listId, boardId],
+            );
+            if (listLock.rows.length === 0) {
+              throw new Error('Delete failed: List does not exist or does not belong to the board');
+            }
+            await client.query(`DELETE FROM lists WHERE id = $1 AND board_id = $2`, [listId, boardId]);
+          },
           async deleteEmptyList(boardId: string, listId: string): Promise<'deleted' | 'not-empty'> {
             if (!UUID_REGEX.test(boardId) || !UUID_REGEX.test(listId)) return 'deleted';
             const listLock = await client.query(

@@ -6,7 +6,7 @@ const projection = `id, job_type AS "type", recipient, payload_ciphertext AS "pa
   expires_at AS "expiresAt", idempotency_key AS "idempotencyKey", max_attempts AS "maxAttempts",
   status, attempts, locked_by AS "lockedBy"`;
 
-// Also accepts a PoolClient so business records and email jobs commit together.
+// PoolClient allows both password-reset and invitation jobs to commit atomically.
 export function createEmailQueue(pool: Pick<pg.Pool, 'query'>, config: EmailConfig): EmailQueue {
   return {
     async enqueue(job) {

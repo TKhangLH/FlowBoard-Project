@@ -23,9 +23,9 @@ export interface ListTransaction {
   updateTitle(boardId: string, listId: string, title: string): Promise<ListRecord>;
   updateArchived?(boardId: string, listId: string, isArchived: boolean): Promise<ListRecord>;
   countCards(boardId: string, listId: string): Promise<number>;
-  /** Must atomically refuse a nonempty List, including concurrent Card inserts.
-   * Never cascade Card deletion. The eventual adapter needs reviewed FK/locking.
-   */
+  /** Delete a List and cascade its Cards after explicit confirmation. */
+  deleteListAndCards(boardId: string, listId: string): Promise<void>;
+  /** Atomically delete only an empty List, including concurrent Card inserts. */
   deleteEmptyList(boardId: string, listId: string): Promise<'deleted' | 'not-empty'>;
 }
 

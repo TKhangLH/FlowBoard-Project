@@ -38,7 +38,7 @@
 
 .delete-list-dialog__content { padding: 24px; }
 .delete-list-dialog__header { display: flex; align-items: center; gap: 12px; }
-.delete-list-dialog__icon { width: 32px; height: 32px; flex-shrink: 0; object-fit: contain; }
+.delete-list-dialog__icon { width: 32px; height: 32px; flex-shrink: 0; color: var(--delete-dialog-danger); }
 .delete-list-dialog__title { min-width: 0; flex: 1; margin: 0; font-size: 20px; font-weight: 650; line-height: 1.4; overflow-wrap: break-word; }
 .delete-list-dialog__description { margin: 8px 0 0; color: var(--clr-text-muted); font-size: 14px; line-height: 1.45; }
 .delete-list-dialog__target { margin: 12px 0 0; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }

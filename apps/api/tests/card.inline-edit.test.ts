@@ -38,6 +38,7 @@ async function fixture(role: BoardRole | null = 'Member') {
   const card = { id: cardId, listId };
 
   let currentTitle = 'Thiết kế giao diện Đăng nhập';
+  let currentDescription: string | null = null;
 
   const tx: CardTransaction<string> = {
     roles: {
@@ -71,6 +72,18 @@ async function fixture(role: BoardRole | null = 'Member') {
         updatedAt: new Date('2026-10-30T01:00:00Z'),
       };
     }),
+    updateDescription: vi.fn(async (id: string, description: string): Promise<CardRecord<string>> => {
+      currentDescription = description;
+      return {
+        id,
+        listId,
+        title: currentTitle,
+        description,
+        position: 'a0',
+        createdAt: now(),
+        updatedAt: new Date('2026-10-30T01:00:00Z'),
+      };
+    }),
   };
 
   const repository: CardRepository<string> = {
@@ -99,6 +112,7 @@ async function fixture(role: BoardRole | null = 'Member') {
     url,
     headers,
     getCurrentTitle: () => currentTitle,
+    getCurrentDescription: () => currentDescription,
   };
 }
 
@@ -134,10 +148,43 @@ describe('[PBI-023] API Sửa nhanh tiêu đề thẻ Inline (PATCH /api/cards/:
       headers: f.headers,
       payload: { title: '  Tiêu đề đã trim  ' },
     });
-
     expect(response.statusCode).toBe(200);
     expect(response.json().data.title).toBe('Tiêu đề đã trim');
     expect(f.getCurrentTitle()).toBe('Tiêu đề đã trim');
+  });
+
+  it('cập nhật Markdown description bằng PATCH và trả về description đã lưu', async () => {
+    const f = await fixture('Member');
+    const description = '# Kế hoạch\n\n- [x] Hoàn tất';
+    const response = await f.app.inject({
+      method: 'PATCH',
+      url: f.url,
+      headers: f.headers,
+      payload: { description },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json().data).toMatchObject({
+      id: f.cardId,
+      listId: f.listId,
+      title: 'Thiết kế giao diện Đăng nhập',
+      description,
+    });
+    expect(f.tx.updateDescription).toHaveBeenCalledExactlyOnceWith(f.cardId, description);
+    expect(f.getCurrentDescription()).toBe(description);
+  });
+
+  it('từ chối mô tả vượt quá giới hạn 10.000 ký tự', async () => {
+    const f = await fixture('Member');
+    const response = await f.app.inject({
+      method: 'PATCH',
+      url: f.url,
+      headers: f.headers,
+      payload: { description: 'a'.repeat(10_001) },
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(f.tx.updateDescription).not.toHaveBeenCalled();
   });
 
   it('thất bại khi tiêu đề mới để trống: trả về 400 kèm thông báo Gherkin chính xác', async () => {

@@ -23,6 +23,8 @@ import { startAttemptCleanup } from './src/attempt-cleanup.js';
 import { readEmailConfig } from './src/email/config.js';
 import { attachEmailRuntime } from './src/email/runtime.js';
 import { createInvitationService } from './src/invitations/service.js';
+import { createPasswordResetRepository } from './src/password-reset/repository.js';
+import { startPasswordResetCleanup } from './src/password-reset/cleanup.js';
 
 loadEnv({ path: resolve(process.cwd(), '.env') });
 loadEnv({ path: resolve(process.cwd(), '../../.env') });
@@ -52,6 +54,7 @@ async function start() {
       config,
       repo,
       invitationService: createInvitationService(pool, emailConfig),
+      passwordResetRepo: createPasswordResetRepository(pool, emailConfig),
       workspaceRepo,
       boardRepo,
       boardOperationsRepo,
@@ -69,13 +72,16 @@ async function start() {
       logger: true,
     });
     let cleanup: ReturnType<typeof startAttemptCleanup> | undefined;
+    let resetCleanup: ReturnType<typeof startPasswordResetCleanup> | undefined;
     app.addHook('onListen', async () => {
+      resetCleanup = startPasswordResetCleanup(pool,
+        event => app.log.error({ event }, 'Password reset cleanup failed'));
       cleanup = startAttemptCleanup({ repo, config,
         onDeleted: count => app.log.info({ event: 'login_attempts_cleanup', deleted: count }, 'Attempt cleanup completed'),
         onError: failure => app.log.error({ event: 'login_attempts_cleanup_failed', ...failure }, 'Attempt cleanup failed (details withheld)'),
       });
     });
-    app.addHook('onClose', async () => { await cleanup?.stop(); await pool.end(); });
+    app.addHook('onClose', async () => { await cleanup?.stop(); await resetCleanup?.stop(); await pool.end(); });
     // Fastify onClose hooks run in reverse registration order: drain email before Pool.end().
     attachEmailRuntime(app, pool, emailConfig);
     for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => { void app.close(); });

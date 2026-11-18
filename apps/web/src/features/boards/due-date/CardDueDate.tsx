@@ -15,13 +15,14 @@ function patchCardDueDate(boardId: string, cardId: string, dueDate: string | nul
   }) }))
 }
 
-export function CardDueDate({ board, card, open, onOpenChange, onSaved, onError }: {
+export function CardDueDate({ board, card, open, onOpenChange, onSaved, onError, compact = false }: {
   board: Board
   card: BoardCardItem
   open?: boolean
   onOpenChange?: (open: boolean) => void
   onSaved?: () => void
   onError?: (message: string) => void
+  compact?: boolean
 }) {
   const [localOpen, setLocalOpen] = useState(false)
   const [draft, setDraft] = useState(() => dueDatePickerValues(card.dueDate))
@@ -86,7 +87,7 @@ export function CardDueDate({ board, card, open, onOpenChange, onSaved, onError 
   }
 
   return <section aria-label="Ngày hết hạn" className="relative min-w-0 space-y-2">
-    <h3 className="text-xs font-medium text-[var(--clr-text-muted)]">Ngày hết hạn</h3>
+    {!compact && <h3 className="text-xs font-medium text-[var(--clr-text-muted)]">Ngày hết hạn</h3>}
     <div className="flex min-h-8 flex-wrap items-center gap-2">
       {card.dueDate && <DueDateBadge value={card.dueDate} overdue={overdue} />}
       {editable && <button ref={triggerRef} type="button" aria-label="Ngày hết hạn" aria-expanded={isOpen}

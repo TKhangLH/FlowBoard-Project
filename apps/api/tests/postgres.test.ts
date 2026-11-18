@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import pg from 'pg';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -31,6 +32,8 @@ describe('isolated PostgreSQL transactions and concurrency', () => {
     schemaCreated = true;
     pool = new pg.Pool({ connectionString, options: `-c search_path=${schema}`, max: 12, connectionTimeoutMillis: 3000 });
     await migrate(drizzle(pool), { migrationsFolder: './drizzle', migrationsSchema: schema });
+    // Current Auth requires the real additive PBI-042 upgrade after historical migrations.
+    await pool.query(await readFile(new URL('../drizzle/0008_password_reset.sql', import.meta.url), 'utf8'));
     const passwords = await createPasswords(config().argon2);
     hash = await passwords.hash(password);
     app = await buildApp({ config: config(), repo: createRepository(pool), passwords, now: () => time });

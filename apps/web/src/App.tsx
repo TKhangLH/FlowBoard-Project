@@ -1,18 +1,29 @@
-import { useAuthStore, LoginPage } from './features/auth'
+import { useAuthStore, LoginPage, PasswordRecoveryPage } from './features/auth'
 import { WorkspacePage } from './features/workspaces'
 import { BoardLayoutPreview } from './features/boards'
 import { isMockMode } from './dataMode'
+import { useState } from 'react'
 
 const showBoardPreview =
   import.meta.env.DEV && new URLSearchParams(window.location.search).get('preview') === 'boards'
 
 function App() {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated)
-  const content = showBoardPreview
-    ? <BoardLayoutPreview />
-    : isAuthenticated
-      ? <WorkspacePage />
-      : <LoginPage />
+  const [passwordResetComplete, setPasswordResetComplete] = useState(false)
+  const handlePasswordReset = () => {
+    window.history.replaceState(null, '', '/login')
+    setPasswordResetComplete(true)
+  }
+  const path = window.location.pathname.replace(/\/+$/, '')
+  const content = path === '/forgot-password'
+    ? <PasswordRecoveryPage key="forgot" mode="forgot" />
+    : path === '/reset-password'
+      ? <PasswordRecoveryPage key="reset" mode="reset" onResetSuccess={handlePasswordReset} />
+      : showBoardPreview
+        ? <BoardLayoutPreview />
+        : isAuthenticated
+          ? <WorkspacePage />
+          : <LoginPage passwordResetComplete={passwordResetComplete} />
 
   return (
     <>
