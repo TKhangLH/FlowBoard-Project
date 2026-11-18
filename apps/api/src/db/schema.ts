@@ -433,3 +433,39 @@ export const cardCommentsRelations = relations(cardComments, ({ one }) => ({
   card: one(cards, { fields: [cardComments.cardId], references: [cards.id] }),
   user: one(users, { fields: [cardComments.userId], references: [users.id] }),
 }));
+
+// PBI-045: token hashes only; PBI-041 stores encrypted delivery payloads.
+export const invitations = pgTable('invitations', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  kind: text('kind').notNull(),
+  boardId: uuid('board_id').references(() => boards.id, { onDelete: 'cascade' }),
+  workspaceId: uuid('workspace_id').references(() => workspaces.id, { onDelete: 'cascade' }),
+  inviteeEmailNormalized: text('invitee_email_normalized'),
+  invitedRole: text('invited_role').notNull(),
+  tokenHash: text('token_hash').notNull(),
+  status: text('status').notNull().default('pending'),
+  expiresAt: time('expires_at').notNull(),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  createdAt: time('created_at').notNull().defaultNow(),
+  updatedAt: time('updated_at').notNull().defaultNow(),
+  acceptedAt: time('accepted_at'), revokedAt: time('revoked_at'),
+}, t => [
+  uniqueIndex('invitations_token_hash_unique').on(t.tokenHash),
+  uniqueIndex('invitations_board_pending_email_unique').on(t.boardId, t.inviteeEmailNormalized).where(sql`${t.status} = 'pending' AND ${t.kind} = 'email'`),
+  uniqueIndex('invitations_workspace_pending_email_unique').on(t.workspaceId, t.inviteeEmailNormalized).where(sql`${t.status} = 'pending' AND ${t.kind} = 'email'`),
+  index('invitations_board_pending_idx').on(t.boardId, t.status, t.createdAt),
+  index('invitations_workspace_pending_idx').on(t.workspaceId, t.status, t.createdAt),
+  check('invitations_scope_valid', sql`(${t.boardId} IS NOT NULL) <> (${t.workspaceId} IS NOT NULL)`),
+  check('invitations_kind_valid', sql`(${t.kind} = 'email' AND ${t.inviteeEmailNormalized} IS NOT NULL AND length(${t.inviteeEmailNormalized}) BETWEEN 3 AND 254 AND ${t.inviteeEmailNormalized} = lower(btrim(${t.inviteeEmailNormalized}))) OR (${t.kind} = 'link' AND ${t.inviteeEmailNormalized} IS NULL)`),
+  check('invitations_role_valid', sql`(${t.boardId} IS NOT NULL AND ${t.invitedRole} IN ('Member','Observer')) OR (${t.workspaceId} IS NOT NULL AND ${t.invitedRole} = 'MEMBER')`),
+  check('invitations_token_hash_valid', sql`${t.tokenHash} ~ '^[a-f0-9]{64}$'`),
+  check('invitations_expiry_valid', sql`${t.expiresAt} > ${t.createdAt}`),
+  check('invitations_state_valid', sql`(${t.status} = 'pending' AND ${t.acceptedAt} IS NULL AND ${t.revokedAt} IS NULL) OR (${t.status} = 'accepted' AND ${t.kind} = 'email' AND ${t.acceptedAt} IS NOT NULL AND ${t.revokedAt} IS NULL) OR (${t.status} = 'revoked' AND ${t.revokedAt} IS NOT NULL AND ${t.acceptedAt} IS NULL)`),
+]);
+
+export const invitationAcceptances = pgTable('invitation_acceptances', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  invitationId: uuid('invitation_id').notNull().references(() => invitations.id, { onDelete: 'cascade' }),
+  acceptedByUserId: uuid('accepted_by_user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  acceptedAt: time('accepted_at').notNull().defaultNow(),
+}, t => [uniqueIndex('invitation_acceptances_user_unique').on(t.invitationId, t.acceptedByUserId)]);
