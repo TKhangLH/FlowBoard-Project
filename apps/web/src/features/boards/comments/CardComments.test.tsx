@@ -155,7 +155,7 @@ describe('PBI-018 BDD Scenarios — Quản lý Bình luận (Comments) trong th�
     fireEvent.click(screen.getByText('Thiết kế giao diện Đăng nhập'))
 
     const dialog = await screen.findByRole('dialog')
-    await within(dialog).findByText('Thẻ chưa có bình luận.')
+    await within(dialog).findByText('Chưa có bình luận.')
 
     const input = within(dialog).getByLabelText('Viết bình luận') as HTMLTextAreaElement
     fireEvent.change(input, {
@@ -314,7 +314,7 @@ describe('PBI-018 BDD Scenarios — Quản lý Bình luận (Comments) trong th�
     fireEvent.click(within(dialog).getByRole('button', { name: 'Xóa' }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận xóa' }))
 
-    await within(dialog).findByText('Thẻ chưa có bình luận.')
+    await within(dialog).findByText('Chưa có bình luận.')
     expect(within(dialog).queryByText('Mình đã hoàn thành thiết kế phần header.')).toBeNull()
 
     const calls = getCommentCalls()
@@ -429,7 +429,7 @@ describe('Phân quyền Observer, xử lý lỗi, giữ bản nháp và đổi t
     expect(within(section).getByRole('alert')).toBeTruthy()
     expect(within(section).getByText('Mình đã bắt đầu thiết kế phần header.')).toBeTruthy()
     fireEvent.click(within(section).getByRole('button', { name: 'Xác nhận xóa' }))
-    await within(section).findByText('Thẻ chưa có bình luận.')
+    await within(section).findByText('Chưa có bình luận.')
     expect(getCommentCalls()).toHaveLength(3)
   })
 
@@ -523,7 +523,7 @@ describe('Phân quyền Observer, xử lý lỗi, giữ bản nháp và đổi t
 
     const dialog = await screen.findByRole('dialog')
     const commentSection = within(dialog).getByLabelText('Bình luận của thẻ')
-    await within(commentSection).findByText('Thẻ chưa có bình luận.')
+    await within(commentSection).findByText('Chưa có bình luận.')
 
     // 1. Validate rỗng khi gửi mới không gọi API
     const createInput = within(commentSection).getByLabelText('Viết bình luận') as HTMLTextAreaElement

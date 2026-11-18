@@ -43,7 +43,8 @@ describe('KanbanColumn list deletion', () => {
     useBoardStore.setState({ deleteList })
     render(<KanbanColumn boardId="board-1" list={list} index={0} canDelete />)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Xóa danh sách Đang làm' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Menu danh sách Đang làm' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Xóa danh sách Đang làm' }))
     const dialog = screen.getByRole('dialog') as HTMLDialogElement
     fireEvent.click(screen.getByRole('button', { name: 'Xác nhận xóa' }))
 

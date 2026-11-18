@@ -1,5 +1,6 @@
-import { useState, useRef, useEffect } from 'react'
-import { Trash2, AlertCircle, X, Check } from 'lucide-react'
+import { useCallback, useState, useRef, useEffect } from 'react'
+import { createPortal } from 'react-dom'
+import { Trash2, AlertCircle, X, Check, MoreHorizontal } from 'lucide-react'
 import type { BoardList } from '../types/board.types'
 import { DroppableCardList } from '../dnd/BoardDragDrop'
 import { AddCardForm } from './AddCardForm'
@@ -23,6 +24,8 @@ export interface KanbanColumnProps {
   canDelete?: boolean
   canCreateCard?: boolean
   canUpdateCard?: boolean
+  menuOpen?: boolean
+  onMenuOpenChange?: (open: boolean) => void
 }
 
 const DOT_COLORS = ['bg-indigo-400', 'bg-sky-400', 'bg-amber-400', 'bg-emerald-400', 'bg-rose-400']
@@ -35,6 +38,8 @@ export function KanbanColumn({
   canDelete = true,
   canCreateCard = false,
   canUpdateCard = canUpdate,
+  menuOpen,
+  onMenuOpenChange,
 }: KanbanColumnProps) {
   const headingId = `list-title-${list.id}`
   const dotColor = DOT_COLORS[index % DOT_COLORS.length]
@@ -46,6 +51,15 @@ export function KanbanColumn({
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
+  const [localMenuOpen, setLocalMenuOpen] = useState(false)
+  const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0 })
+  const menuButtonRef = useRef<HTMLButtonElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const isMenuOpen = menuOpen ?? localMenuOpen
+  const setMenuOpen = useCallback((open: boolean) => {
+    if (onMenuOpenChange) onMenuOpenChange(open)
+    else setLocalMenuOpen(open)
+  }, [onMenuOpenChange])
 
   const isEditingEffective = isEditing && canUpdate
   const isDeleteModalOpenEffective = isDeleteModalOpen && canDelete
@@ -60,6 +74,33 @@ export function KanbanColumn({
       inputRef.current?.select()
     }
   }, [isEditingEffective])
+
+  useEffect(() => {
+    if (!isMenuOpen) return
+    const button = menuButtonRef.current
+    if (button) {
+      const rect = button.getBoundingClientRect()
+      setMenuPosition({ top: rect.bottom + 6, left: rect.right - 176 })
+    }
+    const closeOutside = (event: PointerEvent) => {
+      const target = event.target as Node
+      if (menuRef.current?.contains(target) || button?.contains(target)) return
+      setMenuOpen(false)
+    }
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setMenuOpen(false)
+        menuButtonRef.current?.focus()
+      }
+    }
+    document.addEventListener('pointerdown', closeOutside)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [isMenuOpen, setMenuOpen])
 
   const handleStartEdit = () => {
     if (!canUpdate) return
@@ -248,29 +289,16 @@ export function KanbanColumn({
 
           <div className="flex shrink-0 items-center gap-1">
             {(canUpdate || canDelete) && (
-              <details className="relative">
-                <summary
-                  className="cursor-pointer list-none rounded-md px-1.5 py-0.5 text-sm font-bold text-[var(--clr-text-muted)] transition-colors hover:bg-[var(--clr-surface-hover)] hover:text-[var(--clr-text)]"
-                  aria-label={`Menu List ${list.title}`}
-                >
-                  ⋯
-                </summary>
-                <div className="absolute right-0 top-full z-20 mt-1 w-44 rounded-lg border border-[var(--clr-border)] bg-[var(--clr-surface-card)] p-1.5 shadow-xl space-y-1">
-                  {canUpdate && <ArchiveButton boardId={boardId} kind="list" id={list.id} />}
-                  {canDelete && (
-                    <button
-                      type="button"
-                      onClick={handleDeleteClick}
-                      title="Xóa danh sách"
-                      aria-label={`Xóa danh sách ${list.title}`}
-                      className="w-full flex items-center gap-2 rounded-md px-2.5 py-1.5 text-xs text-rose-400 hover:bg-rose-500/10 transition-colors text-left font-medium"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      <span>Xóa danh sách</span>
-                    </button>
-                  )}
-                </div>
-              </details>
+              <button
+                ref={menuButtonRef}
+                type="button"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--clr-text-muted)] transition-colors hover:bg-[var(--clr-surface-hover)] hover:text-[var(--clr-text)]"
+                aria-label={`Menu danh sách ${list.title}`}
+                aria-expanded={isMenuOpen}
+                onClick={() => setMenuOpen(!isMenuOpen)}
+              >
+                <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+              </button>
             )}
           </div>
         </header>
@@ -309,6 +337,37 @@ export function KanbanColumn({
 
         {canCreateCard && <div className="shrink-0 mt-1"><AddCardForm boardId={boardId} listId={list.id} /></div>}
       </section>
+
+      {isMenuOpen && createPortal(
+        <div
+          ref={menuRef}
+          role="menu"
+          aria-label={`Thao tác danh sách ${list.title}`}
+          className="fixed z-[70] w-44 space-y-1 rounded-lg border p-1.5 shadow-xl"
+          style={{
+            top: menuPosition.top,
+            left: Math.max(8, menuPosition.left),
+            backgroundColor: 'var(--clr-surface-card)',
+            borderColor: 'var(--clr-border)',
+          }}
+        >
+          {canUpdate && <div role="none" onClick={() => setMenuOpen(false)}><ArchiveButton boardId={boardId} kind="list" id={list.id} /></div>}
+          {canDelete && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => { setMenuOpen(false); handleDeleteClick() }}
+              title="Xóa danh sách"
+              aria-label={`Xóa danh sách ${list.title}`}
+              className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs font-medium text-rose-400 transition-colors hover:bg-rose-500/10"
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Xóa danh sách</span>
+            </button>
+          )}
+        </div>,
+        document.body,
+      )}
 
       <DeleteListConfirmModal
         isOpen={isDeleteModalOpenEffective}
