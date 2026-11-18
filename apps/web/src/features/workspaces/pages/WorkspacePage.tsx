@@ -6,6 +6,7 @@ import { useWorkspaceStore } from '../stores/useWorkspaceStore'
 import { WorkspaceCard } from '../components/WorkspaceCard'
 import { CreateWorkspaceModal } from '../components/CreateWorkspaceModal'
 import type { Workspace } from '../types/workspace.types'
+import { InviteMembersButton } from '../../invitations/InviteMembersModal'
 import {
   useBoardStore,
   BoardGrid,
@@ -14,7 +15,7 @@ import {
   type Board,
 } from '../../boards'
 
-export function WorkspacePage() {
+export function WorkspacePage({ initialWorkspaceId }: { initialWorkspaceId?: string }) {
   const user = useAuthStore((state) => state.user)
   const logout = useAuthStore((state) => state.logout)
 
@@ -23,7 +24,8 @@ export function WorkspacePage() {
   const isWorkspaceLoading = useWorkspaceStore((state) => state.isLoading)
   const workspaceError = useWorkspaceStore((state) => state.errorMessage)
 
-  const [selectedWorkspace, setSelectedWorkspace] = useState<Workspace | null>(null)
+  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string | null>(initialWorkspaceId ?? null)
+  const selectedWorkspace = workspaces.find(workspace => workspace.id === selectedWorkspaceId) ?? null
   const currentBoardId = useBoardStore((state) => state.currentBoardId)
   const setCurrentBoardId = useBoardStore((state) => state.setCurrentBoardId)
   const boards = useBoardStore((state) => state.boards)
@@ -34,6 +36,11 @@ export function WorkspacePage() {
   const [isWorkspaceModalOpen, setIsWorkspaceModalOpen] = useState(false)
   const [isBoardModalOpen, setIsBoardModalOpen] = useState(false)
   const [successBanner, setSuccessBanner] = useState<string | null>(null)
+
+  useEffect(() => {
+    // A direct Workspace destination must not reopen the previously stored Board.
+    if (initialWorkspaceId) useBoardStore.getState().setCurrentBoardId(null)
+  }, [initialWorkspaceId])
 
   useEffect(() => {
     void fetchWorkspaces()
@@ -70,7 +77,7 @@ export function WorkspacePage() {
 
   const selectWorkspace = (workspace: Workspace | null) => {
     setCurrentBoardId(null)
-    setSelectedWorkspace(workspace)
+    setSelectedWorkspaceId(workspace?.id ?? null)
   }
 
   return (
@@ -164,6 +171,7 @@ export function WorkspacePage() {
                   'Không gian làm việc tổ chức các bảng dự án và nhiệm vụ của bạn'
                 }
               />
+              <InviteMembersButton scope={{ type: 'workspace', id: selectedWorkspace.id }} name={selectedWorkspace.name} role={selectedWorkspace.role} />
               <button
                 type="button"
                 onClick={() => setIsBoardModalOpen(true)}

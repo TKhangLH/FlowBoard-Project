@@ -3,11 +3,16 @@ import { WorkspacePage } from './features/workspaces'
 import { BoardLayoutPreview } from './features/boards'
 import { isMockMode } from './dataMode'
 import { useState } from 'react'
+import { InvitationPage } from './features/invitations/InvitationPage'
+import { InvitationDestination } from './features/invitations/InvitationDestination'
+import { captureInvitation, clearInvitation } from './features/invitations/invitationNavigation'
+import type { AcceptedInvitation } from './features/invitations/invitationApi'
 
 const showBoardPreview =
   import.meta.env.DEV && new URLSearchParams(window.location.search).get('preview') === 'boards'
 
 function App() {
+  const [invitation, setInvitation] = useState(captureInvitation)
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated)
   const [passwordResetComplete, setPasswordResetComplete] = useState(false)
   const handlePasswordReset = () => {
@@ -15,10 +20,20 @@ function App() {
     setPasswordResetComplete(true)
   }
   const path = window.location.pathname.replace(/\/+$/, '')
+  const destination = path.match(/^\/(boards|workspaces)\/([0-9a-f-]{36})$/i)
+  const acceptInvitation = (accepted: AcceptedInvitation) => {
+    window.history.replaceState(null, '', `/${accepted.scopeType === 'board' ? 'boards' : 'workspaces'}/${accepted.scopeId}`)
+    setInvitation(null)
+  }
   const content = path === '/forgot-password'
     ? <PasswordRecoveryPage key="forgot" mode="forgot" />
     : path === '/reset-password'
       ? <PasswordRecoveryPage key="reset" mode="reset" onResetSuccess={handlePasswordReset} />
+      : invitation
+        ? <InvitationPage token={invitation.token} invalid={invitation.invalid} onAccepted={acceptInvitation}
+            onCancel={() => { clearInvitation(); window.history.replaceState(null, '', '/'); setInvitation(null) }} />
+      : isAuthenticated && destination
+        ? <InvitationDestination key={`${destination[1]}:${destination[2]}`} scope={{ type: destination[1].toLowerCase() === 'boards' ? 'board' : 'workspace', id: destination[2] }} />
       : showBoardPreview
         ? <BoardLayoutPreview />
         : isAuthenticated
