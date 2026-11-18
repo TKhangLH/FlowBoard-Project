@@ -25,8 +25,9 @@ export function createRepository(pool: Pool): Repository {
       `);
       return result.rowCount ?? 0;
     },
-    async userExists(id) {
-      return (await db.select({ id: users.id }).from(users).where(eq(users.id, id))).length > 0;
+    async userExists(id, authVersion) {
+      return (await db.select({ id: users.id }).from(users).where(and(eq(users.id, id),
+        authVersion === undefined ? undefined : eq(users.authVersion, authVersion)))).length > 0;
     },
     transaction(work) {
       return db.transaction(async dbtx => work({

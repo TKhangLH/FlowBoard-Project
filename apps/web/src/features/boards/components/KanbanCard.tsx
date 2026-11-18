@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import type { HTMLAttributes, KeyboardEvent, ReactNode, Ref } from 'react'
-import { FileText, Pencil } from 'lucide-react'
+import { Pencil } from 'lucide-react'
 import type { BoardCardItem } from '../types/board.types'
 import { cardTitleSchema } from '../schemas/cardSchema'
 import { CARD_ERROR_MESSAGES, CARD_TITLE_MAX_LENGTH } from '../constants/board.constants'
@@ -19,7 +19,6 @@ interface KanbanCardProps {
   boardId?: string
   canUpdate?: boolean
   onEditingChange?: (isEditing: boolean) => void
-  onOpenDetail?: (cardId: string, trigger: HTMLButtonElement) => void
   children?: ReactNode
   containerRef?: Ref<HTMLLIElement>
   containerProps?: HTMLAttributes<HTMLLIElement> & { 'data-card-id'?: string; 'data-dragging'?: boolean }
@@ -31,7 +30,6 @@ export function KanbanCard({
   boardId,
   canUpdate = false,
   onEditingChange,
-  onOpenDetail,
   children,
   containerRef,
   containerProps,
@@ -239,23 +237,6 @@ export function KanbanCard({
             >
               {card.title}
             </span>
-            {onOpenDetail && (
-              <button
-                type="button"
-                data-no-drag
-                aria-label={`Mở chi tiết thẻ ${card.title}`}
-                aria-haspopup="dialog"
-                title="Mở chi tiết thẻ"
-                onClick={(event) => {
-                  event.stopPropagation()
-                  onOpenDetail(card.id, event.currentTarget)
-                }}
-                className="shrink-0 rounded p-1 focus-visible:outline-2 focus-visible:outline-offset-2"
-                style={{ color: 'var(--clr-text-muted)' }}
-              >
-                <FileText className="h-4 w-4" aria-hidden="true" />
-              </button>
-            )}
             {canUpdate && (
               <button
                 type="button"

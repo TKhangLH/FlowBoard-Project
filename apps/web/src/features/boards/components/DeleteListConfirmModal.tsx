@@ -7,7 +7,9 @@ export interface DeleteListConfirmModalProps {
   isOpen: boolean
   listTitle: string
   cardCount: number
-  onConfirm: () => void
+  isDeleting: boolean
+  error: string | null
+  onConfirm: () => void | Promise<void>
   onClose: () => void
 }
 
@@ -15,6 +17,8 @@ export function DeleteListConfirmModal({
   isOpen,
   listTitle,
   cardCount,
+  isDeleting,
+  error,
   onConfirm,
   onClose,
 }: DeleteListConfirmModalProps) {
@@ -50,10 +54,10 @@ export function DeleteListConfirmModal({
       className="delete-list-dialog"
       onCancel={(event) => {
         event.preventDefault()
-        onClose()
+        if (!isDeleting) onClose()
       }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose()
+        if (e.target === e.currentTarget && !isDeleting) onClose()
       }}
     >
       <div className="delete-list-dialog__content">
@@ -70,6 +74,7 @@ export function DeleteListConfirmModal({
           <button
             type="button"
             onClick={onClose}
+            disabled={isDeleting}
             className="delete-list-dialog__close"
             aria-label="Đóng"
           >
@@ -78,7 +83,7 @@ export function DeleteListConfirmModal({
         </header>
 
         <p className="delete-list-dialog__description">
-          Hành động này sẽ xóa danh sách và toàn bộ thẻ bên trong
+          Nếu máy chủ từ chối yêu cầu, danh sách và các thẻ bên trong sẽ được giữ nguyên.
         </p>
         <p className="delete-list-dialog__target">
           Danh sách: <strong>{listTitle}</strong> ({cardCount} thẻ)
@@ -86,12 +91,14 @@ export function DeleteListConfirmModal({
         <p id="delete-list-description" className="delete-list-dialog__warning">
           {LIST_ERROR_MESSAGES.DELETE_CONFIRMATION}
         </p>
+        {error && <p role="alert" className="delete-list-dialog__warning">{error}</p>}
 
         <footer className="delete-list-dialog__actions">
           <button
             ref={cancelButtonRef}
             type="button"
             onClick={onClose}
+            disabled={isDeleting}
             className="delete-list-dialog__button delete-list-dialog__button--cancel"
           >
             Hủy
@@ -99,10 +106,11 @@ export function DeleteListConfirmModal({
           <button
             type="button"
             onClick={onConfirm}
+            disabled={isDeleting}
             className="delete-list-dialog__button delete-list-dialog__button--danger"
           >
             <Trash2 aria-hidden="true" />
-            Xác nhận xóa
+            {isDeleting ? 'Đang xóa…' : 'Xác nhận xóa'}
           </button>
         </footer>
       </div>

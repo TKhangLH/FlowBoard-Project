@@ -9,7 +9,6 @@ import { boardMoveController } from '../dnd/storePort'
 import { CardDetailsContext } from '../labels/CardDetailsContext'
 import { LabelManagerModal } from '../labels/LabelManagerModal'
 import { CardDetailsModal } from './CardDetailsModal'
-import { CardDetailModal } from './CardDetailModal'
 import { LABELS_UNSAVED } from '../labels/labelData'
 import { BoardViews } from '../table/BoardViews'
 import { BoardHeader } from './BoardHeader'
@@ -31,11 +30,8 @@ function KanbanBoardSession({ board, onBack }: KanbanBoardProps) {
     if (!isMockMode()) void useArchiveStore.getState().refresh(board.id)
   }, [board.id])
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null)
-  const [markdownSelection, setMarkdownSelection] = useState<{ cardId: string; trigger: HTMLButtonElement } | null>(null)
   const [managingLabels, setManagingLabels] = useState(false)
   const selectedCard = board.lists.flatMap(list => list.cards).find(card => card.id === selectedCardId)
-  const markdownCard = board.lists.flatMap(list => list.cards).find(card => card.id === markdownSelection?.cardId)
-  if (markdownSelection && !markdownCard) setMarkdownSelection(null)
   const normalizedRole = normalizeBoardRole(board.role)
   const canCreateList = canBoard(normalizedRole, 'list:create')
   const canUpdateList = canBoard(normalizedRole, 'list:update')
@@ -44,7 +40,7 @@ function KanbanBoardSession({ board, onBack }: KanbanBoardProps) {
   const canUpdateCard = canBoard(normalizedRole, 'card:update')
 
   return (
-    <CardDetailsContext.Provider value={{ board, openCard: cardId => { setMarkdownSelection(null); setSelectedCardId(cardId) } }}>
+    <CardDetailsContext.Provider value={{ board, openCard: setSelectedCardId }}>
     <BoardDragDrop board={board} controller={boardMoveController}>
     <div className="min-w-0">
       <BoardHeader board={board} onBack={onBack} />
@@ -72,7 +68,6 @@ function KanbanBoardSession({ board, onBack }: KanbanBoardProps) {
             canDelete={canDeleteList}
             canCreateCard={canCreateCard}
             canUpdateCard={canUpdateCard}
-            onOpenCardDetail={(cardId, trigger) => { setSelectedCardId(null); setMarkdownSelection({ cardId, trigger }) }}
           />
         ))}
 
@@ -83,8 +78,6 @@ function KanbanBoardSession({ board, onBack }: KanbanBoardProps) {
     </BoardDragDrop>
     {managingLabels && <LabelManagerModal key={board.id} board={board} onClose={() => setManagingLabels(false)} />}
     {selectedCard && <CardDetailsModal key={`${board.id}:${selectedCard.id}`} board={board} card={selectedCard} onClose={() => setSelectedCardId(null)} />}
-    {markdownCard && markdownSelection && <CardDetailModal key={`${board.id}:${markdownCard.id}`} card={markdownCard}
-      role={board.role} returnFocusTo={markdownSelection.trigger} onClose={() => setMarkdownSelection(null)} />}
     </CardDetailsContext.Provider>
   )
 }

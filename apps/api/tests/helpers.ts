@@ -8,7 +8,7 @@ export const config = () => readConfig({ NODE_ENV: 'test', DATABASE_URL: 'postgr
 export const origin = { origin: 'http://localhost:5173' };
 export function fixtureUser(passwordHash: string | null): User {
   return { id: randomUUID(), email: 'fixture@example.invalid', fullName: 'Synthetic User', passwordHash,
-    emailVerifiedAt: null, failedLoginCount: 0, lockedUntil: null, createdAt: new Date(), updatedAt: new Date() };
+    emailVerifiedAt: null, authVersion: 0, failedLoginCount: 0, lockedUntil: null, createdAt: new Date(), updatedAt: new Date() };
 }
 export class MemoryRepository implements Repository {
   users = new Map<string, User>();
@@ -19,7 +19,10 @@ export class MemoryRepository implements Repository {
   failRevoke = false;
   failSave = false;
   private tail = Promise.resolve();
-  async userExists(id: string) { return this.users.has(id); }
+  async userExists(id: string, authVersion?: number) {
+    const user = this.users.get(id);
+    return !!user && (authVersion === undefined || user.authVersion === authVersion);
+  }
   async cleanupAttempts(cutoff: Date, now: Date, limit: number) {
     if (!Number.isInteger(limit) || limit < 1 || limit > 1000 || cutoff > now) throw new Error('Invalid cleanup bounds');
     // Behavioral fake only: does not model PostgreSQL row locking or SKIP LOCKED.
@@ -53,6 +56,7 @@ export class MemoryRepository implements Repository {
             fullName,
             passwordHash,
             emailVerifiedAt: null,
+            authVersion: 0,
             failedLoginCount: 0,
             lockedUntil: null,
             createdAt: now,

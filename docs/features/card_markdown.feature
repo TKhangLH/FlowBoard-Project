@@ -19,11 +19,13 @@ Feature: Markdown cho Mô tả thẻ
       ```
       """
     And Chuyển sang chế độ xem trước
+    And Lưu mô tả
     Then Nội dung Markdown được hiển thị đã định dạng:
       And "Tiêu đề chính" hiển thị là một tiêu đề lớn
       And "văn bản in đậm" hiển thị in đậm, "in nghiêng" hiển thị in nghiêng
       And "Mục 1", "Mục 2" hiển thị dưới dạng danh sách
       And Đoạn mã JavaScript hiển thị trong khối code được định dạng
+    And Mô tả đã lưu vẫn còn khi đóng và mở lại chi tiết thẻ
 
   Scenario: Mô tả thẻ hỗ trợ các thành phần Markdown nâng cao (GitHub Flavored Markdown)
     Given Người dùng đang xem chi tiết thẻ "Phát triển tính năng X"

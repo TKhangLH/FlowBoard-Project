@@ -1,6 +1,7 @@
 export const BOARD_NAME_MAX_LENGTH = 100
 export const LIST_NAME_MAX_LENGTH = 50
 export const CARD_TITLE_MAX_LENGTH = 255
+export const CARD_DESCRIPTION_MAX_LENGTH = 10_000
 export const MAX_LISTS_PER_BOARD = 50
 export const MAX_CARDS_PER_LIST = 500
 
@@ -22,7 +23,7 @@ export const LIST_ERROR_MESSAGES = {
   NAME_TOO_LONG: (max: number = LIST_NAME_MAX_LENGTH) =>
     `Tên danh sách quá dài, tối đa ${max} ký tự`,
   RENAME_SYSTEM_ERROR: 'Đã xảy ra lỗi trong quá trình đổi tên. Vui lòng thử lại sau.',
-  DELETE_CONFIRMATION: 'Danh sách này đang chứa thẻ. Bạn có chắc chắn muốn xóa toàn bộ không?',
+  DELETE_CONFIRMATION: 'Danh sách đang có thẻ. Máy chủ có thể từ chối xóa nếu chưa hỗ trợ xóa danh sách có thẻ; khi đó dữ liệu sẽ được giữ nguyên.',
 } as const
 
 export const CARD_ERROR_MESSAGES = {

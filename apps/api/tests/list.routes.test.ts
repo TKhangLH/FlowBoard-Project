@@ -33,6 +33,7 @@ async function fixture(mount = true) {
     createList: vi.fn(async (input: { boardId: string; title: string; position: number }) => ({ ...list, ...input, id: randomUUID() })),
     updateTitle: vi.fn(async (_board: string, _id: string, title: string) => ({ ...list, title })),
     countCards: vi.fn(async () => 0),
+    deleteListAndCards: vi.fn(async () => {}),
     deleteEmptyList: vi.fn(async (): Promise<'deleted' | 'not-empty'> => 'deleted'),
   } satisfies ListTransaction;
   // Control flow only: no rollback/commit or concurrent DB behavior is simulated.
@@ -59,6 +60,7 @@ function noService(f: Fixture) {
 function noWrites(f: Fixture) {
   expect(f.tx.createList).not.toHaveBeenCalled();
   expect(f.tx.updateTitle).not.toHaveBeenCalled();
+  expect(f.tx.deleteListAndCards).not.toHaveBeenCalled();
   expect(f.tx.deleteEmptyList).not.toHaveBeenCalled();
 }
 
@@ -168,14 +170,14 @@ describe('List HTTP plugin', () => {
     expect(missing.statusCode).toBe(404); expect(missing.json().error.code).toBe('LIST_NOT_FOUND');
     noWrites(f);
   });
-  it('returns 409 without confirmation and 501 with confirmation for nonempty Lists', async () => {
+  it('returns 409 without confirmation and cascades deletion after confirmation', async () => {
     const f = await fixture(); f.tx.countCards.mockResolvedValue(2);
     const initial = await f.app.inject({ method: 'DELETE', url: f.item, headers: f.headers });
     expect(initial.statusCode).toBe(409);
     expect(initial.json()).toMatchObject({ error: { code: 'LIST_NOT_EMPTY', details: { cardCount: 2 } } });
     const confirmed = await f.app.inject({ method: 'DELETE', url: f.item, headers: f.headers, payload: { confirmDeleteCards: true } });
-    expect(confirmed.statusCode).toBe(501); expect(confirmed.json().error.code).toBe('LIST_CARD_DELETION_NOT_IMPLEMENTED');
-    noWrites(f);
+    expect(confirmed.statusCode).toBe(200);
+    expect(f.tx.deleteListAndCards).toHaveBeenCalledExactlyOnceWith(f.boardId, f.list.id);
   });
   it.each([
     ['VALIDATION_ERROR', 400], ['UNAUTHENTICATED', 401], ['BOARD_NOT_FOUND', 404], ['LIST_NOT_FOUND', 404],
