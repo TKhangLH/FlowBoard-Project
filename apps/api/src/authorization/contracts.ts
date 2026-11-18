@@ -20,6 +20,7 @@ export interface BoardRoleReader {
 export interface BoardResourceReader {
   findList(listId: string): Promise<{ id: string; boardId: string } | null>;
   findCard(cardId: string): Promise<{ id: string; listId: string } | null>;
+  isBoardArchived?(boardId: string): Promise<boolean>;
 }
 
 export type BoardTarget =
