@@ -2,6 +2,16 @@
 
 Nhánh: `feature/PBI-045-moi-thanh-vien-FE`.
 
+## Cập nhật DB dev ngày 19/11/2026
+
+- Xác định lỗi 503 của invitations bằng SQLSTATE `42P01`: kết nối API dev không tìm thấy bảng `invitations`.
+- Sau khi người dùng xác nhận, đã kiểm tra catalog: hai bảng invitations chưa tồn tại; schema `public`, các bảng phụ thuộc, khóa UUID và quyền tạo/tham chiếu phù hợp.
+- Đã áp dụng đúng `apps/api/drizzle/0008_invitations.sql` trong một transaction có giới hạn thời gian chờ khóa. Kiểm tra lại cột, constraint và index trước COMMIT, rồi kiểm tra metadata lần nữa sau COMMIT. Không sửa/xóa bản ghi cũ, không đổi cấu hình DB hoặc journal Drizzle.
+- Script triển khai một lần và biên nhận chỉ chứa tên migration, checksum, thời gian, tên bảng và kết quả kiểm tra nằm trong `.cache` local. Việc áp dụng này chỉ xác nhận DB dev đang dùng, không xác nhận các môi trường khác đã triển khai migration.
+- API health trả 200. Public preview với token tổng hợp không tồn tại trả đúng 410 qua API trực tiếp và proxy FE, thay cho 503 trước migration. Không dùng tài khoản, token hay bản ghi người dùng để kiểm tra.
+- Bổ sung log `safeFailure` cho lỗi invitations; chỉ ghi mã allowlist, không ghi thông điệp/truy vấn/tham số DB. Có 8 test chẩn đoán mới; cùng 7 test validation đều pass. Typecheck API, lint phần thay đổi và diff-check pass.
+- Kiểm chứng migration/API trên PostgreSQL 18.7 tạm: 20 test pass, 1 test SMTP skip do không bật Mailpit; cluster đã dừng và dọn. Chưa thay thế nghiệm thu modal trong phiên đăng nhập của người dùng hoặc SMTP giao thư.
+
 ## Phạm vi
 
 - Board header và Workspace mở modal thành viên; role chính thức tải từ membership API trước khi cho thao tác.

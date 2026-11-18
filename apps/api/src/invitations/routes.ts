@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { InvitationService } from './service.js';
 import { InvitationError, type ScopeType } from './schema.js';
+import { safeFailure } from '../diagnostics.js';
 
 export async function invitationRoutes(app: FastifyInstance, options: { service: InvitationService }) {
   const { service } = options;
@@ -12,7 +13,7 @@ export async function invitationRoutes(app: FastifyInstance, options: { service:
       ...(error.code ? { code: error.code } : {}), ...(error.details ? { details: error.details } : {}) });
     const status = (error as { statusCode?: number }).statusCode;
     if (status && status >= 400 && status < 500) return reply.code(status).send({ message: status === 403 ? 'Forbidden' : 'Yêu cầu không hợp lệ.' });
-    request.log.error({ event: 'invitation_request_failed' }, 'Invitation request failed');
+    request.log.error({ event: 'invitation_request_failed', ...safeFailure(error) }, 'Invitation request failed');
     return reply.code(503).send({ message: 'Dịch vụ tạm thời không khả dụng. Vui lòng thử lại.' });
   });
   for (const type of ['board', 'workspace'] as ScopeType[]) {
