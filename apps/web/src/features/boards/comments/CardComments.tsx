@@ -237,8 +237,6 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
       className="mt-6 space-y-4 border-t pt-4"
       style={{ borderColor: 'var(--clr-border-subtle)' }}
     >
-      <h4 className="text-sm font-semibold">Bình luận</h4>
-
       {writable && (
         <form
           noValidate
@@ -313,7 +311,7 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
       )}
 
       {!loading && !loadError && comments.length === 0 && (
-        <p className="text-sm">Thẻ chưa có bình luận.</p>
+        <p className="text-sm text-[var(--clr-text-muted)]">Chưa có bình luận.</p>
       )}
 
       {!loading && !loadError && comments.length > 0 && (

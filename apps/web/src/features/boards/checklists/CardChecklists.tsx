@@ -206,6 +206,8 @@ function CardChecklistsContent({ board, cardId, createFormOpen, onCreateFormClos
     }
   }
 
+  if (!loading && !loadError && checklists.length === 0 && !createFormOpen) return null
+
   return (
     <section
       aria-label="Danh sách kiểm tra của thẻ"

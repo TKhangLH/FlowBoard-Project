@@ -56,7 +56,7 @@ describe('CardDetailsModal responsive layout', () => {
     expect(window.innerWidth).toBe(360)
     expect(dialog).toBeTruthy()
     expect(layout?.classList.contains('flex-col')).toBe(true)
-    expect(layout?.classList.contains('sm:flex-row')).toBe(true)
+    expect(layout?.classList.contains('md:flex-row')).toBe(true)
     expect(layout?.querySelector('main')?.parentElement).toBe(layout)
     expect(layout?.querySelector('aside')?.parentElement).toBe(layout)
   })
@@ -91,13 +91,13 @@ describe('CardDetailsModal responsive layout', () => {
     render(<CardDetailsModal board={savedBoard} card={savedCard} onClose={() => {}} />)
 
     expect(screen.queryByText('Chưa có dữ liệu mô tả cho thẻ này.')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm mô tả chi tiết hơn...' }))
     fireEvent.change(screen.getByRole('textbox', { name: 'Mô tả Markdown' }), {
       target: { value: '**Mô tả mới**' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Xem trước' }))
     expect(screen.getByText('Mô tả mới').tagName).toBe('STRONG')
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu mô tả' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu' }))
 
     await waitFor(() => {
       expect(useBoardStore.getState().getBoardById(savedBoard.id)?.lists[0].cards[0].description)

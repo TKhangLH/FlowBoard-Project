@@ -10,12 +10,13 @@ export interface AddListFormProps {
 }
 
 export function AddListForm({ boardId }: AddListFormProps) {
-  const [isOpen, setIsOpen] = useState(true)
+  const [isOpen, setIsOpen] = useState(false)
   const [title, setTitle] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   const inputRef = useRef<HTMLInputElement>(null)
+  const formRef = useRef<HTMLDivElement>(null)
   const addList = useBoardStore((state) => state.addList)
 
   useEffect(() => {
@@ -23,6 +24,19 @@ export function AddListForm({ boardId }: AddListFormProps) {
       inputRef.current?.focus()
     }
   }, [isOpen])
+
+  useEffect(() => {
+    if (!isOpen) return
+    const closeOnOutside = (event: MouseEvent) => {
+      if (!formRef.current?.contains(event.target as Node) && title.trim() === '') {
+        setIsOpen(false)
+        setTitle('')
+        setError(null)
+      }
+    }
+    document.addEventListener('mousedown', closeOnOutside)
+    return () => document.removeEventListener('mousedown', closeOnOutside)
+  }, [isOpen, title])
 
   const handleOpen = () => {
     setIsOpen(true)
@@ -101,7 +115,7 @@ export function AddListForm({ boardId }: AddListFormProps) {
           }}
         >
           <Plus className="h-4 w-4 shrink-0 text-indigo-400" aria-hidden="true" />
-          <span>Thêm danh sách</span>
+          <span>Thêm danh sách khác</span>
         </button>
       </div>
     )
@@ -109,6 +123,7 @@ export function AddListForm({ boardId }: AddListFormProps) {
 
   return (
     <div
+      ref={formRef}
       className="min-w-0 w-[272px] shrink-0 rounded-xl border p-3 shadow-md"
       style={{
         backgroundColor: 'var(--clr-surface-column)',

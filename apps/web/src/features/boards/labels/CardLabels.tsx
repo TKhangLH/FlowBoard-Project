@@ -22,12 +22,13 @@ function addBoardLabel(boardId: string, label: BoardLabel) {
   }) }))
 }
 
-export function CardLabels({ board, card, open, onOpenChange, onError }: {
+export function CardLabels({ board, card, open, onOpenChange, onError, compact = false }: {
   board: Board
   card: BoardCardItem
   open?: boolean
   onOpenChange?: (open: boolean) => void
   onError?: (message: string) => void
+  compact?: boolean
 }) {
   const [localOpen, setLocalOpen] = useState(false)
   const isOpen = open ?? localOpen
@@ -116,7 +117,7 @@ export function CardLabels({ board, card, open, onOpenChange, onError }: {
   }
 
   return <section aria-label="Nhãn" className="relative min-w-0 space-y-2">
-    <h3 className="text-xs font-medium text-[var(--clr-text-muted)]">Nhãn</h3>
+    {!compact && <h3 className="text-xs font-medium text-[var(--clr-text-muted)]">Nhãn</h3>}
     <div className="flex min-h-8 flex-wrap items-center gap-2">
       {selectedLabels.map(label => <LabelBadge key={label.id} label={label} />)}
       {editable && <button ref={triggerRef} type="button" aria-label="Thêm nhãn" aria-expanded={isOpen}

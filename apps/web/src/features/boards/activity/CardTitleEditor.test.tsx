@@ -63,7 +63,7 @@ describe('Card Modal title and activity integration (simulated HTTP)', () => {
     render(<Live />)
     await showActivityDetails()
     expect(screen.queryByRole('button', { name: 'Thêm mô tả chi tiết hơn' })).toBeNull()
-    expect(screen.getByText('Chưa có dữ liệu mô tả cho thẻ này.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Thêm mô tả chi tiết hơn...' })).toBeTruthy()
     edit(` ${newTitle} `)
     await screen.findByText(history[0].content)
     expect(screen.getByRole('dialog').getAttribute('aria-labelledby')).toBeTruthy()

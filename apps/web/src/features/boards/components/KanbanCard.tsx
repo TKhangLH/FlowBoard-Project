@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import type { HTMLAttributes, KeyboardEvent, ReactNode, Ref } from 'react'
-import { Pencil } from 'lucide-react'
+import { FileText, Pencil } from 'lucide-react'
 import type { BoardCardItem } from '../types/board.types'
 import { cardTitleSchema } from '../schemas/cardSchema'
 import { CARD_ERROR_MESSAGES, CARD_TITLE_MAX_LENGTH } from '../constants/board.constants'
@@ -176,13 +176,12 @@ export function KanbanCard({
         }
       }}
       ref={containerRef}
-      className={`group rounded-lg border p-2.5 text-sm leading-snug shadow-sm hover:border-slate-500/50 hover:shadow-md transition-all cursor-pointer [overflow-wrap:anywhere] ${containerProps?.className ?? ''}`}
+      className={`group rounded-lg border p-2 text-sm leading-snug shadow-sm hover:border-slate-500/50 hover:shadow-md transition-all cursor-pointer [overflow-wrap:anywhere] ${containerProps?.className ?? ''}`}
       style={{
         backgroundColor: 'var(--clr-surface-card)',
         borderColor: 'var(--clr-border)',
         color: 'var(--clr-text)',
         ...containerProps?.style,
-        ...(overdue ? { borderColor: '#dc2626' } : {}),
       }}
     >
       {/* Labels on top like Trello */}
@@ -258,8 +257,8 @@ export function KanbanCard({
       )}
 
       {/* Card footer: DueDate on left, Assignees on right */}
-      {(card.dueDate || (card.assignees && card.assignees.length > 0)) && (
-        <div className="mt-2.5 flex items-center justify-between gap-2 pt-1 border-t border-[var(--clr-border-subtle)]/40">
+      {(card.dueDate || card.description || (card.assignees && card.assignees.length > 0)) && (
+        <div className="mt-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 flex-wrap">
             {card.dueDate && (
               <div aria-live="polite">
@@ -271,10 +270,15 @@ export function KanbanCard({
                 {DUE_DATE_UNSAVED}
               </p>
             )}
+            {card.description && (
+              <span title="Có mô tả" aria-label="Có mô tả" className="inline-flex items-center text-[var(--clr-text-muted)]">
+                <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+              </span>
+            )}
           </div>
           {card.assignees && card.assignees.length > 0 && (
             <div className="shrink-0 ml-auto">
-              <AssigneeAvatars members={card.assignees} />
+              <AssigneeAvatars members={card.assignees} maxVisible={3} className="flex flex-wrap gap-1" />
             </div>
           )}
         </div>

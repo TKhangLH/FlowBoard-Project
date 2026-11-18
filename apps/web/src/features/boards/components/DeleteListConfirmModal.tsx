@@ -1,6 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { Trash2, X } from 'lucide-react'
-import { LIST_ERROR_MESSAGES } from '../constants/board.constants'
+import { AlertTriangle, Trash2, X } from 'lucide-react'
 import './DeleteListConfirmModal.css'
 
 export interface DeleteListConfirmModalProps {
@@ -59,15 +58,19 @@ export function DeleteListConfirmModal({
       onClick={(e) => {
         if (e.target === e.currentTarget && !isDeleting) onClose()
       }}
+      onKeyDown={(event) => {
+        if (event.key !== 'Enter') return
+        if (document.activeElement?.getAttribute('data-confirm-delete') === 'true') {
+          event.preventDefault()
+          if (!isDeleting) void onConfirm()
+        } else {
+          event.preventDefault()
+        }
+      }}
     >
       <div className="delete-list-dialog__content">
         <header className="delete-list-dialog__header">
-          <img
-            src="/error-icon.png"
-            alt=""
-            className="delete-list-dialog__icon"
-            aria-hidden="true"
-          />
+          <AlertTriangle className="delete-list-dialog__icon" aria-hidden="true" />
           <h2 id="delete-list-title" className="delete-list-dialog__title">
             Xác nhận xóa danh sách
           </h2>
@@ -82,14 +85,9 @@ export function DeleteListConfirmModal({
           </button>
         </header>
 
-        <p className="delete-list-dialog__description">
-          Nếu máy chủ từ chối yêu cầu, danh sách và các thẻ bên trong sẽ được giữ nguyên.
-        </p>
-        <p className="delete-list-dialog__target">
-          Danh sách: <strong>{listTitle}</strong> ({cardCount} thẻ)
-        </p>
-        <p id="delete-list-description" className="delete-list-dialog__warning">
-          {LIST_ERROR_MESSAGES.DELETE_CONFIRMATION}
+        <p id="delete-list-description" className="delete-list-dialog__description">
+          Danh sách <strong>{listTitle}</strong> và <strong>{cardCount} thẻ</strong> bên trong sẽ bị xóa.
+          Hành động này không thể hoàn tác.
         </p>
         {error && <p role="alert" className="delete-list-dialog__warning">{error}</p>}
 
@@ -105,6 +103,7 @@ export function DeleteListConfirmModal({
           </button>
           <button
             type="button"
+            data-confirm-delete="true"
             onClick={onConfirm}
             disabled={isDeleting}
             className="delete-list-dialog__button delete-list-dialog__button--danger"

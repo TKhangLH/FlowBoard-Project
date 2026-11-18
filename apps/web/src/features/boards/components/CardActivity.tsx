@@ -1,10 +1,8 @@
 import { useState, type ReactNode } from 'react'
-import type { Board, BoardCardItem } from '../types/board.types'
-import { CardComments } from '../comments/CardComments'
+import type { BoardCardItem } from '../types/board.types'
 import { CardActivityLog } from '../activity/CardActivityLog'
 
-export function CardActivity({ board, card, activityRevision, children }: {
-  board: Board
+export function CardActivity({ card, activityRevision, children }: {
   card: BoardCardItem
   activityRevision: number
   children?: ReactNode
@@ -23,7 +21,6 @@ export function CardActivity({ board, card, activityRevision, children }: {
         {showDetails ? 'Ẩn chi tiết' : 'Hiện chi tiết'}
       </button>
     </header>
-    <CardComments board={board} card={card} />
     {children}
     {showDetails && <CardActivityLog key={activityRevision} cardId={card.id} />}
   </section>
