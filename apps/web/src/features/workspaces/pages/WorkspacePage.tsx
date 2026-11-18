@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import { Plus, Briefcase, LogOut, CheckCircle2, ArrowLeft, Layout } from 'lucide-react'
 import { useAuthStore } from '../../auth'
 import { AppHeader, PageContainer, PageHeading } from '../../../shared'
@@ -11,7 +11,12 @@ import {
   BoardGrid,
   KanbanBoard,
   CreateBoardModal,
+  ConfirmActionModal,
+  ArchivedBoardsList,
+  boardArchiveApi,
   type Board,
+  type ArchivedBoard,
+  type ConfirmActionType,
 } from '../../boards'
 
 export function WorkspacePage() {
@@ -35,6 +40,37 @@ export function WorkspacePage() {
   const [isBoardModalOpen, setIsBoardModalOpen] = useState(false)
   const [successBanner, setSuccessBanner] = useState<string | null>(null)
 
+  const [archivedBoards, setArchivedBoards] = useState<ArchivedBoard[]>([])
+  const [isArchivedLoading, setIsArchivedLoading] = useState(false)
+  const [archivedError, setArchivedError] = useState<string | null>(null)
+
+  const [confirmModal, setConfirmModal] = useState<{
+    isOpen: boolean
+    actionType: ConfirmActionType
+    board: Board | ArchivedBoard | null
+  }>({
+    isOpen: false,
+    actionType: 'archive',
+    board: null,
+  })
+  const [isActionLoading, setIsActionLoading] = useState(false)
+  const [actionError, setActionError] = useState<string | null>(null)
+
+  const fetchArchivedBoards = useCallback(async (workspaceId: string) => {
+    setIsArchivedLoading(true)
+    setArchivedError(null)
+    try {
+      const data = await boardArchiveApi.getArchivedBoards(workspaceId)
+      setArchivedBoards(data)
+    } catch (err) {
+      setArchivedError(
+        err instanceof Error ? err.message : 'Lỗi khi tải danh sách Board đã lưu trữ'
+      )
+    } finally {
+      setIsArchivedLoading(false)
+    }
+  }, [])
+
   useEffect(() => {
     void fetchWorkspaces()
   }, [fetchWorkspaces])
@@ -42,8 +78,63 @@ export function WorkspacePage() {
   useEffect(() => {
     if (selectedWorkspace) {
       void fetchBoards(selectedWorkspace.id)
+      void fetchArchivedBoards(selectedWorkspace.id)
     }
-  }, [fetchBoards, selectedWorkspace])
+  }, [fetchBoards, fetchArchivedBoards, selectedWorkspace])
+
+  const handleOpenArchiveModal = (board: Board) => {
+    setActionError(null)
+    setConfirmModal({ isOpen: true, actionType: 'archive', board })
+  }
+
+  const handleOpenRestoreModal = (board: ArchivedBoard) => {
+    setActionError(null)
+    setConfirmModal({ isOpen: true, actionType: 'restore', board })
+  }
+
+  const handleOpenDeleteModal = (board: Board | ArchivedBoard) => {
+    setActionError(null)
+    setConfirmModal({ isOpen: true, actionType: 'delete', board })
+  }
+
+  const handleConfirmAction = async () => {
+    if (!confirmModal.board || !selectedWorkspace) return
+    const { actionType, board } = confirmModal
+    setIsActionLoading(true)
+    setActionError(null)
+
+    try {
+      if (actionType === 'archive') {
+        await boardArchiveApi.archiveBoard(board.id)
+        setSuccessBanner(`Đã lưu trữ thành công bảng "${board.name}"!`)
+      } else if (actionType === 'restore') {
+        await boardArchiveApi.restoreBoard(board.id)
+        setSuccessBanner(`Đã khôi phục thành công bảng "${board.name}"!`)
+      } else if (actionType === 'delete') {
+        await boardArchiveApi.deleteBoardPermanently(board.id)
+        setSuccessBanner(`Đã xóa vĩnh viễn bảng "${board.name}"!`)
+      }
+
+      setConfirmModal({ isOpen: false, actionType: 'archive', board: null })
+      void fetchBoards(selectedWorkspace.id)
+      void fetchArchivedBoards(selectedWorkspace.id)
+      setTimeout(() => setSuccessBanner(null), 5000)
+    } catch (err) {
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : `Đã xảy ra lỗi trong quá trình ${
+              actionType === 'archive'
+                ? 'lưu trữ'
+                : actionType === 'restore'
+                  ? 'khôi phục'
+                  : 'xóa'
+            } Board. Vui lòng thử lại sau.`
+      )
+    } finally {
+      setIsActionLoading(false)
+    }
+  }
 
   const currentBoard = currentBoardId
     ? boards.find((board) => board.id === currentBoardId) ?? null
@@ -239,8 +330,18 @@ export function WorkspacePage() {
                 <BoardGrid
                   boards={workspaceBoards}
                   onSelect={setCurrentBoardId}
+                  onArchive={handleOpenArchiveModal}
+                  onDelete={handleOpenDeleteModal}
                 />
               )}
+
+              <ArchivedBoardsList
+                archivedBoards={archivedBoards}
+                isLoading={isArchivedLoading}
+                errorMessage={archivedError}
+                onRestore={handleOpenRestoreModal}
+                onDelete={handleOpenDeleteModal}
+              />
             </div>
 
             <CreateBoardModal
@@ -249,6 +350,21 @@ export function WorkspacePage() {
               workspaceName={selectedWorkspace.name}
               onClose={() => setIsBoardModalOpen(false)}
               onCreated={handleBoardCreated}
+            />
+
+            <ConfirmActionModal
+              isOpen={confirmModal.isOpen}
+              actionType={confirmModal.actionType}
+              boardName={confirmModal.board?.name ?? ''}
+              isLoading={isActionLoading}
+              errorMessage={actionError}
+              onConfirm={handleConfirmAction}
+              onClose={() => {
+                if (!isActionLoading) {
+                  setConfirmModal((prev) => ({ ...prev, isOpen: false }))
+                  setActionError(null)
+                }
+              }}
             />
           </div>
         ) : (
