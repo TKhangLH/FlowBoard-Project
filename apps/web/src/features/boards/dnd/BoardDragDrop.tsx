@@ -202,14 +202,12 @@ export function DroppableCardList({
   canUpdateCard,
   isCardEditing,
   onCardEditChange,
-  onOpenCardDetail,
 }: {
   list: BoardList
   boardId?: string
   canUpdateCard?: boolean
   isCardEditing?: (cardId: string) => boolean
   onCardEditChange?: (cardId: string, isEditing: boolean) => void
-  onOpenCardDetail?: (cardId: string, trigger: HTMLButtonElement) => void
 }) {
   const drag = useContext(DragContext)
   const { setNodeRef, isOver } = useDroppable({ id: `card-list:${list.id}`, data: { kind: 'card-list', listId: list.id }, disabled: !drag.enabled })
@@ -234,7 +232,6 @@ export function DroppableCardList({
                   canUpdate={canUpdateCard}
                   isEditing={isCardEditing?.(card.id)}
                   onEditingChange={onCardEditChange ? (editing) => onCardEditChange(card.id, editing) : undefined}
-                  onOpenDetail={onOpenCardDetail}
                 />
               </Fragment>
             )
@@ -253,7 +250,6 @@ export function SortableKanbanCard({
   canUpdate,
   isEditing = false,
   onEditingChange,
-  onOpenDetail,
   children,
 }: {
   card: BoardCardItem
@@ -261,7 +257,6 @@ export function SortableKanbanCard({
   canUpdate?: boolean
   isEditing?: boolean
   onEditingChange?: (isEditing: boolean) => void
-  onOpenDetail?: (cardId: string, trigger: HTMLButtonElement) => void
   children?: ReactNode
 }) {
   const drag = useContext(DragContext)
@@ -282,7 +277,6 @@ export function SortableKanbanCard({
     if (effectiveEditing) cancelEditingDrag(card.id)
   }, [effectiveEditing, card.id, cancelEditingDrag])
   return <KanbanCard card={card} boardId={effectiveBoardId} canUpdate={effectiveCanUpdate} isEditing={effectiveEditing}
-    onOpenDetail={onOpenDetail}
     onEditingChange={editing => {
       setLocalEditing(editing)
       onEditingChange?.(editing)

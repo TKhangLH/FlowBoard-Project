@@ -4,7 +4,7 @@ import { createListInputSchema, updateListInputSchema, deleteListInputSchema, li
 
 export type ListErrorCode = 'VALIDATION_ERROR' | 'UNAUTHENTICATED' | 'BOARD_NOT_FOUND'
   | 'LIST_NOT_FOUND' | 'LIST_TITLE_EXISTS' | 'LIST_LIMIT_REACHED' | 'LIST_NOT_EMPTY'
-  | 'LIST_CARD_DELETION_NOT_IMPLEMENTED' | 'LIST_POSITION_EXHAUSTED';
+  | 'LIST_POSITION_EXHAUSTED';
 
 export class ListError extends Error {
   constructor(
@@ -110,11 +110,12 @@ export function createListService(repo: ListRepository, authorization: BoardAuth
       return withinBoard(userId, data.boardId, 'list.delete', async tx => {
         await requireList(tx, data.boardId, data.listId);
         const cardCount = await tx.countCards(data.boardId, data.listId);
-        if (cardCount > 0) {
-          if (!data.confirmDeleteCards) {
-            throw new ListError(409, 'LIST_NOT_EMPTY', 'Danh sách này đang chứa thẻ. Bạn có chắc chắn muốn xóa toàn bộ không?', { cardCount });
-          }
-          throw new ListError(501, 'LIST_CARD_DELETION_NOT_IMPLEMENTED', 'Xóa danh sách có thẻ chưa được hỗ trợ.');
+        if (cardCount > 0 && !data.confirmDeleteCards) {
+          throw new ListError(409, 'LIST_NOT_EMPTY', 'Danh sách này đang chứa thẻ. Cần xác nhận xóa toàn bộ danh sách và thẻ bên trong.', { cardCount });
+        }
+        if (data.confirmDeleteCards) {
+          await tx.deleteListAndCards(data.boardId, data.listId);
+          return;
         }
         if (await tx.deleteEmptyList(data.boardId, data.listId) === 'not-empty') {
           throw new ListError(409, 'LIST_NOT_EMPTY', 'Danh sách đã có thẻ. Vui lòng kiểm tra lại.');

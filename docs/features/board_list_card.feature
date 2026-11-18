@@ -70,7 +70,7 @@ Feature: Quản lý Board, List và Card (Nền tảng tĩnh - Sprint 1)
     When Người dùng chọn tùy chọn "Xóa danh sách" cho cột "Đang thực hiện"
     Then Hệ thống hiển thị hộp thoại cảnh báo: "Danh sách này đang chứa thẻ. Bạn có chắc chắn muốn xóa toàn bộ không?"
     When Người dùng nhấn "Xác nhận xóa"
-    Then Cột "Đang thực hiện" và toàn bộ thẻ bên trong bị xóa khỏi hệ thống
+    Then Cột "Đang thực hiện" và toàn bộ thẻ cùng dữ liệu liên quan được xóa trong một transaction
 
   # --- Edge Case: Trùng tên List trong cùng Board ---
   Scenario: Tạo List thất bại do trùng tên trong cùng Board

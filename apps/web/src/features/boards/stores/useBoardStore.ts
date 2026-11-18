@@ -11,7 +11,13 @@ import {
   MAX_CARDS_PER_LIST,
   CARD_ERROR_MESSAGES,
 } from '../constants/board.constants'
-import { createCardSchema, updateCardTitleSchema, renameCardResponseSchema } from '../schemas/cardSchema'
+import {
+  createCardSchema,
+  updateCardTitleSchema,
+  updateCardDescriptionSchema,
+  renameCardResponseSchema,
+  updateCardDescriptionResponseSchema,
+} from '../schemas/cardSchema'
 import { isMockMode } from '../../../dataMode'
 import { apiRequest, ApiError } from '../../../api'
 import { useAuthStore } from '../../auth/stores/useAuthStore'
@@ -64,7 +70,7 @@ export interface BoardState {
     newTitle: string
   ) => Promise<{ success: boolean; error?: string }>
 
-  deleteList: (boardId: string, listId: string) => Promise<{ success: boolean; error?: string }>
+  deleteList: (boardId: string, listId: string, confirmDeleteCards?: boolean) => Promise<{ success: boolean; error?: string }>
 
   addCard: (
     boardId: string,
@@ -76,6 +82,12 @@ export interface BoardState {
     boardId: string,
     cardId: string,
     newTitle: string
+  ) => Promise<{ success: boolean; card?: BoardCardItem; error?: string }>
+
+  updateCardDescription: (
+    boardId: string,
+    cardId: string,
+    description: string
   ) => Promise<{ success: boolean; card?: BoardCardItem; error?: string }>
 }
 
@@ -559,7 +571,7 @@ export const useBoardStore = create<BoardState>()(
       },
 
       // ─── PBI-010: Xóa List ────────────────────────────────────────────────────
-      deleteList: async (boardId: string, listId: string) => {
+      deleteList: async (boardId: string, listId: string, confirmDeleteCards = false) => {
         const board = get().getBoardById(boardId)
         if (!board) return { success: false, error: 'Không tìm thấy bảng.' }
 
@@ -576,6 +588,8 @@ export const useBoardStore = create<BoardState>()(
               `/api/boards/${encodeURIComponent(boardId)}/lists/${encodeURIComponent(listId)}`,
               {
                 method: 'DELETE',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ confirmDeleteCards }),
               },
               {
                 accessToken: session.token,
@@ -814,6 +828,78 @@ export const useBoardStore = create<BoardState>()(
           return { success: false, error: error instanceof ApiError ? error.message : getApiErrorMessage(error) }
         } finally {
           stopAuth(); stopBoard(); pendingRenames.delete(key)
+        }
+      },
+
+      updateCardDescription: async (boardId: string, cardId: string, description: string) => {
+        const parsed = updateCardDescriptionSchema.safeParse({ boardId, cardId, description })
+        if (!parsed.success) {
+          return { success: false, error: parsed.error.issues[0]?.message ?? 'Mô tả thẻ không hợp lệ.' }
+        }
+
+        const board = get().getBoardById(parsed.data.boardId)
+        if (!board) return { success: false, error: 'Không tìm thấy bảng.' }
+        if (!canBoard(normalizeBoardRole(board.role), 'card:update')) {
+          return { success: false, error: BOARD_ERROR_MESSAGES.FORBIDDEN }
+        }
+        const existingCard = board.lists.flatMap(list => list.cards).find(card => card.id === parsed.data.cardId)
+        if (!existingCard) return { success: false, error: 'Không tìm thấy thẻ.' }
+        if (get().simulateCardError) return { success: false, error: CARD_ERROR_MESSAGES.SYSTEM_ERROR }
+
+        if (isMockMode()) {
+          const updatedCard = { ...existingCard, description: parsed.data.description }
+          set(state => ({
+            boards: state.boards.map(item => item.id !== parsed.data.boardId ? item : {
+              ...item,
+              lists: item.lists.map(list => ({
+                ...list,
+                cards: list.cards.map(card => card.id === parsed.data.cardId ? updatedCard : card),
+              })),
+            }),
+          }))
+          return { success: true, card: updatedCard }
+        }
+
+        try {
+          const session = useAuthStore.getState()
+          const response = await apiRequest<unknown>(
+            `/api/cards/${encodeURIComponent(parsed.data.cardId)}`,
+            {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ description: parsed.data.description }),
+            },
+            {
+              accessToken: session.token,
+              onAccessToken: token => useAuthStore.setState({ token }),
+              onUnauthorized: () => useAuthStore.setState({
+                user: null,
+                token: null,
+                isAuthenticated: false,
+              }),
+            },
+          )
+          const result = updateCardDescriptionResponseSchema.safeParse(response)
+          if (!result.success || result.data.data.id !== parsed.data.cardId
+            || result.data.data.description !== parsed.data.description
+            || !get().getBoardById(parsed.data.boardId)?.lists.some(list => list.id === result.data.data.listId)) {
+            throw new ApiError('Phản hồi cập nhật mô tả thẻ không hợp lệ.', 502, 'INVALID_RESPONSE')
+          }
+          const dto = result.data.data
+          set(state => ({
+            boards: state.boards.map(item => item.id !== parsed.data.boardId ? item : {
+              ...item,
+              lists: item.lists.map(list => ({
+                ...list,
+                cards: list.cards.map(card => card.id === parsed.data.cardId
+                  ? { ...card, description: dto.description }
+                  : card),
+              })),
+            }),
+          }))
+          return { success: true, card: { ...existingCard, description: dto.description } }
+        } catch (error) {
+          return { success: false, error: getApiErrorMessage(error) }
         }
       },
     }),

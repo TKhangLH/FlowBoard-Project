@@ -61,6 +61,7 @@ async function fixture(userRole: 'Admin' | 'Member' | 'Observer' | null = 'Membe
       return { ...list, title, updatedAt: new Date('2026-10-29T01:00:00Z') };
     }),
     countCards: vi.fn(async () => 0),
+    deleteListAndCards: vi.fn(async () => {}),
     deleteEmptyList: vi.fn(async (): Promise<'deleted' | 'not-empty'> => 'deleted'),
   };
 
@@ -326,5 +327,33 @@ describe('[PBI-023] List PostgreSQL Repository Unit Tests', () => {
 
     expect(mockClient.query).toHaveBeenCalledWith('ROLLBACK');
     expect(mockClient.release).toHaveBeenCalled();
+  });
+
+  it('deletes a confirmed List by its board-scoped ID inside a transaction', async () => {
+    const boardId = randomUUID();
+    const listId = randomUUID();
+    const mockClient = {
+      query: vi.fn(async (sql: string) => {
+        if (sql === 'BEGIN' || sql === 'COMMIT') return { rows: [] };
+        if (sql.includes('SELECT id FROM lists')) return { rows: [{ id: listId }] };
+        if (sql.startsWith('DELETE FROM lists')) return { rows: [] };
+        return { rows: [] };
+      }),
+      release: vi.fn(),
+    } as unknown as PoolClient;
+    const mockPool = { connect: vi.fn(async () => mockClient) } as unknown as Pick<Pool, 'connect'>;
+    const repo = createListPostgresRepository(mockPool);
+
+    await repo.transaction(tx => tx.deleteListAndCards(boardId, listId));
+
+    expect(mockClient.query).toHaveBeenCalledWith(
+      'SELECT id FROM lists WHERE id = $1 AND board_id = $2 FOR UPDATE',
+      [listId, boardId],
+    );
+    expect(mockClient.query).toHaveBeenCalledWith(
+      'DELETE FROM lists WHERE id = $1 AND board_id = $2',
+      [listId, boardId],
+    );
+    expect(mockClient.query).toHaveBeenCalledWith('COMMIT');
   });
 });

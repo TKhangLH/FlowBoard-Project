@@ -22,8 +22,13 @@ export const cardCreateInputSchema = cardCreateParamsSchema.extend({ title: card
 export type CreateCardInput = z.infer<typeof cardCreateInputSchema>;
 
 export const cardIdParamSchema = z.object({ id: uuid }).strict();
-export const cardUpdateBodySchema = z.object({ title: cardTitleSchema }).strict();
+export const cardUpdateTitleBodySchema = z.object({ title: cardTitleSchema }).strict();
+export const cardUpdateDescriptionBodySchema = z.object({ description: z.string().max(10_000) }).strict();
+export const cardUpdateBodySchema = z.union([cardUpdateTitleBodySchema, cardUpdateDescriptionBodySchema]);
 export const cardUpdateInputSchema = cardIdParamSchema.extend({ title: cardTitleSchema }).strict();
+export const cardUpdateDescriptionInputSchema = cardIdParamSchema.extend({
+  description: z.string().max(10_000),
+}).strict();
 export type UpdateCardInput = z.infer<typeof cardUpdateInputSchema>;
 
 export const cardMoveBodySchema = z
