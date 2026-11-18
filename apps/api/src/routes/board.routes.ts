@@ -10,6 +10,14 @@ const createBoardSchema = z.object({
   description: z.string().optional(),
 }).strict();
 
+const boardIdParamSchema = z.object({
+  boardId: z.string().uuid(),
+}).strict();
+
+const listBoardsQuerySchema = z.object({
+  archived: z.enum(['true', 'false']).optional(),
+}).strict();
+
 declare module 'fastify' {
   interface FastifyRequest { userId: string | null }
 }
@@ -75,20 +83,135 @@ export async function boardRoutes(
     }
   });
 
-  // Lấy danh sách board của Workspace mà user có quyền xem, mới nhất trước
+  // Lấy danh sách board của Workspace (mặc định archived=false; truyền ?archived=true để xem Board đã lưu trữ)
   fastify.get('/api/workspaces/:workspaceId/boards', async (request, reply) => {
     const params = request.params as { workspaceId: string };
     const member = await workspaceMemberGuard(request, reply, workspaceRepo, params.workspaceId);
     if (!member) return;
 
+    const queryParsed = listBoardsQuerySchema.safeParse(request.query ?? {});
+    if (!queryParsed.success) {
+      return reply.status(400).send({ message: 'Tham số truy vấn không hợp lệ' });
+    }
+
     try {
-      const boards = await service.listBoards({ workspaceId: member.workspaceId, userId: member.userId });
+      const archived = queryParsed.data.archived === 'true';
+      const boards = await service.listBoards({
+        workspaceId: member.workspaceId,
+        userId: member.userId,
+        archived,
+      });
       return reply.status(200).send({ message: 'Lấy danh sách bảng thành công', data: boards });
     } catch (err: any) {
       if (err instanceof BoardError) {
         return reply.code(err.statusCode).send({ message: err.message });
       }
       return reply.status(500).send({ message: 'Lỗi máy chủ nội bộ' });
+    }
+  });
+
+  // Lấy chi tiết một Board (chặn Board đã lưu trữ theo BDD Scenario 2)
+  fastify.get('/api/boards/:boardId', async (request, reply) => {
+    if (!request.userId) {
+      return reply.code(401).send({ message: 'Yêu cầu đăng nhập.' });
+    }
+    const paramsParsed = boardIdParamSchema.safeParse(request.params);
+    if (!paramsParsed.success) {
+      return reply.code(400).send({ message: 'Mã bảng không hợp lệ.' });
+    }
+
+    try {
+      const board = await service.getBoard({
+        boardId: paramsParsed.data.boardId,
+        userId: request.userId,
+      });
+      return reply.status(200).send({ message: 'Lấy thông tin bảng thành công', data: board });
+    } catch (err: any) {
+      if (err instanceof BoardError) {
+        return reply.code(err.statusCode).send({ message: err.message });
+      }
+      return reply.status(500).send({ message: 'Lỗi máy chủ nội bộ' });
+    }
+  });
+
+  // PBI-040: Admin lưu trữ Board
+  fastify.patch('/api/boards/:boardId/archive', async (request, reply) => {
+    if (!request.userId) {
+      return reply.code(401).send({ message: 'Yêu cầu đăng nhập.' });
+    }
+    const paramsParsed = boardIdParamSchema.safeParse(request.params);
+    if (!paramsParsed.success) {
+      return reply.code(400).send({ message: 'Mã bảng không hợp lệ.' });
+    }
+
+    try {
+      const { board, activity } = await service.archiveBoard({
+        boardId: paramsParsed.data.boardId,
+        userId: request.userId,
+      });
+      return reply.status(200).send({
+        message: activity,
+        data: { ...board, activity },
+      });
+    } catch (err: any) {
+      if (err instanceof BoardError) {
+        return reply.code(err.statusCode).send({ message: err.message });
+      }
+      return reply.status(500).send({ message: BOARD_MESSAGE.ARCHIVE_SYSTEM });
+    }
+  });
+
+  // PBI-040: Admin khôi phục Board đã lưu trữ
+  fastify.patch('/api/boards/:boardId/restore', async (request, reply) => {
+    if (!request.userId) {
+      return reply.code(401).send({ message: 'Yêu cầu đăng nhập.' });
+    }
+    const paramsParsed = boardIdParamSchema.safeParse(request.params);
+    if (!paramsParsed.success) {
+      return reply.code(400).send({ message: 'Mã bảng không hợp lệ.' });
+    }
+
+    try {
+      const { board, activity } = await service.restoreBoard({
+        boardId: paramsParsed.data.boardId,
+        userId: request.userId,
+      });
+      return reply.status(200).send({
+        message: activity,
+        data: { ...board, activity },
+      });
+    } catch (err: any) {
+      if (err instanceof BoardError) {
+        return reply.code(err.statusCode).send({ message: err.message });
+      }
+      return reply.status(500).send({ message: BOARD_MESSAGE.ARCHIVE_SYSTEM });
+    }
+  });
+
+  // PBI-040: Admin xóa vĩnh viễn Board (cascade lists, cards, comments)
+  fastify.delete('/api/boards/:boardId', async (request, reply) => {
+    if (!request.userId) {
+      return reply.code(401).send({ message: 'Yêu cầu đăng nhập.' });
+    }
+    const paramsParsed = boardIdParamSchema.safeParse(request.params);
+    if (!paramsParsed.success) {
+      return reply.code(400).send({ message: 'Mã bảng không hợp lệ.' });
+    }
+
+    try {
+      const { boardId, activity } = await service.deleteBoard({
+        boardId: paramsParsed.data.boardId,
+        userId: request.userId,
+      });
+      return reply.status(200).send({
+        message: activity,
+        data: { id: boardId, deleted: true, activity },
+      });
+    } catch (err: any) {
+      if (err instanceof BoardError) {
+        return reply.code(err.statusCode).send({ message: err.message });
+      }
+      return reply.status(500).send({ message: BOARD_MESSAGE.ARCHIVE_SYSTEM });
     }
   });
 }

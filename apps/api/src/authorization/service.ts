@@ -3,8 +3,8 @@ import type { AuthorizedBoard, BoardAction, BoardAuthorization, BoardPermissionR
 import { canBoardAction, isBoardAction, isBoardRole } from './policy.js';
 
 export class BoardAuthorizationError extends Error {
-  constructor(public readonly statusCode: 401 | 403 | 503) {
-    super(statusCode === 401 ? 'Unauthorized' : statusCode === 403 ? 'Forbidden' : 'Authorization unavailable');
+  constructor(public readonly statusCode: 401 | 403 | 503, message?: string) {
+    super(message ?? (statusCode === 401 ? 'Unauthorized' : statusCode === 403 ? 'Forbidden' : 'Authorization unavailable'));
     this.name = 'BoardAuthorizationError';
   }
 }
@@ -52,6 +52,13 @@ export function createBoardAuthorization(readers: { roles: BoardRoleReader; reso
     const membership = await read(() => readers.roles.findRole({ userId, boardId }));
     if (!membership || membership.userId !== userId || membership.boardId !== boardId ||
       !isBoardRole(membership.role) || !canBoardAction(membership.role, input.action)) throw deny();
+    const isReadAction = input.action === 'board.read' || input.action === 'list.read' || input.action === 'card.read';
+    if (readers.resources.isBoardArchived && !isReadAction && input.action !== 'board.delete') {
+      const archived = await read(() => readers.resources.isBoardArchived!(boardId));
+      if (archived) {
+        throw new BoardAuthorizationError(403, 'Board này đã được lưu trữ');
+      }
+    }
     return Object.freeze({ userId, boardId, role: membership.role, action: input.action });
   }
   return {

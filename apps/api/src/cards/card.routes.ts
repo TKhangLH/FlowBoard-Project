@@ -73,7 +73,12 @@ export async function cardRoutes(app: FastifyInstance, { service, activityServic
         return reply.code(401).send({ code: 'UNAUTHENTICATED', message: 'Yêu cầu đăng nhập.' });
       }
       if (error.statusCode === 403) {
-        return reply.code(403).send({ code: 'FORBIDDEN', message: 'Không đủ quyền thực hiện thao tác.' });
+        return reply.code(403).send({
+          code: 'FORBIDDEN',
+          message: error.message === 'Board này đã được lưu trữ'
+            ? error.message
+            : 'Không đủ quyền thực hiện thao tác.',
+        });
       }
       return reply.code(503).send({ code: 'SERVICE_UNAVAILABLE', message: 'Dịch vụ tạm thời không khả dụng.' });
     }

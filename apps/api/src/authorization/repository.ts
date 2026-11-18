@@ -72,6 +72,14 @@ export function createDbBoardReaders(db: DbClient): {
       const row = firstRow<DbCardRow>(result);
       return row ? { id: row.id, listId: row.list_id } : null;
     },
+    async isBoardArchived(boardId) {
+      const result = await db.query(
+        `SELECT is_archived FROM boards WHERE id = $1`,
+        [boardId]
+      );
+      const row = firstRow<{ is_archived?: boolean }>(result);
+      return Boolean(row?.is_archived);
+    },
   };
 
   return { roles, resources };
