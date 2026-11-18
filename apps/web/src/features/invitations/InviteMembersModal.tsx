@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Check, CheckCircle2, ChevronDown, CircleAlert, Copy, Link2, LoaderCircle, Mail, RefreshCw, Send, ShieldCheck, Trash2, X } from 'lucide-react'
 import { ApiError } from '../../api'
 import { Modal } from '../../shared/components/Modal'
 import { useAuthStore } from '../auth/stores/useAuthStore'
 import { canBoard, normalizeBoardRole } from '../board-permissions'
+import { InviteMembersTrigger } from './InviteMembersTrigger'
 import { invitationApi, invitationError, invitationSessionRevision, parseInviteEmails,
   type Invitation, type InvitationScope, type InviteRole, type ScopeMember } from './invitationApi'
 import './invitations.css'
@@ -12,7 +14,7 @@ export function InviteMembersButton({ scope, name, role }: { scope: InvitationSc
   const [open, setOpen] = useState(false)
   const canInvite = scope.type === 'board' ? canBoard(normalizeBoardRole(role), 'member:add') : role === 'Admin' || role === 'OWNER' || role === 'ADMIN'
   return <>
-    <button type="button" className="board-tool-button" onClick={() => setOpen(true)}>{canInvite ? 'Mời thành viên' : 'Thành viên'}</button>
+    <InviteMembersTrigger canInvite={canInvite} compact={scope.type === 'board'} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)} />
     {open && <InviteMembersModal key={`${scope.type}:${scope.id}:${userId}`} scope={scope} name={name} onClose={() => setOpen(false)} />}
   </>
 }
@@ -35,10 +37,19 @@ export function InviteMembersModal({ scope, name, onClose }: { scope: Invitation
   const locked = useRef(false)
   const loadVersion = useRef(0)
   const emailRef = useRef<HTMLTextAreaElement>(null)
+  const confirmationRef = useRef<HTMLElement>(null)
+  const confirmationCancelRef = useRef<HTMLButtonElement>(null)
+  const confirmationOrigin = useRef<HTMLButtonElement | null>(null)
   const currentRole = members.find(member => member.id === user?.id)?.role
   const boardAdmin = scope.type === 'board' && canBoard(normalizeBoardRole(currentRole), 'member:add')
   const canInvite = !denied && (boardAdmin || scope.type === 'workspace' && (currentRole === 'OWNER' || currentRole === 'ADMIN'))
   const canManageMembers = !denied && (boardAdmin || scope.type === 'workspace' && currentRole === 'OWNER')
+
+  useEffect(() => {
+    if (!confirmation) return
+    confirmationRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'auto' })
+    confirmationCancelRef.current?.focus({ preventScroll: true })
+  }, [confirmation])
 
   const scopeType = scope.type
   const scopeId = scope.id
@@ -87,9 +98,12 @@ export function InviteMembersModal({ scope, name, onClose }: { scope: Invitation
   }
   const roles = scope.type === 'board' ? ['Member', 'Observer'] : ['MEMBER']
   const roleSelect = (value: string, label: string, onChange: (next: string) => void, options = roles) =>
-    <select aria-label={label} value={value} onChange={event => onChange(event.target.value)} disabled={busy || loading}>
-      {options.map(option => <option key={option}>{option}</option>)}
-    </select>
+    <span className="invitation-role-field">
+      <select aria-label={label} value={value} onChange={event => onChange(event.target.value)} disabled={busy || loading}>
+        {options.map(option => <option key={option}>{option}</option>)}
+      </select>
+      <ChevronDown aria-hidden="true" />
+    </span>
   const confirm = () => void run(async () => {
     if (!confirmation) return
     if (confirmation.kind === 'invite') await invitationApi.revoke(scope, confirmation.id)
@@ -100,12 +114,20 @@ export function InviteMembersModal({ scope, name, onClose }: { scope: Invitation
   })
   const createdLinkId = useRef('')
 
-  return <Modal title={`Thành viên — ${name}`} onClose={onClose} initialFocusRef={emailRef} className="invitation-modal">
+  return <Modal title={`Thành viên: ${name}`} onClose={onClose} initialFocusRef={emailRef} className="invitation-modal" hideHeader>
+    <header className="invitation-header">
+      <div className="invitation-heading"><h2>Thành viên: {name}</h2></div>
+      <div className="invitation-header-actions">
+        <button type="button" className="invitation-icon-button" aria-label="Tải lại" title="Tải lại" disabled={busy || loading}
+          onClick={() => void run(async () => { await load(); setDenied(false) })}><RefreshCw aria-hidden="true" /></button>
+        <button type="button" className="invitation-icon-button" aria-label="Đóng cửa sổ" title="Đóng cửa sổ" onClick={onClose}><X aria-hidden="true" /></button>
+      </div>
+    </header>
     <div className="invitation-content">
-      {loading && <p role="status">Đang tải thành viên…</p>}
-      {error && <p role="alert">{error}</p>}
-      {notice && <p role="status">{notice}</p>}
-      <button type="button" disabled={busy || loading} onClick={() => void run(async () => { await load(); setDenied(false) })}>Tải lại</button>
+      {loading && <p role="status" className="invitation-feedback invitation-feedback--loading"><LoaderCircle aria-hidden="true" />Đang tải thành viên…</p>}
+      {busy && <p role="status" className="invitation-feedback invitation-feedback--loading"><LoaderCircle aria-hidden="true" />Đang xử lý…</p>}
+      {error && <p role="alert" className="invitation-feedback invitation-feedback--error"><CircleAlert aria-hidden="true" />{error}</p>}
+      {notice && <p role="status" className="invitation-feedback invitation-feedback--success"><CheckCircle2 aria-hidden="true" />{notice}</p>}
       {canInvite && <section aria-label="Mời thành viên">
         <h3>Mời thành viên</h3>
         <form onSubmit={event => { event.preventDefault(); void run(async () => {
@@ -115,59 +137,79 @@ export function InviteMembersModal({ scope, name, onClose }: { scope: Invitation
           if (!mounted.current) return
           setEmails(''); setNotice('Đã tiếp nhận lời mời và đưa email vào hàng đợi gửi.'); await refresh()
         }) }}>
-          <label htmlFor="invitation-emails">Email (tối đa 50)</label>
+          <label className="invitation-field-label" htmlFor="invitation-emails">Email (tối đa 50)</label>
           <textarea id="invitation-emails" ref={emailRef} value={emails} onChange={event => setEmails(event.target.value)} disabled={busy} rows={3} placeholder="one@example.invalid, two@example.invalid" />
-          <div className="invitation-actions">{roleSelect(role, 'Vai trò lời mời', next => setRole(next as InviteRole))}
-            <button type="submit" disabled={busy || loading}>Gửi lời mời</button>
-            <button type="button" disabled={busy || loading} onClick={() => void run(async () => {
+          <div className="invitation-compose-actions">
+            <div className="invitation-role-choice"><span className="invitation-field-label invitation-role-label">Vai trò</span>{roleSelect(role, 'Vai trò lời mời', next => setRole(next as InviteRole))}</div>
+            <button type="submit" className="invitation-button invitation-button--primary" disabled={busy || loading}><Send aria-hidden="true" />Gửi lời mời</button>
+          </div>
+        <div className="invitation-link-option">
+          <div className="invitation-link-description"><Link2 aria-hidden="true" /><div><p>Mời bằng liên kết</p><span>Chia sẻ liên kết với người bạn muốn mời.</span></div></div>
+          <button type="button" className="invitation-button invitation-button--secondary" disabled={busy || loading} onClick={() => void run(async () => {
               const link = await invitationApi.link(scope, role)
               if (!mounted.current) return
               createdLinkId.current = link.id; setUrl(link.inviteUrl)
               setNotice('Đã tạo link. Hãy sao chép trước khi đóng cửa sổ.'); await refresh()
             })}>Tạo link mời</button>
-          </div>
+        </div>
         </form>
-        {url && <div>
-          <label htmlFor="invitation-url">Link mời</label><input id="invitation-url" readOnly value={url} onFocus={event => event.currentTarget.select()} />
-          <button type="button" disabled={busy} onClick={() => void run(async () => {
+        {url && <div className="invitation-url-field">
+          <label className="invitation-field-label" htmlFor="invitation-url">Link mời</label>
+          <div className="invitation-copy-row">
+            <input id="invitation-url" readOnly value={url} onFocus={event => event.currentTarget.select()} />
+            <button type="button" className="invitation-button invitation-button--secondary" disabled={busy} onClick={() => void run(async () => {
             try { await navigator.clipboard.writeText(url); if (mounted.current) setNotice('Đã sao chép link mời.') }
             catch { if (mounted.current) setError('Không thể sao chép tự động. Hãy chọn và sao chép link trong ô trên.') }
-          })}>Copy link</button>
+            })}><Copy aria-hidden="true" />Copy link</button>
+          </div>
         </div>}
       </section>}
-      <section aria-label="Danh sách thành viên"><h3>Thành viên ({members.length})</h3>
-        {!loading && !members.length && <p>Chưa tải được thành viên.</p>}
-        <ul>{members.map(member => <li key={member.id}>
-          <div><strong>{member.fullName}</strong><p>{member.email}</p></div>
+      <section aria-label="Danh sách thành viên"><h3>Thành viên {!loading && !error && <span className="invitation-count">({members.length})</span>}</h3>
+        {!loading && !error && !members.length && <p className="invitation-empty">Chưa tải được thành viên.</p>}
+        <ul className="invitation-list">{members.map(member => <li key={member.id} className="invitation-list-row">
+          <div className="invitation-person">
+            <span className="invitation-avatar" aria-hidden="true">{(member.fullName.trim() || member.email).charAt(0).toUpperCase()}</span>
+            <div className="invitation-identity"><strong>{member.fullName}</strong><p>{member.email}</p></div>
+          </div>
           {canManageMembers && member.id !== user?.id && !(scope.type === 'workspace' && member.role === 'OWNER')
-            ? <div className="invitation-actions">
+            ? <div className="invitation-row-actions">
               {roleSelect(drafts[member.id] ?? member.role, `Vai trò của ${member.email}`, next => setDrafts({ ...drafts, [member.id]: next }), scope.type === 'board' ? ['Admin', 'Member', 'Observer'] : ['OWNER', 'ADMIN', 'MEMBER'])}
-              <button disabled={busy || !drafts[member.id] || drafts[member.id] === member.role} onClick={() => void run(async () => {
+              <button type="button" className="invitation-icon-button invitation-icon-button--save invitation-icon-button--text-label" title="Lưu vai trò" aria-label="Lưu vai trò" disabled={busy || !drafts[member.id] || drafts[member.id] === member.role} onClick={() => void run(async () => {
                 await invitationApi.memberRole(scope, member.id, drafts[member.id]); if (!mounted.current) return
                 setDrafts({}); setNotice('Đã đổi vai trò thành viên.'); await refresh()
-              })}>Lưu vai trò</button>
-              <button disabled={busy} onClick={() => setConfirmation({ kind: 'member', id: member.id, name: member.email })}>Xóa khỏi {scope.type === 'board' ? 'Board' : 'Workspace'}</button>
-            </div> : <span>{member.role}{member.id === user?.id ? ' (Bạn)' : ''}</span>}
+              })}><Check aria-hidden="true" />Lưu vai trò</button>
+              <button type="button" className="invitation-icon-button invitation-icon-button--danger invitation-icon-button--text-label" title={`Xóa khỏi ${scope.type === 'board' ? 'Board' : 'Workspace'}`} aria-label={`Xóa khỏi ${scope.type === 'board' ? 'Board' : 'Workspace'}`} disabled={busy} onClick={event => { confirmationOrigin.current = event.currentTarget; setConfirmation({ kind: 'member', id: member.id, name: member.email }) }}>
+                <Trash2 aria-hidden="true" />Xóa khỏi {scope.type === 'board' ? 'Board' : 'Workspace'}
+              </button>
+            </div> : <span className="invitation-role-badge"><ShieldCheck aria-hidden="true" />{member.role}{member.id === user?.id && <span className="invitation-self">Bạn</span>}</span>}
         </li>)}</ul>
       </section>
-      {canInvite && <section aria-label="Lời mời đang chờ"><h3>Lời mời đang chờ ({pending.length})</h3>
-        {!pending.length && <p>Không có lời mời đang chờ.</p>}
-        <ul>{pending.map(invite => <li key={invite.id}>
-          <div><strong>{invite.email ?? 'Link chia sẻ'}</strong><p>Hết hạn: {new Date(invite.expiresAt).toLocaleString('vi-VN')}</p></div>
-          <div className="invitation-actions">
+      {canInvite && <section aria-label="Lời mời đang chờ"><h3>Lời mời đang chờ {!loading && !error && <span className="invitation-count">({pending.length})</span>}</h3>
+        {!loading && !error && !pending.length && <p className="invitation-empty">Không có lời mời đang chờ.</p>}
+        <ul className="invitation-list">{pending.map(invite => <li key={invite.id} className="invitation-list-row">
+          <div className="invitation-person">
+            <span className="invitation-pending-icon" aria-hidden="true">{invite.kind === 'link' ? <Link2 /> : <Mail />}</span>
+            <div className="invitation-identity"><strong>{invite.email ?? 'Link chia sẻ'}</strong><p>Hết hạn: {new Date(invite.expiresAt).toLocaleString('vi-VN')}</p></div>
+          </div>
+          <div className="invitation-row-actions">
             {roleSelect(drafts[invite.id] ?? invite.role, `Vai trò lời mời ${invite.email ?? invite.id}`, next => setDrafts({ ...drafts, [invite.id]: next }))}
-            <button disabled={busy || !drafts[invite.id] || drafts[invite.id] === invite.role} onClick={() => void run(async () => {
+            <button type="button" className="invitation-icon-button invitation-icon-button--save invitation-icon-button--text-label" title="Lưu" aria-label="Lưu" disabled={busy || !drafts[invite.id] || drafts[invite.id] === invite.role} onClick={() => void run(async () => {
               await invitationApi.changeRole(scope, invite.id, drafts[invite.id] as InviteRole)
               if (!mounted.current) return
               setDrafts({}); setNotice('Đã đổi vai trò lời mời.'); await refresh()
-            })}>Lưu</button>
-            <button disabled={busy} onClick={() => setConfirmation({ kind: 'invite', id: invite.id, name: invite.email ?? 'Link chia sẻ' })}>Thu hồi lời mời</button>
+            })}><Check aria-hidden="true" />Lưu</button>
+            <button type="button" className="invitation-icon-button invitation-icon-button--danger invitation-icon-button--text-label" title="Thu hồi lời mời" aria-label="Thu hồi lời mời" disabled={busy} onClick={event => { confirmationOrigin.current = event.currentTarget; setConfirmation({ kind: 'invite', id: invite.id, name: invite.email ?? 'Link chia sẻ' }) }}>
+              <Trash2 aria-hidden="true" />Thu hồi lời mời
+            </button>
           </div>
         </li>)}</ul>
       </section>}
-      {confirmation && <section role="group" aria-label="Xác nhận thao tác">
+      {confirmation && <section ref={confirmationRef} role="group" aria-label="Xác nhận thao tác" className="invitation-confirmation">
         <p>{confirmation.kind === 'invite' ? 'Thu hồi lời mời' : 'Xóa thành viên'} {confirmation.name}?</p>
-        <button disabled={busy} onClick={confirm}>Xác nhận</button> <button disabled={busy} onClick={() => setConfirmation(null)}>Hủy</button>
+        <div className="invitation-row-actions">
+          <button type="button" className="invitation-button invitation-button--danger" disabled={busy} onClick={confirm}>Xác nhận</button>
+          <button ref={confirmationCancelRef} type="button" className="invitation-button" disabled={busy} onClick={() => { setConfirmation(null); confirmationOrigin.current?.focus() }}>Hủy</button>
+        </div>
       </section>}
     </div>
   </Modal>

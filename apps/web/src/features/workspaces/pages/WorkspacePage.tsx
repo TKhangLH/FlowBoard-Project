@@ -38,7 +38,6 @@ export function WorkspacePage({ initialWorkspaceId }: { initialWorkspaceId?: str
   const [successBanner, setSuccessBanner] = useState<string | null>(null)
 
   useEffect(() => {
-    // A direct Workspace destination must not reopen the previously stored Board.
     if (initialWorkspaceId) useBoardStore.getState().setCurrentBoardId(null)
   }, [initialWorkspaceId])
 
@@ -163,7 +162,7 @@ export function WorkspacePage({ initialWorkspaceId }: { initialWorkspaceId?: str
               </button>
             </div>
 
-            <div className="flex flex-col gap-4 border-b border-gray-800/80 pb-8 sm:flex-row sm:items-center sm:justify-between">
+            <div className="workspace-heading">
               <PageHeading
                 title={selectedWorkspace.name}
                 description={
@@ -171,15 +170,17 @@ export function WorkspacePage({ initialWorkspaceId }: { initialWorkspaceId?: str
                   'Không gian làm việc tổ chức các bảng dự án và nhiệm vụ của bạn'
                 }
               />
-              <InviteMembersButton scope={{ type: 'workspace', id: selectedWorkspace.id }} name={selectedWorkspace.name} role={selectedWorkspace.role} />
-              <button
-                type="button"
-                onClick={() => setIsBoardModalOpen(true)}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-600/25 transition-all duration-150 hover:bg-indigo-500 hover:shadow-indigo-500/35 focus-visible:outline-2 focus-visible:outline-indigo-400 active:scale-95"
-              >
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                <span>Tạo bảng mới</span>
-              </button>
+              <div className="workspace-heading-actions">
+                <InviteMembersButton scope={{ type: 'workspace', id: selectedWorkspace.id }} name={selectedWorkspace.name} role={selectedWorkspace.role} />
+                <button
+                  type="button"
+                  onClick={() => setIsBoardModalOpen(true)}
+                  className="workspace-create-board-button"
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  <span>Tạo bảng mới</span>
+                </button>
+              </div>
             </div>
 
             <div className="mt-8">
@@ -237,7 +238,7 @@ export function WorkspacePage({ initialWorkspaceId }: { initialWorkspaceId?: str
                   <button
                     type="button"
                     onClick={() => setIsBoardModalOpen(true)}
-                    className="mt-5 inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-indigo-500"
+                    className="workspace-create-board-button mt-5"
                   >
                     <Plus className="h-4 w-4" aria-hidden="true" />
                     <span>Tạo bảng mới</span>
