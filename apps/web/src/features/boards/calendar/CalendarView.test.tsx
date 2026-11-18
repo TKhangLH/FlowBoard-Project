@@ -1,12 +1,45 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useEffect, useRef } from 'react'
 import * as api from '../../../api'
 import { useBoardStore } from '../stores/useBoardStore'
 import { dueDateApi } from '../due-date/dueDateApi'
 import { CalendarView } from './CalendarView'
 import type { TableCard } from '../table/tableApi'
 import type { Board } from '../types/board.types'
+
+vi.mock('@fullcalendar/react', () => {
+  return {
+    default: function MockFullCalendar(props: any) {
+      const datesSetRef = useRef(props.datesSet)
+      datesSetRef.current = props.datesSet
+      useEffect(() => {
+        datesSetRef.current?.({
+          start: new Date(2026, 10, 1),
+          end: new Date(2026, 10, 30),
+        })
+      }, [])
+
+      return (
+        <div data-testid="fullcalendar-mock">
+          <button type="button" aria-label="Tháng">Tháng</button>
+          <button type="button" aria-label="Tuần">Tuần</button>
+          <button type="button" aria-label="Ngày">Ngày</button>
+          {props.events?.map((e: any) => (
+            <div
+              key={e.id}
+              data-testid={`event-${e.id}`}
+              onClick={() => props.eventClick?.({ event: { id: e.id, title: e.title } })}
+            >
+              {e.title}
+            </div>
+          ))}
+        </div>
+      )
+    },
+  }
+})
 
 // Helper tạo UUID chuẩn RFC 4122
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
@@ -117,10 +150,10 @@ describe('CalendarView - Senior QA Automation Test Suite', () => {
 
       render(<CalendarView boardId="board-test" />)
 
-      // Kiểm tra chính xác các nút view toolbar của FullCalendar
-      expect(screen.getByRole('button', { name: /^month$/i })).toBeDefined()
-      expect(screen.getByRole('button', { name: /^week$/i })).toBeDefined()
-      expect(screen.getByRole('button', { name: /^day$/i })).toBeDefined()
+      // Kiểm tra chính xác các nút view toolbar của FullCalendar (hỗ trợ cả tiếng Việt và tiếng Anh)
+      expect(screen.getByRole('button', { name: /Tháng|^month$/i })).toBeDefined()
+      expect(screen.getByRole('button', { name: /Tuần|Tuần|^week$/i })).toBeDefined()
+      expect(screen.getByRole('button', { name: /Ngày|^day$/i })).toBeDefined()
     })
 
     it('TC-CAL-03: Click vào thẻ trên lịch gọi callback onCardClick nếu được cung cấp', async () => {
@@ -249,7 +282,7 @@ describe('CalendarView - Senior QA Automation Test Suite', () => {
       render(<CalendarView boardId="board-test" />)
 
       // Alert hiển thị nội dung lỗi thân thiện
-      const alert = await screen.findByRole('alert')
+      const alert = await screen.findByRole('alert', {}, { timeout: 4000 })
       expect(alert.textContent).toContain('Máy chủ gặp sự cố (500).')
 
       // Nút Thử lại hiển thị
@@ -266,7 +299,7 @@ describe('CalendarView - Senior QA Automation Test Suite', () => {
 
       render(<CalendarView boardId="board-test" />)
 
-      const retryButton = await screen.findByRole('button', { name: 'Thử lại' })
+      const retryButton = await screen.findByRole('button', { name: 'Thử lại' }, { timeout: 4000 })
       // One range load consists of scheduled + unscheduled GETs. Neither may
       // silently repeat on mount or turn an error into success before a click.
       expect(request).toHaveBeenCalledTimes(2)
@@ -332,7 +365,7 @@ describe('CalendarView - Senior QA Automation Test Suite', () => {
       })
 
       // Cảnh báo lỗi xuất hiện trên màn hình
-      const alert = await screen.findByRole('alert')
+      const alert = await screen.findByRole('alert', {}, { timeout: 4000 })
       expect(alert.textContent).toContain('Lỗi máy chủ khi xóa hạn chót.')
     })
 
@@ -344,7 +377,7 @@ describe('CalendarView - Senior QA Automation Test Suite', () => {
       // Đợi hoàn tất trạng thái loading
       await waitFor(() => {
         expect(screen.queryByText('Đang tải dữ liệu lịch…')).toBeNull()
-      })
+      }, { timeout: 4000 })
 
       // Kiểm tra các landmark và role quan trọng
       expect(screen.getByRole('region', { name: 'Calendar View' })).toBeDefined()

@@ -8,6 +8,7 @@ export function ArchiveButton({ boardId, kind, id }: { boardId: string; kind: 'c
   const state = useArchiveState(boardId)
   return <>
     <button type="button" className="label-button" disabled={state.pending || state.loading || state.needsRefresh}
+      aria-label={kind === 'card' ? 'Lưu trữ thẻ' : 'Lưu trữ List'}
       onClick={() => void useArchiveStore.getState().mutate(boardId, kind, id, true)}>
       {state.pending ? 'Đang gửi…' : kind === 'card' ? 'Lưu trữ thẻ' : 'Lưu trữ danh sách'}
     </button>

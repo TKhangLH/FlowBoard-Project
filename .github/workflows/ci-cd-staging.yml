@@ -1,0 +1,109 @@
+name: CI/CD Staging Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend-ci:
+    name: Backend Quality Gate (Lint, Typecheck, Test, Build)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint API
+        run: pnpm --filter @flowboard/api lint
+
+      - name: Typecheck API
+        run: pnpm --filter @flowboard/api typecheck
+
+      - name: Run API tests
+        run: pnpm --filter @flowboard/api test
+
+      - name: Build API
+        run: pnpm --filter @flowboard/api build
+
+  frontend-ci:
+    name: Frontend Quality Gate (Lint, Typecheck, Test, Build)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint Web
+        run: pnpm --filter web lint
+
+      - name: Typecheck Web
+        run: pnpm --filter web typecheck
+
+      - name: Run Web tests
+        run: pnpm --filter web test
+
+      - name: Build Web
+        env:
+          VITE_API_URL: ${{ vars.VITE_API_URL || 'https://flowboard-api-staging.onrender.com' }}
+        run: pnpm --filter web build
+
+  deploy-staging:
+    name: Deploy Staging (Render BE & Vercel FE)
+    needs: [backend-ci, frontend-ci]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Trigger Render Staging Deploy Hook
+        env:
+          RENDER_HOOK: ${{ secrets.RENDER_STAGING_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$RENDER_HOOK" ]; then
+            echo "RENDER_STAGING_DEPLOY_HOOK_URL is not set; skipping Render deploy hook."
+            exit 0
+          fi
+          curl -fsS -X POST "$RENDER_HOOK"
+
+      - name: Deploy Frontend to Vercel Staging
+        working-directory: apps/web
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          VITE_API_URL: ${{ vars.VITE_API_URL || 'https://flowboard-api-staging.onrender.com' }}
+        run: |
+          if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_PROJECT_ID" ]; then
+            echo "Vercel secrets are not set; skipping Vercel CLI deploy."
+            exit 0
+          fi
+          npx vercel --prod --yes --token="$VERCEL_TOKEN" --build-env VITE_API_URL="$VITE_API_URL"

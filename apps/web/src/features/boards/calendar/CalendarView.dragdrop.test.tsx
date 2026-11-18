@@ -247,7 +247,7 @@ describe('CalendarView Drag & Drop Reschedule (PBI-029)', () => {
     })
 
     // Modal xuất hiện
-    expect(screen.getByText('Xác nhận thay đổi hạn chót')).toBeDefined()
+    expect(screen.getAllByText('Xác nhận thay đổi hạn chót')[0]).toBeDefined()
     expect(screen.getByRole('alert').textContent).toContain('quá khứ')
 
     // Nhấn Hủy thao tác

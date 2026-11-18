@@ -157,10 +157,9 @@ function archiveButton(kind: Kind) {
     fireEvent.click(screen.getByRole('button', { name: 'Mở thẻ Target' }))
     return within(screen.getByRole('dialog', { name: 'Chi tiết thẻ: Target' })).getByRole('button', { name: 'Lưu trữ thẻ' })
   }
-  const menu = screen.getByLabelText('Menu List Todo').closest('details')
-  if (!menu) throw new Error('Không tìm thấy menu danh sách Todo.')
-  fireEvent.click(screen.getByLabelText('Menu List Todo'))
-  return within(menu).getByRole('button', { name: 'Lưu trữ List' })
+  const trigger = screen.queryByLabelText('Menu List Todo') ?? screen.getByLabelText('Menu danh sách Todo')
+  fireEvent.click(trigger)
+  return screen.getByRole('button', { name: 'Lưu trữ List' })
 }
 function prepareRestore(kind: Kind) {
   archived = archivedPayload(board(), kind)

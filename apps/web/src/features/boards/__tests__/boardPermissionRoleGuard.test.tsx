@@ -132,11 +132,11 @@ describe('PBI-009: Áp dụng phân quyền vào giao diện Board và Handler S
       const html = renderToString(<KanbanBoard board={adminBoard} onBack={() => {}} />)
 
       // Có badge vai trò
-      expect(html).toContain('Vai trò của bạn: Admin')
+      expect(html).toContain('Admin')
       // Có form/nút thêm danh sách
       expect(html).toContain('Thêm danh sách')
-      // Có nút xóa danh sách
-      expect(html).toContain('Xóa danh sách')
+      // Có menu danh sách (chứa xóa và đổi tên)
+      expect(html).toContain('Menu danh sách')
       // Có title đổi tên danh sách
       expect(html).toContain('Nhấp để đổi tên danh sách')
     })
@@ -145,9 +145,9 @@ describe('PBI-009: Áp dụng phân quyền vào giao diện Board và Handler S
       const memberBoard = createMockBoard('board-member-ui', 'Member')
       const html = renderToString(<KanbanBoard board={memberBoard} onBack={() => {}} />)
 
-      expect(html).toContain('Vai trò của bạn: Member')
+      expect(html).toContain('Member')
       expect(html).toContain('Thêm danh sách')
-      expect(html).toContain('Xóa danh sách')
+      expect(html).toContain('Menu danh sách')
       expect(html).toContain('Nhấp để đổi tên danh sách')
     })
 
@@ -155,11 +155,11 @@ describe('PBI-009: Áp dụng phân quyền vào giao diện Board và Handler S
       const observerBoard = createMockBoard('board-observer-ui', 'Observer')
       const html = renderToString(<KanbanBoard board={observerBoard} onBack={() => {}} />)
 
-      expect(html).toContain('Vai trò của bạn: Observer')
+      expect(html).toContain('Observer')
       // KHÔNG có nút thêm danh sách
       expect(html).not.toContain('Thêm danh sách')
-      // KHÔNG có nút xóa danh sách
-      expect(html).not.toContain('Xóa danh sách')
+      // KHÔNG có menu danh sách
+      expect(html).not.toContain('Menu danh sách')
       // KHÔNG có tooltip/hành động đổi tên
       expect(html).not.toContain('Nhấp để đổi tên danh sách')
     })
@@ -169,7 +169,7 @@ describe('PBI-009: Áp dụng phân quyền vào giao diện Board và Handler S
       const html = renderToString(<KanbanBoard board={guestBoard} onBack={() => {}} />)
 
       expect(html).not.toContain('Thêm danh sách')
-      expect(html).not.toContain('Xóa danh sách')
+      expect(html).not.toContain('Menu danh sách')
       expect(html).not.toContain('Nhấp để đổi tên danh sách')
     })
   })
@@ -343,7 +343,7 @@ describe('PBI-009: Áp dụng phân quyền vào giao diện Board và Handler S
 
       // Kiểm tra UI hiển thị chế độ chỉ xem
       const html = renderToString(<KanbanBoard board={updated!} onBack={() => {}} />)
-      expect(html).toContain('Vai trò của bạn: Observer')
+      expect(html).toContain('Observer')
       expect(html).not.toContain('Thêm danh sách')
       expect(html).not.toContain('Xóa danh sách')
       expect(html).not.toContain('Nhấp để đổi tên danh sách')

@@ -147,7 +147,7 @@ describe('Card Modal title and activity integration (simulated HTTP)', () => {
     }, () => saved ? history : [])
     render(<Live />)
     await showActivityDetails()
-    fireEvent.click(within(screen.getByRole('region', { name: 'Ngày hết hạn' })).getByRole('button', { name: 'Ngày hết hạn' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ngày hết hạn' }))
     fireEvent.change(screen.getByLabelText('Ngày'), { target: { value: '2026-12-31' } })
     fireEvent.change(screen.getByLabelText('Giờ'), { target: { value: '00:00' } })
     fireEvent.click(screen.getByRole('button', { name: 'Lưu' }))

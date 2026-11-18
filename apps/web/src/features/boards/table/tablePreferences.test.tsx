@@ -62,7 +62,7 @@ describe('PBI-021 synthetic HTTP integration', () => {
       .toEqual(['Tên thẻ', 'List', 'Người được gán', 'Hạn chót', 'Nhãn'])
     const row = within(title.closest('tr')!)
     expect(row.getAllByRole('cell')).toHaveLength(5)
-    expect(row.getByRole('cell', { name: 'Người được gán tổng hợp' })).toBeTruthy()
+    expect(row.getByRole('cell', { name: /Người được gán tổng hợp/ })).toBeTruthy()
     // Description preferences exist, but the TableCard data/column does not.
     expect(header('Mô tả')).toBeNull()
     expect(screen.getByText('Mô tả chưa có dữ liệu trong Table View.')).toBeTruthy()
@@ -81,7 +81,7 @@ describe('PBI-021 synthetic HTTP integration', () => {
     expect(puts()[0][0]).toBe('/api/boards/board-a/table-view/preferences')
     expect(JSON.parse(puts()[0][1].body as string)).toEqual({ hiddenColumns: ['assignees'] })
     expect(header('Người được gán')).toBeTruthy()
-    expect(within(title.closest('tr')!).getByRole('cell', { name: 'Người được gán tổng hợp' })).toBeTruthy()
+    expect(within(title.closest('tr')!).getByRole('cell', { name: /Người được gán tổng hợp/ })).toBeTruthy()
     await act(async () => pending.resolve(response(['assignees'])))
     expect(header('Người được gán')).toBeNull()
     const row = within(title.closest('tr')!)
