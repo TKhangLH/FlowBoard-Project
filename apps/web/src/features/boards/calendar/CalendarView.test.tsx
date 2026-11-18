@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import * as api from '../../../api'
 import { useBoardStore } from '../stores/useBoardStore'
 import { dueDateApi } from '../due-date/dueDateApi'
@@ -12,12 +12,14 @@ import type { Board } from '../types/board.types'
 vi.mock('@fullcalendar/react', () => {
   return {
     default: function MockFullCalendar(props: any) {
+      const datesSetRef = useRef(props.datesSet)
+      datesSetRef.current = props.datesSet
       useEffect(() => {
-        props.datesSet?.({
+        datesSetRef.current?.({
           start: new Date(2026, 10, 1),
           end: new Date(2026, 10, 30),
         })
-      }, [props])
+      }, [])
 
       return (
         <div data-testid="fullcalendar-mock">
