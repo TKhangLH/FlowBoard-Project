@@ -47,6 +47,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 const refreshRequests = new Map<unknown, Promise<string | null>>()
 
+// Keep Auth compatibility local; other callers own their data envelopes.
+export function unwrapAuthResponse(payload: unknown): unknown {
+  return isRecord(payload) && 'data' in payload ? payload.data : payload
+}
+
 async function refreshAccessToken(scope?: unknown): Promise<string | null> {
   let refreshRequest = refreshRequests.get(scope)
   if (!refreshRequest) {
@@ -56,12 +61,11 @@ async function refreshAccessToken(scope?: unknown): Promise<string | null> {
     })
       .then(async (response) => {
         if (!response.ok) return null
-        const payload: unknown = await response.json()
-        const session = isRecord(payload) && isRecord(payload.data) ? payload.data : payload
+        const session = unwrapAuthResponse(await response.json())
         if (
           isRecord(session) &&
           'accessToken' in session &&
-          typeof session.accessToken === 'string'
+          typeof session.accessToken === 'string' && session.accessToken.length > 0
         ) {
           return session.accessToken
         }
