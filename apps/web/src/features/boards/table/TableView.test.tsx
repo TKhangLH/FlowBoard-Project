@@ -7,6 +7,7 @@ import { TableView } from './TableView'
 import { KanbanBoard } from '../components/KanbanBoard'
 import { formatDueDate } from '../due-date/dueDate'
 import { useBoardStore } from '../stores/useBoardStore'
+import { useViewPreferenceStore } from '../stores/useViewPreferenceStore'
 import type { TableCard } from './tableApi'
 
 // These PBI-020 tests isolate card pagination/rendering; preferences have their own integration suite.
@@ -29,7 +30,7 @@ function deferred() {
   const promise = new Promise<unknown>((res, rej) => { resolve = res; reject = rej })
   return { promise, resolve, reject }
 }
-afterEach(() => { cleanup(); vi.restoreAllMocks() })
+afterEach(() => { cleanup(); vi.restoreAllMocks(); useViewPreferenceStore.setState({ preferences: {} }) })
 
 describe('Table View', () => {
   it('renders five columns, full names, Kanban dates, label names/colors and empty cells', async () => {
@@ -43,7 +44,8 @@ describe('Table View', () => {
     expect(screen.getAllByRole('columnheader').map(cell => cell.textContent)).toEqual(['Tên thẻ', 'List', 'Người được gán', 'Hạn chót', 'Nhãn'])
     const row = screen.getByText('Thẻ 1').closest('tr')!
     expect(row.textContent).toContain('Cần làm')
-    expect(row.textContent).toContain('Nguyễn Văn A, Trần B')
+    expect(row.textContent).toContain('Nguyễn Văn A')
+    expect(row.textContent).toContain('Trần B')
     expect(row.textContent).toContain(formatDueDate(dueDate))
     expect(screen.getByText('Ưu tiên').getAttribute('data-label-color')).toBe('#ff0000')
     expect(screen.getByText('Ưu tiên').style.backgroundColor).toBe('rgb(255, 0, 0)')
@@ -176,11 +178,11 @@ describe('Table View', () => {
     const request = vi.spyOn(api, 'apiRequest').mockResolvedValue(page([card(1)]))
     render(<KanbanBoard board={{ id: 'open-board', name: 'Board', workspaceId: 'ws', lists: [] }} onBack={() => {}} />)
     expect(request).not.toHaveBeenCalled()
-    fireEvent.keyDown(screen.getByRole('tab', { name: 'Kanban' }), { key: 'ArrowRight' })
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Bảng' }), { key: 'ArrowRight' })
     await screen.findByText('Thẻ 1')
     expectCardRequest(request.mock.calls[0][0], 'open-board', { offset: '0' })
-    expect(screen.getByRole('tab', { name: 'Table View' }).getAttribute('aria-selected')).toBe('true')
-    fireEvent.click(screen.getByRole('tab', { name: 'Kanban' }))
+    expect(screen.getByRole('tab', { name: 'Bảng dữ liệu' }).getAttribute('aria-selected')).toBe('true')
+    fireEvent.click(screen.getByRole('tab', { name: 'Bảng' }))
     expect(screen.queryByRole('table')).toBeNull()
   })
 })

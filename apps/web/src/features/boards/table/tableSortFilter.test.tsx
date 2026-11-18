@@ -6,6 +6,7 @@ import { mockApiRequest } from '../../../mock/mockApi'
 import { assigneeApi } from '../assignees/assigneeApi'
 import { labelApi } from '../labels/labelApi'
 import { useBoardStore } from '../stores/useBoardStore'
+import { useViewPreferenceStore } from '../stores/useViewPreferenceStore'
 import { TableView } from './TableView'
 import type { TableCard } from './tableApi'
 
@@ -24,7 +25,16 @@ const originalBoards = useBoardStore.getState().boards
 const card = (n: number): TableCard => ({ id: id(n), title: `Task ${n}`, listId: id(101), listTitle: 'Cần làm', position: 'a0', dueDate: null, assignees: [], labels: [] })
 const page = (cards: TableCard[], nextOffset: number | null = null) => ({ data: { cards, nextOffset } })
 const titles = () => within(screen.getByRole('table')).getAllByRole('row').slice(1).map(row => row.firstChild?.textContent)
-const select = (name: string, value: string) => fireEvent.change(screen.getByRole('combobox', { name: `Lọc ${name}` }), { target: { value } })
+function ensureFilterOpen() {
+  const filterBtn = screen.getByRole('button', { name: /Bộ lọc/ })
+  if (filterBtn.getAttribute('aria-expanded') !== 'true') {
+    fireEvent.click(filterBtn)
+  }
+}
+const select = (name: string, value: string) => {
+  ensureFilterOpen()
+  return fireEvent.change(screen.getByRole('combobox', { name: `Lọc ${name}` }), { target: { value } })
+}
 const sort = (name = 'Tiêu đề thẻ') => fireEvent.click(screen.getByRole('button', { name }))
 function deferred() {
   let resolve!: (value: unknown) => void
@@ -33,6 +43,7 @@ function deferred() {
   return { promise, resolve, reject }
 }
 beforeEach(() => {
+  useViewPreferenceStore.setState({ preferences: {} })
   vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-11T00:00:00Z'))
   useBoardStore.setState({ boards: [{ id: boardId, name: 'Synthetic Board', workspaceId: 'ws',
     labels: [{ id: id(301), name: 'Ưu tiên', color: 'red' }, { id: id(302), name: 'Nhãn chưa dùng', color: 'blue' }],
@@ -45,7 +56,7 @@ beforeEach(() => {
     ] }, { id: id(103), title: 'List trống', cards: [] }] }] })
   vi.spyOn(assigneeApi, 'members').mockResolvedValue(members)
 })
-afterEach(() => { cleanup(); vi.restoreAllMocks(); useBoardStore.setState({ boards: originalBoards }) })
+afterEach(() => { cleanup(); vi.restoreAllMocks(); useBoardStore.setState({ boards: originalBoards }); useViewPreferenceStore.setState({ preferences: {} }) })
 function mockTransport() {
   return vi.spyOn(api, 'apiRequest').mockImplementation(async (path, init) => (await mockApiRequest(path, init ?? {})).json())
 }
@@ -54,6 +65,7 @@ async function open() {
   await screen.findByText('Task C')
 }
 async function loadMembers() {
+  ensureFilterOpen()
   fireEvent.focus(screen.getByRole('combobox', { name: 'Lọc Người được gán' }))
   await screen.findByRole('option', { name: members[2].fullName })
   expect(assigneeApi.members).toHaveBeenCalledWith(boardId)
@@ -93,6 +105,7 @@ describe('PBI-022 — synthetic API and FE mock server', () => {
     for (const name of ['List', 'Người được gán', 'Nhãn', 'Hạn chót']) {
       fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Gỡ bộ lọc ${name}:`) }))
       await waitFor(() => expect(screen.queryByText('Đang tải thẻ…')).toBeNull())
+      ensureFilterOpen()
       expect((screen.getByRole('combobox', { name: `Lọc ${name}` }) as HTMLSelectElement).value).toBe('')
     }
     expect(titles()).toHaveLength(4)
@@ -197,6 +210,7 @@ describe('PBI-022 — synthetic API and FE mock server', () => {
     render(<TableView boardId={boardId} />)
     expect(screen.getByText('Chưa có nguồn danh sách List của Board.')).toBeTruthy()
     expect(screen.getByText(/chưa có API danh sách nhãn Board đầy đủ/)).toBeTruthy()
+    ensureFilterOpen()
     fireEvent.focus(screen.getByRole('combobox', { name: 'Lọc Người được gán' }))
     await screen.findByRole('button', { name: 'Tải lại thành viên' })
     fireEvent.click(screen.getByRole('button', { name: 'Tải lại thành viên' }))
@@ -219,6 +233,7 @@ describe('PBI-022 — synthetic API and FE mock server', () => {
     vi.mocked(assigneeApi.members).mockResolvedValue([{ ...members[0], id: 'member-local' }])
     vi.spyOn(api, 'apiRequest').mockResolvedValue(page([]))
     render(<TableView boardId={boardId} />)
+    ensureFilterOpen()
     fireEvent.focus(screen.getByRole('combobox', { name: 'Lọc Người được gán' }))
     await screen.findByText('Một số thành viên chưa có UUID hợp lệ để lọc trên máy chủ.')
     expect(screen.queryByRole('option', { name: 'Nhãn cục bộ' })).toBeNull()
@@ -234,6 +249,7 @@ describe('PBI-022 — synthetic API and FE mock server', () => {
     vi.spyOn(labelApi, 'boardLabels').mockResolvedValue([{ id: validLabelId, name: 'Backend Label', color: 'blue' }])
     vi.spyOn(api, 'apiRequest').mockResolvedValue(page([]))
     render(<TableView boardId={boardId} />)
+    ensureFilterOpen()
     fireEvent.focus(screen.getByRole('combobox', { name: 'Lọc Nhãn' }))
     await screen.findByRole('option', { name: 'Backend Label' })
     expect(screen.queryByText(/Nhãn hiện chỉ có nguồn cục bộ/)).toBeNull()

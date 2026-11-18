@@ -76,7 +76,7 @@ describe('calendarUtils', () => {
   })
 
   describe('mapCardToCalendarEvent', () => {
-    it('UT-CAL-005: ánh xạ bảng màu nhãn (label palette) vào backgroundColor và borderColor', () => {
+    it('UT-CAL-005: ánh xạ màu sự kiện theo trạng thái hạn chót và danh sách', () => {
       const card = createMockCard({
         dueDate: '2026-11-20T10:00:00.000Z',
         labels: [{ id: uuid(201), name: 'Ưu tiên', color: 'red' }],
@@ -87,9 +87,7 @@ describe('calendarUtils', () => {
       expect(event.id).toBe(card.id)
       expect(event.title).toBe(card.title)
       expect(event.start).toBe(card.dueDate)
-      expect(event.backgroundColor).toBe('#fee2e2') // LABEL_COLORS.red.background
-      expect(event.borderColor).toBe('#991b1b') // LABEL_COLORS.red.text
-      expect(event.textColor).toBe('#991b1b')
+      expect(event.textColor).toBe('#ffffff')
       expect(event.extendedProps).toEqual({
         card,
         listTitle: 'Cần làm',
@@ -98,17 +96,21 @@ describe('calendarUtils', () => {
       })
     })
 
-    it('UT-CAL-006: sử dụng màu mặc định khi thẻ không có nhãn hoặc nhãn tùy biến', () => {
-      const card = createMockCard({
-        dueDate: '2026-11-20T10:00:00.000Z',
-        labels: [],
+    it('UT-CAL-006: xác định màu theo danh sách hoàn thành và mức độ gấp của hạn chót', () => {
+      const doneCard = createMockCard({
+        listTitle: 'Hoàn thành',
+        dueDate: '2026-11-25T10:00:00.000Z',
       })
+      const eventDone = mapCardToCalendarEvent(doneCard)
+      expect(eventDone.backgroundColor).toBe('#15803d')
+      expect(eventDone.textColor).toBe('#ffffff')
 
-      const event = mapCardToCalendarEvent(card)
-
-      expect(event.backgroundColor).toBe('var(--clr-primary, #3b82f6)')
-      expect(event.borderColor).toBe('var(--clr-primary, #2563eb)')
-      expect(event.textColor).toBe('#ffffff')
+      const normalCard = createMockCard({
+        listTitle: 'Cần làm',
+        dueDate: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString(),
+      })
+      const eventNormal = mapCardToCalendarEvent(normalCard)
+      expect(eventNormal.backgroundColor).toBe('#4b5563')
     })
 
     it('UT-CAL-007: trả start undefined khi thẻ chưa có dueDate', () => {

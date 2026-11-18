@@ -12,8 +12,7 @@ import { CardDescription } from './CardDescription'
 import { CardHeader } from './CardHeader'
 import { canBoard, normalizeBoardRole } from '../../board-permissions'
 import { useBoardStore } from '../stores/useBoardStore'
-import { CardComments } from '../comments/CardComments'
-import { CalendarDays, CheckSquare, Tag, UserRound } from 'lucide-react'
+import { CardSidebar } from './CardSidebar'
 
 type CardPopover = 'members' | 'labels' | 'dueDate' | null
 
@@ -181,33 +180,13 @@ export function CardDetailsModal({ board, card, onClose, children }: {
       onSaved={refreshActivities} closeButtonRef={closeButtonRef} />
     <div className="card-detail-layout flex flex-col gap-6 md:flex-row">
       <main className="card-detail-column min-w-0 flex-1 space-y-6">
-        <div className="flex flex-wrap gap-2" aria-label="Hành động với thẻ">
-          <button type="button" className="label-button inline-flex items-center gap-2" onClick={() => setActivePopover(activePopover === 'members' ? null : 'members')}>
-            <UserRound className="h-4 w-4" aria-hidden="true" />Thành viên
-          </button>
-          <button type="button" className="label-button inline-flex items-center gap-2" onClick={() => setActivePopover(activePopover === 'labels' ? null : 'labels')}>
-            <Tag className="h-4 w-4" aria-hidden="true" />Nhãn
-          </button>
-          <button type="button" className="label-button inline-flex items-center gap-2" onClick={() => setChecklistCreateCardId(card.id)}>
-            <CheckSquare className="h-4 w-4" aria-hidden="true" />Danh sách kiểm tra
-          </button>
-          <button type="button" className="label-button inline-flex items-center gap-2" onClick={() => setActivePopover(activePopover === 'dueDate' ? null : 'dueDate')}>
-            <CalendarDays className="h-4 w-4" aria-hidden="true" />Ngày hết hạn
-          </button>
-        </div>
         <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-3">
-          {(card.assignees?.length || activePopover === 'members') && (
-            <CardMembers compact key={`${board.id}:${card.id}`} board={board} card={card}
-              open={activePopover === 'members'} onOpenChange={setPopoverOpen('members')} onError={setToast} />
-          )}
-          {(card.labelIds?.length || activePopover === 'labels') && (
-            <CardLabels compact board={board} card={card}
-              open={activePopover === 'labels'} onOpenChange={setPopoverOpen('labels')} onError={setToast} />
-          )}
-          {(card.dueDate || activePopover === 'dueDate') && (
-            <CardDueDate compact board={board} card={card} onSaved={refreshActivities} onError={setToast}
-              open={activePopover === 'dueDate'} onOpenChange={setPopoverOpen('dueDate')} />
-          )}
+          <CardMembers key={`${board.id}:${card.id}`} board={board} card={card}
+            open={activePopover === 'members'} onOpenChange={setPopoverOpen('members')} onError={setToast} />
+          <CardLabels board={board} card={card}
+            open={activePopover === 'labels'} onOpenChange={setPopoverOpen('labels')} onError={setToast} />
+          <CardDueDate board={board} card={card} onSaved={refreshActivities} onError={setToast}
+            open={activePopover === 'dueDate'} onOpenChange={setPopoverOpen('dueDate')} />
         </div>
         <section aria-label="Mô tả" className="space-y-3">
           <h3 className="font-semibold">Mô tả</h3>
@@ -217,14 +196,16 @@ export function CardDetailsModal({ board, card, onClose, children }: {
           <CardChecklists board={board} card={card} createFormOpen={checklistCreateCardId === card.id}
             onCreateFormClose={() => setChecklistCreateCardId(null)} />
         </section>
+        <CardActivity board={board} card={card} activityRevision={activityRevision}>{children}</CardActivity>
       </main>
-      <aside className="card-detail-column min-w-0 space-y-6 md:w-[320px] md:shrink-0" aria-label="Bình luận và hoạt động">
-        <section aria-label="Bình luận" className="space-y-3">
-          <h3 className="font-semibold">Bình luận</h3>
-          <CardComments board={board} card={card} />
-        </section>
-        <CardActivity card={card} activityRevision={activityRevision}>{children}</CardActivity>
-      </aside>
+      <CardSidebar board={board} card={card} archived={archived} onError={setToast} onMoved={refreshActivities} onFocusSection={section => {
+        if (section === 'members' || section === 'labels' || section === 'dueDate') {
+          setActivePopover(section)
+          return
+        }
+        if (section === 'checklists') setChecklistCreateCardId(card.id)
+        document.getElementById('card-checklists')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+      }} />
     </div>
     {toast && <div role="alert" aria-live="assertive"
       className="absolute right-14 top-3 z-[60] max-w-[min(22rem,calc(100%-5rem))] rounded-lg border px-3 py-2 text-sm shadow-lg"
