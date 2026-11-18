@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import pg from 'pg';
 import argon2 from 'argon2';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -13,6 +14,8 @@ async function setup() {
   fixture = await isolatedFixture(); // Guards loopback, explicit opt-in and test DB name.
   const admin = fixture.pool;
   await reconcileDatabase(admin);
+  // Current application schema includes the additive Auth version upgrade.
+  await admin.query(await readFile(new URL('../drizzle/0008_password_reset.sql', import.meta.url), 'utf8'));
   const applicationName = `shared_user_fixture_${randomUUID()}`;
   const pools: pg.Pool[] = [];
   const ends: ReturnType<typeof vi.spyOn>[] = [];

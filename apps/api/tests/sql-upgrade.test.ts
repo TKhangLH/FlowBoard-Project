@@ -19,6 +19,7 @@ describe('additive SQL upgrade on an explicitly disposable local database', () =
   let app: FastifyInstance | undefined;
   let ownsUsers = false;
   let ownsCollision = false;
+  let ownsResetTables = false;
   let asyncFailure: Error | undefined;
   let passwordHash: string;
   const password = randomBytes(24).toString('base64');
@@ -95,6 +96,11 @@ describe('additive SQL upgrade on an explicitly disposable local database', () =
     // All names below are owned by this run, behind the empty-DB and opt-in guards.
     try { await query('ROLLBACK'); } catch { /* broken connections are destroyed below */ }
     if (ownsUsers) {
+      if (ownsResetTables) {
+        await query('DROP TABLE public.password_reset_tokens');
+        await query('DROP TABLE public.password_reset_limits');
+        ownsResetTables = false;
+      }
       await query('DROP TABLE IF EXISTS public.refresh_tokens');
       await query('DROP TABLE IF EXISTS public.login_attempts');
       await query('DROP TABLE public.users');
@@ -121,6 +127,8 @@ describe('additive SQL upgrade on an explicitly disposable local database', () =
     expect(initial.rows.every(r => r.failed_login_count === 0 && r.locked_until === null)).toBe(true);
     expect((await query(`SELECT count(*)::int AS count FROM pg_catalog.pg_constraint
       WHERE conrelid='public.users'::regclass AND conname='users_email_unique'`)).rows[0].count).toBe(1);
+    await query(await readFile(new URL('../drizzle/0008_password_reset.sql', import.meta.url), 'utf8'));
+    ownsResetTables = true;
     app = await buildApp({ config: config(), repo: createRepository(pool!) });
     const address = await app.listen({ host: '127.0.0.1', port: 0 });
     const post = (path: string, cookie?: string, body?: object) => fetch(`${address}/api/auth/${path}`, {
