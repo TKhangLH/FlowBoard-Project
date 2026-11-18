@@ -3,6 +3,8 @@ export type BoardRole = 'Admin' | 'Member' | 'Observer'
 export interface BoardCardItem {
   id: string
   title: string
+  /** undefined: not loaded; null or an empty string: no description. */
+  description?: string | null
   /** Opaque ordering key returned by the Card API; absent on legacy/local Cards. */
   position?: string
   labelIds?: string[]

@@ -29,8 +29,7 @@ const domainErrors: Record<ListErrorCode, { status: number; message: string }> =
   LIST_NOT_FOUND: { status: 404, message: 'Không tìm thấy danh sách trong bảng.' },
   LIST_TITLE_EXISTS: { status: 409, message: 'Tên danh sách đã tồn tại trong bảng này.' },
   LIST_LIMIT_REACHED: { status: 409, message: 'Bảng đã đạt số lượng danh sách tối đa.' },
-  LIST_NOT_EMPTY: { status: 409, message: 'Danh sách này đang chứa thẻ. Bạn có chắc chắn muốn xóa toàn bộ không?' },
-  LIST_CARD_DELETION_NOT_IMPLEMENTED: { status: 501, message: 'Xóa danh sách có thẻ chưa được hỗ trợ.' },
+  LIST_NOT_EMPTY: { status: 409, message: 'Danh sách này đang chứa thẻ. Cần xác nhận xóa toàn bộ danh sách và thẻ bên trong.' },
   LIST_POSITION_EXHAUSTED: { status: 409, message: 'Không thể cấp thứ tự danh sách mới.' },
 };
 const emptyQuerySchema = z.object({}).strict();

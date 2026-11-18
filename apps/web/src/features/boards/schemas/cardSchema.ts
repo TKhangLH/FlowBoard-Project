@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { CARD_TITLE_MAX_LENGTH, CARD_ERROR_MESSAGES } from '../constants/board.constants'
+import { CARD_DESCRIPTION_MAX_LENGTH, CARD_TITLE_MAX_LENGTH, CARD_ERROR_MESSAGES } from '../constants/board.constants'
 import { serverPositionSchema } from '../dnd/position'
 
 export const cardTitleSchema = z
@@ -45,12 +45,26 @@ export const updateCardTitleSchema = z.object({
   title: cardTitleSchema,
 })
 
+export const updateCardDescriptionSchema = z.object({
+  boardId: z.string().trim().min(1, 'Board ID không được để trống'),
+  cardId: z.string().trim().min(1, 'Card ID không được để trống'),
+  description: z.string().max(CARD_DESCRIPTION_MAX_LENGTH, `Mô tả thẻ tối đa ${CARD_DESCRIPTION_MAX_LENGTH} ký tự`),
+})
+
 export type CreateCardSchemaType = z.infer<typeof createCardSchema>
 export type UpdateCardTitleSchemaType = z.infer<typeof updateCardTitleSchema>
+export type UpdateCardDescriptionSchemaType = z.infer<typeof updateCardDescriptionSchema>
 
 // Legacy callers may omit dueDate, but identity, title and order are mandatory.
 export const renameCardResponseSchema = z.object({ data: z.object({
   id: z.string().min(1), listId: z.string().min(1), title: cardTitleSchema,
   position: serverPositionSchema, dueDate: z.iso.datetime().nullable().optional(),
   createdAt: z.iso.datetime(), updatedAt: z.iso.datetime(),
+}) })
+
+export const updateCardDescriptionResponseSchema = z.object({ data: z.object({
+  id: z.string().min(1),
+  listId: z.string().min(1),
+  title: z.string(),
+  description: z.string().nullable(),
 }) })

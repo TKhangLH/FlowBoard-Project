@@ -10,6 +10,7 @@ import {
   cardDueDateBodySchema,
   cardIdParamSchema,
   cardMoveInputSchema,
+  cardUpdateDescriptionInputSchema,
   cardUpdateInputSchema,
 } from './card.schema.js';
 
@@ -28,6 +29,7 @@ export const CardError = CardCreateError;
 
 export interface CardTransaction<Key> extends CardCreateTransaction<Key> {
   updateTitle?(cardId: string, title: string): Promise<CardRecord<Key>>;
+  updateDescription?(cardId: string, description: string): Promise<CardRecord<Key>>;
   moveCard?(input: { cardId: string; listId: string; position: Key }): Promise<CardRecord<Key>>;
   updateDueDate?(cardId: string, dueDate: Date | null): Promise<CardRecord<Key> & { listTitle?: string }>;
   updateArchived?(cardId: string, isArchived: boolean): Promise<CardRecord<Key>>;
@@ -143,6 +145,41 @@ export function createCardService<Key>(
             return tx.updateTitle(data.id, data.title);
           }
           throw new CardCreateError(500, 'INTERNAL_ERROR', 'Không thể cập nhật tiêu đề thẻ.');
+        });
+      });
+    },
+
+    async updateDescription(actor: AuthenticatedActor | null | undefined, input: unknown): Promise<CardRecord<Key>> {
+      const identity = actorSchema.safeParse(actor);
+      if (!identity.success) throw new BoardAuthorizationError(401);
+      const parsed = cardUpdateDescriptionInputSchema.safeParse(input);
+      if (!parsed.success) {
+        throw new CardCreateError(400, 'VALIDATION_ERROR', 'Mô tả thẻ không hợp lệ.');
+      }
+      const data = parsed.data;
+      return (repository as CardRepository<Key>).transaction(async tx => {
+        const cardResource = await tx.resources.findCard(data.id);
+        if (!cardResource) {
+          throw new CardCreateError(404, 'CARD_NOT_FOUND', 'Không tìm thấy thẻ.');
+        }
+        const listResource = await tx.resources.findList(cardResource.listId);
+        if (!listResource || !boardIdSchema.safeParse(listResource.boardId).success) {
+          throw new CardCreateError(404, 'LIST_NOT_FOUND', 'Không tìm thấy danh sách.');
+        }
+        const boardId = listResource.boardId;
+        if (!await tx.lockBoard(boardId)) {
+          throw new CardCreateError(404, 'BOARD_NOT_FOUND', 'Không tìm thấy bảng.');
+        }
+        return createBoardAuthorization(tx).runAuthorized({
+          actor: identity.data,
+          action: 'card.update',
+          target: { kind: 'card', cardId: data.id, expectedBoardId: boardId },
+        }, async context => {
+          if (context.boardId !== boardId) throw new BoardAuthorizationError(403);
+          if (!tx.updateDescription) {
+            throw new CardCreateError(500, 'INTERNAL_ERROR', 'Không thể cập nhật mô tả thẻ.');
+          }
+          return tx.updateDescription(data.id, data.description);
         });
       });
     },

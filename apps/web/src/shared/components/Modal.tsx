@@ -4,8 +4,9 @@ import { X } from 'lucide-react'
 import './Modal.css'
 
 /** Native modal supplies focus trapping, inert background and Escape semantics. */
-export function Modal({ title, onClose, children, className, hideHeader = false }: {
+export function Modal({ title, onClose, children, className, hideHeader = false, initialFocusRef }: {
   title: string; onClose: () => void; children: ReactNode; className?: string; hideHeader?: boolean
+  initialFocusRef?: { current: HTMLElement | null }
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
@@ -13,6 +14,7 @@ export function Modal({ title, onClose, children, className, hideHeader = false 
     const dialog = ref.current!
     const previousActiveElement = document.activeElement
     dialog.showModal()
+    initialFocusRef?.current?.focus()
     return () => {
       dialog.close()
       if (previousActiveElement instanceof HTMLElement && previousActiveElement.isConnected) previousActiveElement.focus()

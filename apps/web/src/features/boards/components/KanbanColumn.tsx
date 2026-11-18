@@ -44,6 +44,8 @@ export function KanbanColumn({
   const [titleInput, setTitleInput] = useState(list.title)
   const [renameError, setRenameError] = useState<string | null>(null)
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [isDeleting, setIsDeleting] = useState(false)
 
   const isEditingEffective = isEditing && canUpdate
   const isDeleteModalOpenEffective = isDeleteModalOpen && canDelete
@@ -128,21 +130,35 @@ export function KanbanColumn({
 
   const handleDeleteClick = () => {
     if (!canDelete) return
+    setDeleteError(null)
     // Scenario 3: Nếu cột có thẻ thì hiển thị modal cảnh báo, nếu rỗng thì xóa ngay
     if (list.cards.length > 0) {
       setIsDeleteModalOpen(true)
     } else {
-      deleteList(boardId, list.id)
+      void handleConfirmDelete(false)
     }
   }
 
-  const handleConfirmDelete = async () => {
+  const handleConfirmDelete = async (confirmDeleteCards: boolean) => {
     if (!canDelete) {
       setIsDeleteModalOpen(false)
       return
     }
-    await deleteList(boardId, list.id)
-    setIsDeleteModalOpen(false)
+    if (isDeleting) return
+    setIsDeleting(true)
+    setDeleteError(null)
+    try {
+      const result = await deleteList(boardId, list.id, confirmDeleteCards)
+      if (!result.success) {
+        setDeleteError(result.error || 'Không thể xóa danh sách. Vui lòng thử lại.')
+        return
+      }
+      setIsDeleteModalOpen(false)
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : 'Không thể xóa danh sách. Vui lòng thử lại.')
+    } finally {
+      setIsDeleting(false)
+    }
   }
 
   return (
@@ -259,18 +275,18 @@ export function KanbanColumn({
           </div>
         </header>
 
-        {renameError && (
+        {(renameError || deleteError) && (
           <div
             role="alert"
             className="mb-2 flex items-center justify-between rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-xs text-rose-300"
           >
             <div className="flex min-w-0 items-center gap-1.5">
               <AlertCircle className="h-3.5 w-3.5 shrink-0 text-rose-400" />
-              <span className="truncate">{renameError}</span>
+              <span className="truncate">{renameError || deleteError}</span>
             </div>
             <button
               type="button"
-              onClick={() => setRenameError(null)}
+              onClick={() => { setRenameError(null); setDeleteError(null) }}
               className="ml-1 shrink-0 rounded p-0.5 text-rose-400 hover:text-rose-200"
               aria-label="Đóng thông báo lỗi"
             >
@@ -298,7 +314,9 @@ export function KanbanColumn({
         isOpen={isDeleteModalOpenEffective}
         listTitle={list.title}
         cardCount={list.cards.length}
-        onConfirm={handleConfirmDelete}
+        isDeleting={isDeleting}
+        error={deleteError}
+        onConfirm={() => handleConfirmDelete(list.cards.length > 0)}
         onClose={() => setIsDeleteModalOpen(false)}
       />
     </>

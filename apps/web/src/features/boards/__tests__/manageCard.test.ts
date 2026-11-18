@@ -398,4 +398,48 @@ describe('PBI-011: Quản lý Card (Thẻ công việc) - Unit tests theo đặc
       expect(card?.title).toBe('Phân tích yêu cầu')
     })
   })
+
+  describe('Lưu mô tả Markdown của Card', () => {
+    it('gọi PATCH /api/cards/:id và cập nhật mô tả trong store khi API thành công', async () => {
+        vi.spyOn(dataMode, 'isMockMode').mockReturnValue(false)
+        const description = '# Kế hoạch\n\n- [x] Hoàn tất'
+        const apiSpy = vi.spyOn(apiModule, 'apiRequest').mockResolvedValue({
+          data: {
+            id: 'card-existing-1',
+            listId: BACKLOG_LIST_ID,
+            title: 'Phân tích yêu cầu',
+            description,
+          },
+        })
+
+        const result = await useBoardStore.getState()
+          .updateCardDescription(TEST_BOARD_ID, 'card-existing-1', description)
+
+        expect(result.success).toBe(true)
+        expect(apiSpy).toHaveBeenCalledWith(
+          '/api/cards/card-existing-1',
+          expect.objectContaining({
+            method: 'PATCH',
+            body: JSON.stringify({ description }),
+          }),
+          expect.any(Object),
+        )
+        expect(useBoardStore.getState().getBoardById(TEST_BOARD_ID)?.lists[0].cards[0].description).toBe(description)
+    })
+
+    it('khối mô tả vượt giới hạn và lỗi API không làm thay đổi store', async () => {
+        vi.spyOn(dataMode, 'isMockMode').mockReturnValue(false)
+        const apiSpy = vi.spyOn(apiModule, 'apiRequest').mockRejectedValue(new apiModule.ApiError('Không lưu được mô tả.', 500))
+
+        const invalid = await useBoardStore.getState()
+          .updateCardDescription(TEST_BOARD_ID, 'card-existing-1', 'a'.repeat(10_001))
+        expect(invalid.success).toBe(false)
+        expect(apiSpy).not.toHaveBeenCalled()
+
+        const failed = await useBoardStore.getState()
+          .updateCardDescription(TEST_BOARD_ID, 'card-existing-1', 'Mô tả mới')
+        expect(failed).toEqual({ success: false, error: 'Không lưu được mô tả.' })
+        expect(useBoardStore.getState().getBoardById(TEST_BOARD_ID)?.lists[0].cards[0].description).toBeUndefined()
+    })
+  })
 })

@@ -1,20 +1,63 @@
-import { AlignLeft } from 'lucide-react'
+import Markdown from 'react-markdown'
+import type { Components } from 'react-markdown'
+import remarkGfm from 'remark-gfm'
+import rehypeSanitize, { defaultSchema } from 'rehype-sanitize'
+import './CardDescription.css'
 
-export function CardDescription() {
-  return <section aria-label="Mô tả" className="space-y-3">
-    <div className="flex items-center gap-2">
-      <AlignLeft className="h-4 w-4 text-[var(--clr-text-muted)]" aria-hidden="true" />
-      <h3 className="font-semibold">Mô tả</h3>
-    </div>
-    {/* TODO(BE): Cần field mô tả của thẻ và API đọc/cập nhật mô tả. */}
-    <button
-      type="button"
-      disabled
-      title="Sắp có"
-      aria-label="Thêm mô tả chi tiết hơn"
-      className="w-full rounded-lg bg-[var(--clr-surface-badge)] px-3 py-3 text-left text-sm text-[var(--clr-text-muted)] disabled:cursor-not-allowed"
+interface CardDescriptionProps {
+  description: string
+}
+
+const sanitizeSchema = {
+  ...defaultSchema,
+  // Let react-markdown's default URL filter validate hrefs after sanitization.
+  // Unlike the sanitizer's protocol list, it accepts safe mixed-case HTTP(S).
+  protocols: { ...defaultSchema.protocols, href: [] },
+}
+
+function isExternalHttpLink(href: string | undefined): boolean {
+  if (!href || typeof window === 'undefined') return false
+
+  try {
+    const url = new URL(href, window.location.href)
+    return (url.protocol === 'http:' || url.protocol === 'https:') &&
+      url.origin !== window.location.origin
+  } catch {
+    return false
+  }
+}
+
+const components: Components = {
+  a: ({ href, title, children }) => (
+    <a
+      href={href}
+      title={title}
+      {...(isExternalHttpLink(href) ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
     >
-      Thêm mô tả chi tiết hơn...
-    </button>
-  </section>
+      {children}
+    </a>
+  ),
+  input: ({ checked }) => <input type="checkbox" checked={Boolean(checked)} disabled readOnly />,
+  table: ({ children }) => (
+    <div className="card-description__table-scroll" role="region" aria-label="Bảng trong mô tả thẻ" tabIndex={0}>
+      <table>{children}</table>
+    </div>
+  ),
+  pre: ({ children }) => (
+    <pre role="region" aria-label="Khối mã trong mô tả thẻ" tabIndex={0}>{children}</pre>
+  ),
+}
+
+export function CardDescription({ description }: CardDescriptionProps) {
+  return (
+    <div className="card-description">
+      {description === '' ? (
+        <p className="card-description__empty">Chưa có mô tả.</p>
+      ) : (
+        <Markdown skipHtml remarkPlugins={[remarkGfm]} rehypePlugins={[[rehypeSanitize, sanitizeSchema]]} components={components}>
+          {description}
+        </Markdown>
+      )}
+    </div>
+  )
 }

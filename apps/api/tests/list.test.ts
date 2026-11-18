@@ -34,6 +34,7 @@ function fixture(seed: ListRecord[] = []) {
       return existing;
     }),
     countCards: vi.fn(async () => 0),
+    deleteListAndCards: vi.fn(async () => {}),
     deleteEmptyList: vi.fn(async (_board: string, _id: string): Promise<'deleted' | 'not-empty'> => 'deleted'),
   } satisfies ListTransaction;
   const transactionCalls = vi.fn();
@@ -52,6 +53,7 @@ function fixture(seed: ListRecord[] = []) {
 function noWrites(f: ReturnType<typeof fixture>) {
   expect(f.tx.createList).not.toHaveBeenCalled();
   expect(f.tx.updateTitle).not.toHaveBeenCalled();
+  expect(f.tx.deleteListAndCards).not.toHaveBeenCalled();
   expect(f.tx.deleteEmptyList).not.toHaveBeenCalled();
 }
 
@@ -277,15 +279,24 @@ describe('List service', () => {
     expect(f.tx.deleteEmptyList).toHaveBeenCalledExactlyOnceWith(boardId, existing.id);
     expect(f.authorization.assertPermission).toHaveBeenCalledWith(f.tx, { actorId, boardId, action: 'list.delete' });
   });
-  it.each([false, true])('never deletes a nonempty List (confirmation=%s)', async confirmDeleteCards => {
+  it('requires explicit confirmation before deleting a nonempty List', async () => {
     const existing = row();
     const f = fixture([existing]);
     f.tx.countCards.mockResolvedValue(2);
-    await expect(f.service.delete(actorId, { boardId, listId: existing.id, confirmDeleteCards })).rejects.toMatchObject({
-      status: confirmDeleteCards ? 501 : 409,
-      code: confirmDeleteCards ? 'LIST_CARD_DELETION_NOT_IMPLEMENTED' : 'LIST_NOT_EMPTY',
+    await expect(f.service.delete(actorId, { boardId, listId: existing.id })).rejects.toMatchObject({
+      status: 409,
+      code: 'LIST_NOT_EMPTY',
+      details: { cardCount: 2 },
     });
     noWrites(f);
+  });
+  it('deletes a nonempty List and cascades its Cards only after confirmation', async () => {
+    const existing = row();
+    const f = fixture([existing]);
+    f.tx.countCards.mockResolvedValue(2);
+    await expect(f.service.delete(actorId, { boardId, listId: existing.id, confirmDeleteCards: true })).resolves.toBeUndefined();
+    expect(f.tx.deleteListAndCards).toHaveBeenCalledExactlyOnceWith(boardId, existing.id);
+    expect(f.tx.deleteEmptyList).not.toHaveBeenCalled();
   });
   it('defaults confirmation to false and returns Card count', async () => {
     const existing = row();
@@ -294,11 +305,11 @@ describe('List service', () => {
     await expect(f.service.delete(actorId, { boardId, listId: existing.id })).rejects.toMatchObject({ code: 'LIST_NOT_EMPTY', details: { cardCount: 3 } });
     noWrites(f);
   });
-  it('propagates repository refusal if Cards appeared after the initial read', async () => {
+  it('propagates a cascade repository failure without reporting deletion success', async () => {
     const existing = row();
     const f = fixture([existing]);
-    f.tx.deleteEmptyList.mockResolvedValue('not-empty');
-    await expect(f.service.delete(actorId, { boardId, listId: existing.id, confirmDeleteCards: true })).rejects.toMatchObject({ code: 'LIST_NOT_EMPTY' });
+    f.tx.deleteListAndCards.mockRejectedValue(new Error('database delete failed'));
+    await expect(f.service.delete(actorId, { boardId, listId: existing.id, confirmDeleteCards: true })).rejects.toThrow('database delete failed');
   });
   it('propagates authorization failure without accessing List data', async () => {
     const f = fixture();

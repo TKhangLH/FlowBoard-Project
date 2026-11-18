@@ -199,13 +199,15 @@ export async function cardRoutes(app: FastifyInstance, { service, activityServic
       }
     }
 
-    const record = await service.updateTitle(
-      { userId: request.userId! },
-      {
-        id: paramsParsed.data.id,
-        title: bodyParsed.data.title,
-      },
-    );
+    const record = 'title' in bodyParsed.data
+      ? await service.updateTitle(
+          { userId: request.userId! },
+          { id: paramsParsed.data.id, title: bodyParsed.data.title },
+        )
+      : await service.updateDescription(
+          { userId: request.userId! },
+          { id: paramsParsed.data.id, description: bodyParsed.data.description },
+        );
 
     if (activityService && oldTitle && oldTitle !== record.title) {
       try {
@@ -225,6 +227,7 @@ export async function cardRoutes(app: FastifyInstance, { service, activityServic
       id: record.id,
       listId: record.listId,
       title: record.title,
+      description: record.description ?? null,
       position: record.position,
       dueDate: record.dueDate ? record.dueDate.toISOString() : null,
       createdAt: record.createdAt.toISOString(),
