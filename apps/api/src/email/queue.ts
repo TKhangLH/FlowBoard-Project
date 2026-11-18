@@ -6,7 +6,8 @@ const projection = `id, job_type AS "type", recipient, payload_ciphertext AS "pa
   expires_at AS "expiresAt", idempotency_key AS "idempotencyKey", max_attempts AS "maxAttempts",
   status, attempts, locked_by AS "lockedBy"`;
 
-export function createEmailQueue(pool: pg.Pool, config: EmailConfig): EmailQueue {
+// Also accepts a PoolClient so business records and email jobs commit together.
+export function createEmailQueue(pool: Pick<pg.Pool, 'query'>, config: EmailConfig): EmailQueue {
   return {
     async enqueue(job) {
       // The conflict update preserves the original job and its encrypted payload/AAD.

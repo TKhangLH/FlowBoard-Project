@@ -41,6 +41,8 @@ import { safeFailure } from './diagnostics.js';
 import { normalizeApiResponse } from './api-response.js';
 import { createCardEventHub, type CardEventHub } from './realtime/card-events.js';
 import { boardEventRoutes, BOARD_EVENTS_PATH } from './realtime/board-events.routes.js';
+import { invitationRoutes } from './invitations/routes.js';
+import type { InvitationService } from './invitations/service.js';
 
 declare module 'fastify' {
   interface FastifyRequest { userId: string | null }
@@ -80,6 +82,7 @@ const registerSchema = z.object({
 export async function buildApp(options: {
   config: Config;
   repo: Repository;
+  invitationService?: InvitationService;
   workspaceRepo?: WorkspaceRepository;
   boardRepo?: BoardRepository;
   boardOperationsRepo?: BoardOperationsRepository;
@@ -200,6 +203,8 @@ export async function buildApp(options: {
   if (options.workspaceRepo) {
     app.register(workspaceRoutes, { repo: options.workspaceRepo });
   }
+
+  if (options.invitationService) app.register(invitationRoutes, { service: options.invitationService });
 
   if (options.boardRepo) {
     app.register(boardRoutes, { repo: options.boardRepo, workspaceRepo: options.workspaceRepo! });

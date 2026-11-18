@@ -22,6 +22,7 @@ import { createCommentPostgresRepository } from './src/comments/comment.reposito
 import { startAttemptCleanup } from './src/attempt-cleanup.js';
 import { readEmailConfig } from './src/email/config.js';
 import { attachEmailRuntime } from './src/email/runtime.js';
+import { createInvitationService } from './src/invitations/service.js';
 
 loadEnv({ path: resolve(process.cwd(), '.env') });
 loadEnv({ path: resolve(process.cwd(), '../../.env') });
@@ -50,6 +51,7 @@ async function start() {
     const app = await buildApp({
       config,
       repo,
+      invitationService: createInvitationService(pool, emailConfig),
       workspaceRepo,
       boardRepo,
       boardOperationsRepo,
