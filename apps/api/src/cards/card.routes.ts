@@ -163,6 +163,7 @@ export async function cardRoutes(app: FastifyInstance, { service, activityServic
           request.userId!,
           undefined,
           record.title,
+          record.createdAt,
         );
       } catch {
         // Logging should not block card creation
@@ -222,6 +223,7 @@ export async function cardRoutes(app: FastifyInstance, { service, activityServic
           undefined,
           oldTitle,
           record.title,
+          record.updatedAt,
         );
       } catch {
         // Non-blocking
@@ -298,6 +300,7 @@ export async function cardRoutes(app: FastifyInstance, { service, activityServic
           record.title,
           fromListTitle,
           toListTitle,
+          record.updatedAt,
         );
       } catch {
         // Non-blocking
@@ -363,6 +366,7 @@ export async function cardRoutes(app: FastifyInstance, { service, activityServic
           undefined,
           cardTitle,
           formattedDate,
+          record.updatedAt,
         );
       } catch {
         // Non-blocking
