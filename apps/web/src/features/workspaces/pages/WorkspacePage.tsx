@@ -184,9 +184,28 @@ export function WorkspacePage() {
         width={containerWidth}
       >
         <div className="flex items-center gap-4">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-full border border-indigo-500/30 bg-indigo-500/20 text-xs font-semibold text-indigo-300">
-              {user?.name ? user.name.charAt(0).toUpperCase() : 'U'}
+          <button
+            type="button"
+            onClick={() => {
+              window.history.pushState(null, '', '/profile')
+              window.dispatchEvent(new PopStateEvent('popstate'))
+            }}
+            className="flex items-center gap-2.5 rounded-lg p-1 transition-colors hover:bg-[var(--clr-surface-hover)] text-left"
+            title="Quản lý Hồ sơ cá nhân"
+            aria-label="Xem hồ sơ cá nhân"
+          >
+            <div className="flex h-8 w-8 overflow-hidden items-center justify-center rounded-full border border-indigo-500/30 bg-indigo-500/20 text-xs font-semibold text-indigo-300">
+              {user?.avatarUrl ? (
+                <img
+                  src={user.avatarUrl}
+                  alt={user.name}
+                  className="h-full w-full object-cover"
+                />
+              ) : user?.name ? (
+                user.name.charAt(0).toUpperCase()
+              ) : (
+                'U'
+              )}
             </div>
             <span
               className="hidden text-sm font-medium sm:inline-block"
@@ -194,7 +213,7 @@ export function WorkspacePage() {
             >
               {user?.name || user?.email || 'Người dùng'}
             </span>
-          </div>
+          </button>
 
           <button
             type="button"
