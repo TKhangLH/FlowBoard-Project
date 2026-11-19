@@ -22,6 +22,7 @@ import { createCommentPostgresRepository } from './src/comments/comment.reposito
 import { startAttemptCleanup } from './src/attempt-cleanup.js';
 import { readEmailConfig } from './src/email/config.js';
 import { attachEmailRuntime } from './src/email/runtime.js';
+import { createInvitationService } from './src/invitations/service.js';
 import { createPasswordResetRepository } from './src/password-reset/repository.js';
 import { startPasswordResetCleanup } from './src/password-reset/cleanup.js';
 import { createEmailVerificationRepository } from './src/email-verification/repository.js';
@@ -53,6 +54,7 @@ async function start() {
     const app = await buildApp({
       config,
       repo,
+      invitationService: createInvitationService(pool, emailConfig),
       passwordResetRepo: createPasswordResetRepository(pool, emailConfig),
       emailVerificationRepo: createEmailVerificationRepository(pool, emailConfig),
       workspaceRepo,

@@ -23,9 +23,10 @@ export function renderEmail(command: EmailCommand, appUrl: string) {
     path = '/verify-email';
     expiry = 'Liên kết xác minh có hiệu lực trong vòng 24 giờ. Vui lòng sử dụng trước khi hết hạn.';
   } else {
-    subject = 'Lời mời tham gia Board trên FlowBoard';
+    const resource = command.scopeType === 'workspace' ? 'Workspace' : 'Board';
+    subject = `Lời mời tham gia ${resource} trên FlowBoard`;
     action = 'Chấp nhận lời mời';
-    content = `Bạn được mời tham gia Board “${command.boardName}”.`;
+    content = `Bạn được mời tham gia ${resource} “${command.boardName}”.${command.role ? ` Vai trò: ${command.role}.` : ''}`;
     path = '/invitations/accept';
   }
 

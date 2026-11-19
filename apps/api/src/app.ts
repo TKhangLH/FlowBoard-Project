@@ -13,6 +13,7 @@ import type { Repository, WorkspaceRepository } from './repository.js';
 import type { BoardRepository } from './boards/board.repository.js';
 import { workspaceRoutes } from './routes/workspace.routes.js';
 import { boardRoutes } from './routes/board.routes.js';
+import { userRoutes } from './routes/user.routes.js';
 import { registerMemberRoutes } from './authorization/memberApi.js';
 import type { BoardOperationsRepository } from './authorization/operations.js';
 import type { CardCreateRepository, CardKeyAllocator } from './cards/card.contracts.js';
@@ -44,6 +45,8 @@ import { safeFailure } from './diagnostics.js';
 import { normalizeApiResponse } from './api-response.js';
 import { createCardEventHub, type CardEventHub } from './realtime/card-events.js';
 import { boardEventRoutes, BOARD_EVENTS_PATH } from './realtime/board-events.routes.js';
+import { invitationRoutes } from './invitations/routes.js';
+import type { InvitationService } from './invitations/service.js';
 import { emailSchema, passwordSchema, PASSWORD_POLICY_MESSAGE } from './auth-validation.js';
 import type { PasswordResetRepository } from './password-reset/contracts.js';
 import { createPasswordReset } from './password-reset/service.js';
@@ -80,6 +83,7 @@ const registerSchema = z.object({
 export async function buildApp(options: {
   config: Config;
   repo: Repository;
+  invitationService?: InvitationService;
   passwordResetRepo?: PasswordResetRepository;
   emailVerificationRepo?: EmailVerificationRepository;
   workspaceRepo?: WorkspaceRepository;
@@ -204,12 +208,17 @@ export async function buildApp(options: {
     app.register(workspaceRoutes, { repo: options.workspaceRepo });
   }
 
+  if (options.invitationService) app.register(invitationRoutes, { service: options.invitationService });
+
   if (options.boardRepo) {
     app.register(boardRoutes, { repo: options.boardRepo, workspaceRepo: options.workspaceRepo! });
   }
 
+  app.register(userRoutes, { repo, passwords, tokens, config, now });
+
   if (options.boardOperationsRepo) {
-    app.register(registerMemberRoutes, { repo: options.boardOperationsRepo, listCardFixtures: options.boardListCardFixtures });
+    app.register(registerMemberRoutes, { repo: options.boardOperationsRepo, listCardFixtures: options.boardListCardFixtures,
+      ...(options.boardRepo ? {} : { boardEndpoints: true }) });
   }
 
   const activityService = options.activityService ?? (options.activityRepo ? createActivityService(options.activityRepo, options.boardRoleReader) : undefined);
