@@ -28,8 +28,6 @@ export async function registerMemberRoutes(app: FastifyInstance, options: { repo
       return reply.code(type === 'addMember' || type === 'createList' || type === 'createCard' ? 201 : 200).send({ data: result });
     } });
   }
-  route('GET', '/api/boards/:boardId', 'readBoard', 'board');
-  route('DELETE', '/api/boards/:boardId', 'deleteBoard', 'board');
   route('POST', '/api/boards/:boardId/members', 'addMember', 'board');
   route('PATCH', '/api/boards/:boardId/members/:userId', 'changeRole', 'board');
   route('DELETE', '/api/boards/:boardId/members/:userId', 'removeMember', 'board');
