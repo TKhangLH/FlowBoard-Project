@@ -26,7 +26,7 @@ export function createCardAssigneePostgresRepository(
       }
 
       const membersRes = await pool.query(
-        `SELECT u.id, u.full_name AS "fullName", u.email, bm.role
+        `SELECT u.id, u.full_name AS "fullName", u.email, u.avatar_url AS "avatarUrl", bm.role
          FROM board_members bm
          JOIN users u ON u.id = bm.user_id
          WHERE bm.board_id = $1
@@ -41,7 +41,7 @@ export function createCardAssigneePostgresRepository(
           fullName,
           email: row.email,
           role: row.role,
-          avatarUrl: null,
+          avatarUrl: row.avatarUrl ?? null,
           initials: getInitials(fullName || row.email),
         };
       });
@@ -103,7 +103,7 @@ export function createCardAssigneePostgresRepository(
         }
 
         const assigneesRes = await client.query(
-          `SELECT u.id, u.full_name AS "fullName", u.email, ca.assigned_at
+          `SELECT u.id, u.full_name AS "fullName", u.email, u.avatar_url AS "avatarUrl", ca.assigned_at
            FROM card_assignees ca
            JOIN users u ON u.id = ca.user_id
            WHERE ca.card_id = $1
@@ -119,7 +119,7 @@ export function createCardAssigneePostgresRepository(
             id: row.id,
             fullName,
             email: row.email,
-            avatarUrl: null,
+            avatarUrl: row.avatarUrl ?? null,
             initials: getInitials(fullName || row.email),
           };
         });
@@ -173,7 +173,7 @@ export function createCardAssigneePostgresRepository(
         );
 
         const assigneesRes = await client.query(
-          `SELECT u.id, u.full_name AS "fullName", u.email, ca.assigned_at
+          `SELECT u.id, u.full_name AS "fullName", u.email, u.avatar_url AS "avatarUrl", ca.assigned_at
            FROM card_assignees ca
            JOIN users u ON u.id = ca.user_id
            WHERE ca.card_id = $1
@@ -189,7 +189,7 @@ export function createCardAssigneePostgresRepository(
             id: row.id,
             fullName,
             email: row.email,
-            avatarUrl: null,
+            avatarUrl: row.avatarUrl ?? null,
             initials: getInitials(fullName || row.email),
           };
         });
@@ -205,7 +205,7 @@ export function createCardAssigneePostgresRepository(
 
     async getCardAssignees(cardId: string): Promise<CardAssigneeDto[]> {
       const res = await pool.query(
-        `SELECT u.id, u.full_name AS "fullName", u.email, ca.assigned_at
+        `SELECT u.id, u.full_name AS "fullName", u.email, u.avatar_url AS "avatarUrl", ca.assigned_at
          FROM card_assignees ca
          JOIN users u ON u.id = ca.user_id
          WHERE ca.card_id = $1
@@ -218,7 +218,7 @@ export function createCardAssigneePostgresRepository(
           id: row.id,
           fullName,
           email: row.email,
-          avatarUrl: null,
+          avatarUrl: row.avatarUrl ?? null,
           initials: getInitials(fullName || row.email),
         };
       });
