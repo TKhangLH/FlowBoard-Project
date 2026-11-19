@@ -118,6 +118,7 @@ describe('Board service - Lấy danh sách board', () => {
       workspaceId: WORKSPACE_ID,
       name: 'Cũ',
       description: null,
+      isArchived: false,
       createdAt: new Date('2026-10-26T00:00:00Z'),
       updatedAt: new Date('2026-10-26T00:00:00Z'),
     };
@@ -126,6 +127,7 @@ describe('Board service - Lấy danh sách board', () => {
       workspaceId: WORKSPACE_ID,
       name: 'Mới',
       description: null,
+      isArchived: false,
       createdAt: new Date('2026-10-27T00:00:00Z'),
       updatedAt: new Date('2026-10-27T00:00:00Z'),
     };
@@ -134,6 +136,7 @@ describe('Board service - Lấy danh sách board', () => {
       workspaceId: WORKSPACE_ID,
       name: 'Board người khác',
       description: null,
+      isArchived: false,
       createdAt: new Date('2026-10-27T01:00:00Z'),
       updatedAt: new Date('2026-10-27T01:00:00Z'),
     };

@@ -90,7 +90,7 @@ describe('ListView Component', () => {
     expect(screen.getByText('Hoàn thành')).toBeDefined()
 
     // Check card count in summary
-    expect(screen.getByText(/3 danh sách · 3 thẻ/)).toBeDefined()
+    expect(document.querySelector('.list-view-count')?.textContent).toMatch(/3\s+danh sách.*3\s+thẻ/)
 
     // Check card items
     expect(screen.getByText('Thiết kế UI đăng nhập')).toBeDefined()

@@ -30,17 +30,17 @@ describe('BoardViews (View Switcher Framework)', () => {
 
     const tabs = screen.getAllByRole('tab')
     expect(tabs.map((tab) => tab.textContent)).toEqual([
-      'Kanban',
-      'Table View',
-      'List View',
-      'Calendar View',
+      'Bảng',
+      'Bảng dữ liệu',
+      'Danh sách',
+      'Lịch',
     ])
 
-    const kanbanTab = screen.getByRole('tab', { name: 'Kanban' })
+    const kanbanTab = screen.getByRole('tab', { name: 'Bảng' })
     expect(kanbanTab.getAttribute('aria-selected')).toBe('true')
     expect(kanbanTab.getAttribute('tabindex')).toBe('0')
 
-    const tableTab = screen.getByRole('tab', { name: 'Table View' })
+    const tableTab = screen.getByRole('tab', { name: 'Bảng dữ liệu' })
     expect(tableTab.getAttribute('aria-selected')).toBe('false')
     expect(tableTab.getAttribute('tabindex')).toBe('-1')
 
@@ -57,20 +57,20 @@ describe('BoardViews (View Switcher Framework)', () => {
     )
 
     // Switch to List View
-    const listTab = screen.getByRole('tab', { name: 'List View' })
+    const listTab = screen.getByRole('tab', { name: 'Danh sách' })
     fireEvent.click(listTab)
     expect(listTab.getAttribute('aria-selected')).toBe('true')
     expect(screen.queryByTestId('kanban-content')).toBeNull()
     expect(screen.getByRole('region', { name: /Chế độ xem Danh sách/i })).toBeDefined()
 
     // Switch to Calendar View
-    const calendarTab = screen.getByRole('tab', { name: 'Calendar View' })
+    const calendarTab = screen.getByRole('tab', { name: 'Lịch' })
     fireEvent.click(calendarTab)
     expect(calendarTab.getAttribute('aria-selected')).toBe('true')
     expect(screen.getByRole('region', { name: 'Chế độ xem Lịch' })).toBeDefined()
 
     // Switch back to Kanban
-    const kanbanTab = screen.getByRole('tab', { name: 'Kanban' })
+    const kanbanTab = screen.getByRole('tab', { name: 'Bảng' })
     fireEvent.click(kanbanTab)
     expect(kanbanTab.getAttribute('aria-selected')).toBe('true')
     expect(screen.getByTestId('kanban-content')).toBeDefined()
@@ -85,10 +85,10 @@ describe('BoardViews (View Switcher Framework)', () => {
       </BoardViews>,
     )
 
-    const kanbanTab = screen.getByRole('tab', { name: 'Kanban' })
-    const tableTab = screen.getByRole('tab', { name: 'Table View' })
-    const listTab = screen.getByRole('tab', { name: 'List View' })
-    const calendarTab = screen.getByRole('tab', { name: 'Calendar View' })
+    const kanbanTab = screen.getByRole('tab', { name: 'Bảng' })
+    const tableTab = screen.getByRole('tab', { name: 'Bảng dữ liệu' })
+    const listTab = screen.getByRole('tab', { name: 'Danh sách' })
+    const calendarTab = screen.getByRole('tab', { name: 'Lịch' })
 
     // ArrowRight: Kanban -> Table View
     fireEvent.keyDown(kanbanTab, { key: 'ArrowRight' })

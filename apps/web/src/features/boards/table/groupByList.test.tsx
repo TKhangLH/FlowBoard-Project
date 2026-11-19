@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../../../api'
 import * as dataMode from '../../../dataMode'
 import { useBoardStore } from '../stores/useBoardStore'
+import { useViewPreferenceStore } from '../stores/useViewPreferenceStore'
 import { ListView } from '../list/ListView'
 import { TableView } from './TableView'
 import type { TableCard } from './tableApi'
@@ -19,16 +20,26 @@ const page = (cards: TableCard[], nextOffset: number | null = null) => ({ data: 
 const initial = useBoardStore.getState()
 function group() { fireEvent.change(screen.getByRole('combobox', { name: 'Nhóm theo' }), { target: { value: 'list' } }) }
 function flat() { fireEvent.change(screen.getByRole('combobox', { name: 'Nhóm theo' }), { target: { value: '' } }) }
+function selectFilter(name: string, value: string) {
+  const filterBtn = screen.getByRole('button', { name: /Bộ lọc/ })
+  if (filterBtn.getAttribute('aria-expanded') !== 'true') {
+    fireEvent.click(filterBtn)
+  }
+  return fireEvent.change(screen.getByRole('combobox', { name: `Lọc ${name}` }), { target: { value } })
+}
 function pending() {
   let resolve!: (value: unknown) => void
   const promise = new Promise<unknown>(res => { resolve = res })
   return { promise, resolve }
 }
-beforeEach(() => useBoardStore.setState({ boards: [{ id: 'board', name: 'FlowBoard', workspaceId: 'ws', lists: [
-  { id: id(100), title: 'Cần làm', cards: [{ id: id(1), title: 'Thẻ 1' }] },
-  { id: id(101), title: 'Đang thực hiện', cards: [] },
-] }], isLoading: false, errorMessage: null }))
-afterEach(() => { cleanup(); vi.restoreAllMocks(); useBoardStore.setState(initial) })
+beforeEach(() => {
+  useViewPreferenceStore.setState({ preferences: {} })
+  useBoardStore.setState({ boards: [{ id: 'board', name: 'FlowBoard', workspaceId: 'ws', lists: [
+    { id: id(100), title: 'Cần làm', cards: [{ id: id(1), title: 'Thẻ 1' }] },
+    { id: id(101), title: 'Đang thực hiện', cards: [] },
+  ] }], isLoading: false, errorMessage: null })
+})
+afterEach(() => { cleanup(); vi.restoreAllMocks(); useBoardStore.setState(initial); useViewPreferenceStore.setState({ preferences: {} }) })
 
 describe('PBI-025 grouping (synthetic catalog and mocked API)', () => {
   it('BDD Table: defaults flat, groups by Board order and ID, preserves API order and duplicate List names', async () => {
@@ -93,10 +104,10 @@ describe('PBI-025 grouping (synthetic catalog and mocked API)', () => {
     await screen.findByText('Thẻ 1')
     fireEvent.click(screen.getByRole('button', { name: 'Tiêu đề thẻ' }))
     await waitFor(() => expect(screen.getByRole('columnheader', { name: 'Tên thẻ' }).getAttribute('aria-sort')).toBe('ascending'))
-    fireEvent.change(screen.getByRole('combobox', { name: 'Lọc Hạn chót' }), { target: { value: 'overdue' } })
+    selectFilter('Hạn chót', 'overdue')
     group()
     await screen.findByRole('button', { name: 'Thu gọn danh sách Cần làm' })
-    fireEvent.change(screen.getByRole('combobox', { name: 'Lọc Hạn chót' }), { target: { value: 'upcoming' } })
+    selectFilter('Hạn chót', 'upcoming')
     await waitFor(() => expect(screen.getByRole('button', { name: 'Tải thêm' }).hasAttribute('disabled')).toBe(false))
     fireEvent.click(screen.getByRole('button', { name: 'Tải thêm' }))
     await waitFor(() => expect(request).toHaveBeenCalledTimes(6))
@@ -113,7 +124,7 @@ describe('PBI-025 grouping (synthetic catalog and mocked API)', () => {
     vi.spyOn(api, 'apiRequest').mockResolvedValue(page([card(1)]))
     render(<TableView boardId="board" />)
     await screen.findByText('Thẻ 1')
-    fireEvent.change(screen.getByRole('combobox', { name: 'Lọc Hạn chót' }), { target: { value: 'overdue' } })
+    selectFilter('Hạn chót', 'overdue')
     group()
     await screen.findByText('Không có thẻ phù hợp với bộ lọc')
     expect(screen.queryByText('Không có thẻ')).toBeNull()
@@ -236,7 +247,7 @@ describe('PBI-025 grouping (synthetic catalog and mocked API)', () => {
     vi.spyOn(api, 'apiRequest').mockResolvedValue(page([]))
     render(<TableView boardId="board" />)
     await screen.findByText('Không có thẻ nào để hiển thị')
-    if (filtered) fireEvent.change(screen.getByRole('combobox', { name: 'Lọc Hạn chót' }), { target: { value: 'overdue' } })
+    if (filtered) selectFilter('Hạn chót', 'overdue')
     group()
     expect(await screen.findByText(filtered ? 'Không tìm thấy thẻ nào phù hợp với bộ lọc' : 'Không tìm thấy thẻ nào phù hợp với truy vấn')).toBeTruthy()
     expect(screen.queryByText('Board này chưa có danh sách nào để gom nhóm')).toBeNull()
@@ -251,7 +262,7 @@ describe('PBI-025 grouping (synthetic catalog and mocked API)', () => {
     render(<TableView boardId="board" />)
     await screen.findByText('Thẻ 1')
     fireEvent.click(screen.getByRole('button', { name: 'Tiêu đề thẻ' }))
-    fireEvent.change(screen.getByRole('combobox', { name: 'Lọc Hạn chót' }), { target: { value: 'upcoming' } })
+    selectFilter('Hạn chót', 'upcoming')
     group()
     await screen.findByRole('button', { name: 'Thu gọn danh sách Tên từ API' })
     fireEvent.click(screen.getByRole('button', { name: 'Tải thêm' }))
@@ -273,11 +284,11 @@ describe('PBI-025 grouping (synthetic catalog and mocked API)', () => {
     render(<TableView boardId="board" />)
     await screen.findByText('Thẻ 1'); group()
     await screen.findByText('Không có thẻ')
-    fireEvent.change(screen.getByRole('combobox', { name: 'Lọc Hạn chót' }), { target: { value: 'overdue' } })
+    selectFilter('Hạn chót', 'overdue')
     expect(screen.queryByText('Không có thẻ')).toBeNull()
     await act(async () => next.resolve(page([card(1)])))
     await screen.findByText('Không có thẻ phù hợp với bộ lọc')
-    fireEvent.change(screen.getByRole('combobox', { name: 'Lọc Hạn chót' }), { target: { value: '' } })
+    selectFilter('Hạn chót', '')
     await screen.findByRole('alert')
     expect(screen.queryByText('Không có thẻ')).toBeNull()
     expect(screen.queryByText('Không có thẻ phù hợp với bộ lọc')).toBeNull()

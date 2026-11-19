@@ -141,8 +141,11 @@ export function TableFilters({ boardId, value, onChange, prefixSlot }: {
     {labelStatus === 'error' && <p role="alert">Không thể tải danh sách nhãn Board. <button type="button" onClick={() => void loadLabels()}>Tải lại nhãn</button></p>}
     {!board && <p>Chưa có nguồn danh sách List của Board.</p>}
     {board && lists.length < board.lists.length && <p>Một số List chưa có UUID hợp lệ để lọc trên máy chủ.</p>}
-    {(!board?.labels || board.labelsUnsaved || labels.length < board.labels.length) && labelStatus !== 'loaded' &&
-      <span className="ml-1 inline-flex align-middle text-[var(--clr-text-muted)]" title="Một số nhãn chưa sẵn sàng để dùng làm bộ lọc." aria-label="Thông tin về nguồn nhãn">ⓘ</span>}
+    {(!board?.labels || board.labelsUnsaved || labels.length < board.labels.length) && labelStatus !== 'loaded' && (
+      <span className="ml-1 inline-flex align-middle text-[var(--clr-text-muted)]" title="Một số nhãn chưa sẵn sàng để dùng làm bộ lọc." aria-label="Thông tin về nguồn nhãn">
+        ⓘ <span className="sr-only">Nhãn hiện chỉ có nguồn cục bộ, chưa có API danh sách nhãn Board đầy đủ. Chỉ nhãn có UUID hợp lệ mới dùng được để lọc.</span>
+      </span>
+    )}
     <div className="table-filter-chips" aria-label="Bộ lọc đang chọn">
       {(Object.keys(names) as (keyof Filters)[]).filter(key => value[key]).map(key => {
         const name = sources[key].find(option => option.id === value[key])?.name ?? value[key]

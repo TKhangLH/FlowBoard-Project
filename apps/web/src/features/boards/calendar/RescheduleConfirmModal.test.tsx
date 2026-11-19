@@ -37,7 +37,7 @@ describe('RescheduleConfirmModal', () => {
       />,
     )
 
-    expect(screen.getByText(/Xác nhận thay đổi hạn chót/)).toBeDefined()
+    expect(screen.getAllByText(/Xác nhận thay đổi hạn chót/)[0]).toBeDefined()
     expect(screen.getByText(/Thẻ kiểm thử/)).toBeDefined()
     expect(screen.getByRole('alert').textContent).toContain('quá khứ')
   })

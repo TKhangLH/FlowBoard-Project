@@ -351,7 +351,7 @@ export function KanbanColumn({
             borderColor: 'var(--clr-border)',
           }}
         >
-          {canUpdate && <div role="none" onClick={() => setMenuOpen(false)}><ArchiveButton boardId={boardId} kind="list" id={list.id} /></div>}
+          {canUpdate && <ArchiveButton boardId={boardId} kind="list" id={list.id} />}
           {canDelete && (
             <button
               type="button"
