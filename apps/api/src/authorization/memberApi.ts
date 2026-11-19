@@ -3,7 +3,7 @@ import type { BoardTarget } from './contracts.js';
 import { createBoardOperations, type BoardOperationsRepository, type OperationName } from './operations.js';
 
 /** Mounted by buildApp; authentication is the existing access-token verifier. */
-export async function registerMemberRoutes(app: FastifyInstance, options: { repo: BoardOperationsRepository; listCardFixtures?: true }) {
+export async function registerMemberRoutes(app: FastifyInstance, options: { repo: BoardOperationsRepository; listCardFixtures?: true; boardEndpoints?: true }) {
   if (options.listCardFixtures && process.env.NODE_ENV !== 'test') {
     throw new Error('Unreleased List/Card routes are restricted to test fixtures');
   }
@@ -28,8 +28,10 @@ export async function registerMemberRoutes(app: FastifyInstance, options: { repo
       return reply.code(type === 'addMember' || type === 'createList' || type === 'createCard' ? 201 : 200).send({ data: result });
     } });
   }
-  route('GET', '/api/boards/:boardId', 'readBoard', 'board');
-  route('DELETE', '/api/boards/:boardId', 'deleteBoard', 'board');
+  if (options.boardEndpoints) {
+    route('GET', '/api/boards/:boardId', 'readBoard', 'board');
+    route('DELETE', '/api/boards/:boardId', 'deleteBoard', 'board');
+  }
   route('POST', '/api/boards/:boardId/members', 'addMember', 'board');
   route('PATCH', '/api/boards/:boardId/members/:userId', 'changeRole', 'board');
   route('DELETE', '/api/boards/:boardId/members/:userId', 'removeMember', 'board');

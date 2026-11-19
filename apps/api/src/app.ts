@@ -213,7 +213,8 @@ export async function buildApp(options: {
   app.register(userRoutes, { repo, passwords, tokens, config, now });
 
   if (options.boardOperationsRepo) {
-    app.register(registerMemberRoutes, { repo: options.boardOperationsRepo, listCardFixtures: options.boardListCardFixtures });
+    app.register(registerMemberRoutes, { repo: options.boardOperationsRepo, listCardFixtures: options.boardListCardFixtures,
+      ...(options.boardRepo ? {} : { boardEndpoints: true }) });
   }
 
   const activityService = options.activityService ?? (options.activityRepo ? createActivityService(options.activityRepo, options.boardRoleReader) : undefined);
