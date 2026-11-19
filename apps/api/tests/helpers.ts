@@ -7,7 +7,7 @@ export const config = () => readConfig({ NODE_ENV: 'test', DATABASE_URL: 'postgr
   JWT_SECRET: randomBytes(48).toString('hex'), AUTH_ALLOWED_ORIGINS: 'http://localhost:5173' });
 export const origin = { origin: 'http://localhost:5173' };
 export function fixtureUser(passwordHash: string | null): User {
-  return { id: randomUUID(), email: 'fixture@example.invalid', fullName: 'Synthetic User', passwordHash,
+  return { id: randomUUID(), email: 'fixture@example.invalid', fullName: 'Synthetic User', avatarUrl: null, passwordHash,
     emailVerifiedAt: null, authVersion: 0, failedLoginCount: 0, lockedUntil: null, createdAt: new Date(), updatedAt: new Date() };
 }
 export class MemoryRepository implements Repository {
@@ -54,6 +54,7 @@ export class MemoryRepository implements Repository {
             id: randomUUID(),
             email,
             fullName,
+            avatarUrl: null,
             passwordHash,
             emailVerifiedAt: null,
             authVersion: 0,
@@ -63,6 +64,24 @@ export class MemoryRepository implements Repository {
             updatedAt: now,
           };
           this.users.set(user.id, user);
+          return structuredClone(user);
+        },
+        updateProfile: async (userId, input) => {
+          if (this.failSave) throw new Error('Synthetic write failure');
+          const user = this.users.get(userId);
+          if (!user) return undefined;
+          if (input.fullName !== undefined) user.fullName = input.fullName;
+          if (input.avatarUrl !== undefined) user.avatarUrl = input.avatarUrl;
+          user.updatedAt = input.now;
+          return structuredClone(user);
+        },
+        updatePassword: async (userId, input) => {
+          if (this.failSave) throw new Error('Synthetic write failure');
+          const user = this.users.get(userId);
+          if (!user) return undefined;
+          user.passwordHash = input.passwordHash;
+          user.authVersion += 1;
+          user.updatedAt = input.now;
           return structuredClone(user);
         },
         lockUser: async id => structuredClone(this.users.get(id)),

@@ -12,6 +12,7 @@
     "test:pbi011:local": "tsc -p tsconfig.scripts.json && node .cache/script-tools/scripts/test-pbi011-local.js",
     "test:pbi030:local": "tsc -p tsconfig.scripts.json && node .cache/script-tools/scripts/test-pbi030-local.js",
     "test:pbi041:local": "tsc -p tsconfig.scripts.json && node .cache/script-tools/scripts/test-pbi041-local.js",
+    "test:pbi045:local": "tsc -p tsconfig.scripts.json && node .cache/script-tools/scripts/test-pbi045-local.js",
     "test:pbi042:local": "tsc -p tsconfig.scripts.json && node .cache/script-tools/scripts/test-pbi042-local.js",
     "test:gherkin": "vitest run tests/authorization/gherkin.test.mts",
     "test:db": "vitest run tests/postgres.test.ts",

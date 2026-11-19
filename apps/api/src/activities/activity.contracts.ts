@@ -12,6 +12,7 @@ export interface ActivityLogRecord {
   cardId: string;
   actorUserId: string | null;
   actorName: string;
+  actorAvatarUrl?: string | null;
   action: ActivityType;
   description: string;
   metadata?: Record<string, unknown> | null;
@@ -23,6 +24,7 @@ export interface ActivityLogDto {
   cardId: string;
   actorId: string | null;
   actorName: string;
+  actorAvatarUrl?: string | null;
   type: ActivityType;
   content: string;
   metadata?: Record<string, unknown>;

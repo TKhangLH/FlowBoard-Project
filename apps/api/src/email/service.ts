@@ -18,7 +18,9 @@ export function createEmailService(queue: EmailQueue, config: EmailConfig,
       }
       const command = parsed.data; const id = randomUUID();
       const payloadCiphertext = cipher.encrypt({ token: command.token,
-        ...(command.type === 'invitation' ? { boardName: command.boardName } : {}) }, payloadContext({ id, ...command }));
+        ...(command.type === 'invitation' ? { boardName: command.boardName,
+          ...(command.scopeType ? { scopeType: command.scopeType } : {}),
+          ...(command.role ? { role: command.role } : {}) } : {}) }, payloadContext({ id, ...command }));
       try {
         const jobId = await queue.enqueue({ id, type: command.type, recipient: command.recipient,
           expiresAt: command.expiresAt, idempotencyKey: command.idempotencyKey, payloadCiphertext,
