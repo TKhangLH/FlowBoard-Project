@@ -4,9 +4,11 @@ import { BoardCard } from './BoardCard'
 interface BoardGridProps {
   boards: Board[]
   onSelect: (boardId: string) => void
+  onArchive?: (board: Board) => void
+  onDelete?: (board: Board) => void
 }
 
-export function BoardGrid({ boards, onSelect }: BoardGridProps) {
+export function BoardGrid({ boards, onSelect, onArchive, onDelete }: BoardGridProps) {
   if (boards.length === 0) {
     return (
       <p
@@ -25,7 +27,12 @@ export function BoardGrid({ boards, onSelect }: BoardGridProps) {
     <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
       {boards.map((board) => (
         <li key={board.id} className="min-w-0">
-          <BoardCard board={board} onSelect={onSelect} />
+          <BoardCard
+            board={board}
+            onSelect={onSelect}
+            onArchive={onArchive}
+            onDelete={onDelete}
+          />
         </li>
       ))}
     </ul>

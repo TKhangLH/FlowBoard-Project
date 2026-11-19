@@ -38,9 +38,21 @@ export interface Board {
   role?: BoardRole
   description?: string
   createdAt?: string
+  isArchived?: boolean
   lists: BoardList[]
   labels?: BoardLabel[]
   labelsUnsaved?: boolean
+}
+
+export interface ArchivedBoard {
+  id: string
+  workspaceId: string
+  name: string
+  description: string | null
+  isArchived: boolean
+  role?: BoardRole
+  createdAt: string
+  updatedAt: string
 }
 
 export interface BoardLabel {
