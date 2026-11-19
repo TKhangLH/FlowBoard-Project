@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
+import { ArrowLeft, CircleAlert, LoaderCircle, MailOpen, ShieldCheck } from 'lucide-react'
 import { ApiError } from '../../api'
 import { LoginPage } from '../auth/components/LoginPage'
 import { useAuthStore } from '../auth/stores/useAuthStore'
 import { invitationApi, invitationError, invitationSessionRevision, type AcceptedInvitation, type InvitationPreview } from './invitationApi'
 import { clearInvitation } from './invitationNavigation'
-import './invitations.css'
+import { BrandLogo, ThemeToggle } from '../../shared'
+import './invitation-accept.css'
 
 export function InvitationPage({ token, invalid, onAccepted, onCancel }: { token: string; invalid: boolean;
   onAccepted: (accepted: AcceptedInvitation) => void; onCancel: () => void }) {
@@ -47,18 +49,32 @@ export function InvitationPage({ token, invalid, onAccepted, onCancel }: { token
     return () => { active = false }
   }, [preview, authenticated, user, accessToken, terminal, error, token, onAccepted, revision])
 
-  return <div className="invitation-page">
-    <section className="invitation-content" aria-label="Nhận lời mời">
-      <h1 className="text-xl font-semibold">Lời mời tham gia FlowBoard</h1>
-      {preview && <p>{preview.scopeType === 'board' ? 'Board' : 'Workspace'}: <strong>{preview.name}</strong> · {preview.role}</p>}
-      {error ? <p role="alert">{error}</p> : <p role="status">{!preview ? 'Đang kiểm tra lời mời…' : authenticated ? 'Đang nhận lời mời…' : 'Đăng nhập hoặc đăng ký để tự động nhận lời mời.'}</p>}
-      {error && !terminal && <button onClick={() => { setPreview(null); setError(''); setAcceptFailure(null); setAttempt(value => value + 1) }}>Thử lại</button>}
-      {authenticated && error && !terminal && <button onClick={() => {
+  const needsAuth = !!preview && !authenticated && !terminal
+  return <div className="invitation-accept-page">
+    <header className="invitation-accept-header"><BrandLogo size="sm" />{needsAuth && <ThemeToggle />}</header>
+    <main className="invitation-accept-main">
+      <div className={`invitation-accept-shell${needsAuth ? ' invitation-accept-shell--with-auth' : ''}`}>
+      <section className="invitation-accept-summary" aria-label="Nhận lời mời">
+        <div className="invitation-accept-title"><span className="invitation-accept-mark" aria-hidden="true"><MailOpen /></span><h1>Lời mời tham gia FlowBoard</h1></div>
+        {preview && <dl className="invitation-accept-details">
+          <div className="invitation-accept-destination"><dt>{preview.scopeType === 'board' ? 'Board' : 'Workspace'}:</dt><dd><strong>{preview.name}</strong></dd></div>
+          <div className="invitation-accept-role"><dt>Vai trò</dt><dd><ShieldCheck aria-hidden="true" />{preview.role === 'Observer' ? 'Người quan sát' : 'Thành viên'}</dd></div>
+        </dl>}
+        {error ? <p role="alert" className="invitation-accept-feedback invitation-accept-feedback--error"><CircleAlert aria-hidden="true" /><span>{error}</span></p>
+          : <p role="status" className={`invitation-accept-feedback${!preview || authenticated ? ' invitation-accept-feedback--loading' : ''}`}>
+            {(!preview || authenticated) && <LoaderCircle aria-hidden="true" />}<span>{!preview ? 'Đang kiểm tra lời mời…' : authenticated ? 'Đang nhận lời mời…' : 'Đăng nhập hoặc đăng ký để nhận lời mời.'}</span>
+          </p>}
+        {error && !terminal && <div className="invitation-accept-actions">
+        <button type="button" className="invitation-accept-button" onClick={() => { setPreview(null); setError(''); setAcceptFailure(null); setAttempt(value => value + 1) }}>Thử lại</button>
+        {authenticated && <button type="button" className="invitation-accept-button invitation-accept-button--secondary" onClick={() => {
         accepting.current = null; setError(''); setAcceptFailure(null)
         useAuthStore.setState({ user: null, token: null, isAuthenticated: false })
-      }}>Dùng tài khoản khác</button>}
-      <button onClick={() => { clearInvitation(); onCancel() }}>Về trang chính</button>
-    </section>
-    {preview && !authenticated && !terminal && <LoginPage />}
+        }}>Dùng tài khoản khác</button>}
+        </div>}
+        <button type="button" className="invitation-accept-back" onClick={() => { clearInvitation(); onCancel() }}><ArrowLeft aria-hidden="true" />Về trang chính</button>
+      </section>
+      {needsAuth && <LoginPage embedded />}
+      </div>
+    </main>
   </div>
 }

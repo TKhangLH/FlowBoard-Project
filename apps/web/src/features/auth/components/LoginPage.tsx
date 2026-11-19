@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { CircleCheck } from 'lucide-react'
 import { useAuthStore } from '../stores/useAuthStore'
 import { LoginForm } from './LoginForm'
@@ -11,7 +12,7 @@ import { RESET_SUCCESS_MESSAGE } from '../services/passwordRecovery'
 type SuccessSource = 'password' | 'google' | null
 export type AuthMode = 'login' | 'register'
 
-export function LoginPage({ initialMode = 'login', passwordResetComplete = false }: { initialMode?: AuthMode; passwordResetComplete?: boolean }) {
+export function LoginPage({ initialMode = 'login', passwordResetComplete = false, embedded = false }: { initialMode?: AuthMode; passwordResetComplete?: boolean; embedded?: boolean }) {
   const loginWithGoogle = useAuthStore((state) => state.loginWithGoogle)
   const isLoading = useAuthStore((state) => state.isLoading)
   const errorMessage = useAuthStore((state) => state.errorMessage)
@@ -21,12 +22,48 @@ export function LoginPage({ initialMode = 'login', passwordResetComplete = false
   const [prefilledEmail, setPrefilledEmail] = useState('')
   const [successSource, setSuccessSource] = useState<SuccessSource>(null)
   const [isGoogleLoading, setIsGoogleLoading] = useState(false)
+  const [slideDirection, setSlideDirection] = useState<AuthMode | null>(null)
 
   const isGoogleSubmittingRef = useRef(false)
+  const modeTransitionRef = useRef<ViewTransition | null>(null)
   const resetMessageRef = useRef<HTMLParagraphElement>(null)
   useEffect(() => {
     if (passwordResetComplete && mode === 'login') resetMessageRef.current?.focus()
   }, [passwordResetComplete, mode])
+  useEffect(() => () => {
+    if (modeTransitionRef.current) {
+      modeTransitionRef.current.skipTransition()
+      delete document.documentElement.dataset.invitationAuthDirection
+    }
+  }, [])
+
+  const changeMode = (next: AuthMode) => {
+    if (next === mode) return
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    if (!embedded || reduceMotion) {
+      setSlideDirection(null)
+      setMode(next)
+      return
+    }
+    if (typeof document.startViewTransition !== 'function') {
+      setSlideDirection(next)
+      setMode(next)
+      return
+    }
+    modeTransitionRef.current?.skipTransition()
+    document.documentElement.dataset.invitationAuthDirection = next
+    const transition = document.startViewTransition(() => {
+      flushSync(() => { setSlideDirection(null); setMode(next) })
+    })
+    modeTransitionRef.current = transition
+    void transition.ready.catch(() => {})
+    const finish = () => {
+      if (modeTransitionRef.current !== transition) return
+      modeTransitionRef.current = null
+      delete document.documentElement.dataset.invitationAuthDirection
+    }
+    void transition.finished.then(finish, finish)
+  }
 
   const handleGoogleLogin = async () => {
     if (isLoading || isGoogleSubmittingRef.current) return
@@ -47,21 +84,24 @@ export function LoginPage({ initialMode = 'login', passwordResetComplete = false
     if (email) setPrefilledEmail(email)
     setSuccessSource(null)
     clearError()
-    setMode('login')
+    changeMode('login')
   }
 
   const switchToRegister = () => {
     setSuccessSource(null)
     clearError()
-    setMode('register')
+    changeMode('register')
   }
 
+  const Container = embedded ? 'div' : 'main'
+  const Heading = embedded ? 'h2' : 'h1'
+
   return (
-    <main
-      className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-8 sm:py-12"
-      style={{ backgroundColor: 'var(--clr-bg)' }}
+    <Container
+      className={embedded ? 'invitation-auth' : 'relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-8 sm:py-12'}
+      style={embedded ? undefined : { backgroundColor: 'var(--clr-bg)' }}
     >
-      <div
+      {!embedded && <><div
         className="pointer-events-none absolute inset-0"
         style={{
           background:
@@ -74,25 +114,27 @@ export function LoginPage({ initialMode = 'login', passwordResetComplete = false
 
       <div className="absolute right-4 top-4 sm:right-6 sm:top-6">
         <ThemeToggle />
-      </div>
+      </div></>}
 
       <section
+        key={embedded ? mode : undefined}
+        data-auth-slide={embedded ? slideDirection ?? undefined : undefined}
         aria-labelledby="auth-title"
-        className="relative w-full max-w-md rounded-2xl p-6 shadow-2xl backdrop-blur sm:p-8"
-        style={{
+        className={embedded ? 'invitation-auth-panel' : 'relative w-full max-w-md rounded-2xl p-6 shadow-2xl backdrop-blur sm:p-8'}
+        style={embedded ? undefined : {
           backgroundColor: 'var(--clr-surface-page)',
           border: '1px solid var(--clr-border)',
           boxShadow: '0 25px 50px -12px rgba(0,0,0,0.35)',
         }}
       >
-        <header className="mb-6 text-center sm:mb-8">
-          <h1
+        <header className={embedded ? 'invitation-auth-heading' : 'mb-6 text-center sm:mb-8'}>
+          <Heading
             id="auth-title"
             className="text-2xl font-bold sm:text-3xl"
             style={{ color: 'var(--clr-text)' }}
           >
             {mode === 'login' ? 'Đăng nhập' : 'Đăng ký tài khoản'}
-          </h1>
+          </Heading>
         </header>
 
         {passwordResetComplete && mode === 'login' && (
@@ -187,7 +229,7 @@ export function LoginPage({ initialMode = 'login', passwordResetComplete = false
           </>
         )}
       </section>
-    </main>
+    </Container>
   )
 }
 
