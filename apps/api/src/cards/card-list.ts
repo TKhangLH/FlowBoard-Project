@@ -40,7 +40,7 @@ type CardListRow = {
   title: string;
   position: string;
   dueDate: Date | null;
-  assignees: { userId: string; fullName: string }[];
+  assignees: { userId: string; fullName: string; avatarUrl?: string | null }[];
   labels: { id: string; name: string; color: string }[];
 };
 type BoardListRow = {
@@ -138,7 +138,7 @@ export function createCardListReader(pool: Pick<Pool, 'query'>) {
       `SELECT c.id, c.title, c.position, c.due_date AS "dueDate",
               l.id AS "listId", l.title AS "listTitle",
               COALESCE((
-                SELECT jsonb_agg(jsonb_build_object('userId', u.id, 'fullName', u.full_name)
+                SELECT jsonb_agg(jsonb_build_object('userId', u.id, 'fullName', u.full_name, 'avatarUrl', u.avatar_url)
                                  ORDER BY ca.assigned_at, u.id)
                 FROM card_assignees ca JOIN users u ON u.id = ca.user_id
                 WHERE ${effectiveAssigneeScope}

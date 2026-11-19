@@ -76,7 +76,13 @@ export async function listRoutes(app: FastifyInstance, { service }: ListRoutesOp
     const status = (error as { statusCode?: number; status?: number }).statusCode
       ?? (error as { status?: number }).status;
     if (status === 401) return reply.code(401).send({ code: 'UNAUTHENTICATED', message: 'Yêu cầu đăng nhập.' });
-    if (status === 403) return reply.code(403).send({ code: 'FORBIDDEN', message: 'Không đủ quyền thực hiện thao tác.' });
+    if (status === 403) {
+      const msg = (error as { message?: string }).message;
+      return reply.code(403).send({
+        code: 'FORBIDDEN',
+        message: msg === 'Board này đã được lưu trữ' ? msg : 'Không đủ quyền thực hiện thao tác.',
+      });
+    }
     if (status === 400 || status === 413 || status === 415) {
       return reply.code(status).send({ code: 'INVALID_REQUEST', message: 'Yêu cầu không hợp lệ.' });
     }

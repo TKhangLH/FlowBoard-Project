@@ -79,6 +79,7 @@ export function createActivityService(
         cardId: r.cardId,
         actorId: r.actorUserId,
         actorName: r.actorName,
+        ...(r.actorAvatarUrl !== undefined ? { actorAvatarUrl: r.actorAvatarUrl } : {}),
         type: r.action,
         content: r.description,
         createdAt: r.createdAt.toISOString(),

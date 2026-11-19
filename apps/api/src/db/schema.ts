@@ -38,6 +38,7 @@ export const users = pgTable('users', {
   id: uuid('id').defaultRandom().primaryKey(),
   fullName: text('full_name').notNull(),
   email: text('email').notNull(),
+  avatarUrl: text('avatar_url'),
   passwordHash: text('password_hash'),
   authVersion: integer('auth_version').notNull().default(0),
   emailVerifiedAt: time('email_verified_at'),
@@ -143,10 +144,12 @@ export const boards = pgTable('boards', {
     .notNull(),
   name: text('name').notNull(),
   description: text('description'),
+  isArchived: boolean('is_archived').notNull().default(false),
   createdAt: time('created_at').notNull().defaultNow(),
   updatedAt: time('updated_at').notNull().defaultNow(),
 }, t => [
   index('idx_boards_workspace').on(t.workspaceId),
+  index('idx_boards_workspace_archived').on(t.workspaceId, t.isArchived),
 ]);
 
 export const boardMembers = pgTable('board_members', {

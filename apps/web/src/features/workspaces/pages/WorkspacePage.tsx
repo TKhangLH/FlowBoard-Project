@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import { Plus, Briefcase, LogOut, CheckCircle2, ArrowLeft, Layout } from 'lucide-react'
 import { useAuthStore } from '../../auth'
 import { AppHeader, PageContainer, PageHeading } from '../../../shared'
@@ -12,7 +12,12 @@ import {
   BoardGrid,
   KanbanBoard,
   CreateBoardModal,
+  ConfirmActionModal,
+  ArchivedBoardsList,
+  boardArchiveApi,
   type Board,
+  type ArchivedBoard,
+  type ConfirmActionType,
 } from '../../boards'
 
 export function WorkspacePage({ initialWorkspaceId }: { initialWorkspaceId?: string }) {
@@ -37,6 +42,37 @@ export function WorkspacePage({ initialWorkspaceId }: { initialWorkspaceId?: str
   const [isBoardModalOpen, setIsBoardModalOpen] = useState(false)
   const [successBanner, setSuccessBanner] = useState<string | null>(null)
 
+  const [archivedBoards, setArchivedBoards] = useState<ArchivedBoard[]>([])
+  const [isArchivedLoading, setIsArchivedLoading] = useState(false)
+  const [archivedError, setArchivedError] = useState<string | null>(null)
+
+  const [confirmModal, setConfirmModal] = useState<{
+    isOpen: boolean
+    actionType: ConfirmActionType
+    board: Board | ArchivedBoard | null
+  }>({
+    isOpen: false,
+    actionType: 'archive',
+    board: null,
+  })
+  const [isActionLoading, setIsActionLoading] = useState(false)
+  const [actionError, setActionError] = useState<string | null>(null)
+
+  const fetchArchivedBoards = useCallback(async (workspaceId: string) => {
+    setIsArchivedLoading(true)
+    setArchivedError(null)
+    try {
+      const data = await boardArchiveApi.getArchivedBoards(workspaceId)
+      setArchivedBoards(data)
+    } catch (err) {
+      setArchivedError(
+        err instanceof Error ? err.message : 'Lỗi khi tải danh sách Board đã lưu trữ'
+      )
+    } finally {
+      setIsArchivedLoading(false)
+    }
+  }, [])
+
   useEffect(() => {
     if (initialWorkspaceId) useBoardStore.getState().setCurrentBoardId(null)
   }, [initialWorkspaceId])
@@ -48,8 +84,67 @@ export function WorkspacePage({ initialWorkspaceId }: { initialWorkspaceId?: str
   useEffect(() => {
     if (selectedWorkspace) {
       void fetchBoards(selectedWorkspace.id)
+      void fetchArchivedBoards(selectedWorkspace.id)
     }
-  }, [fetchBoards, selectedWorkspace])
+  }, [fetchBoards, fetchArchivedBoards, selectedWorkspace])
+
+  const handleOpenArchiveModal = (board: Board) => {
+    setActionError(null)
+    setConfirmModal({ isOpen: true, actionType: 'archive', board })
+  }
+
+  const handleOpenRestoreModal = (board: ArchivedBoard) => {
+    setActionError(null)
+    setConfirmModal({ isOpen: true, actionType: 'restore', board })
+  }
+
+  const handleOpenDeleteModal = (board: Board | ArchivedBoard) => {
+    setActionError(null)
+    setConfirmModal({ isOpen: true, actionType: 'delete', board })
+  }
+
+  const handleConfirmAction = async () => {
+    if (!confirmModal.board || !selectedWorkspace) return
+    const { actionType, board } = confirmModal
+    setIsActionLoading(true)
+    setActionError(null)
+
+    try {
+      if (actionType === 'archive') {
+        await boardArchiveApi.archiveBoard(board.id)
+        setSuccessBanner(`Đã lưu trữ thành công bảng "${board.name}"!`)
+      } else if (actionType === 'restore') {
+        await boardArchiveApi.restoreBoard(board.id)
+        setSuccessBanner(`Đã khôi phục thành công bảng "${board.name}"!`)
+      } else if (actionType === 'delete') {
+        await boardArchiveApi.deleteBoardPermanently(board.id)
+        setSuccessBanner(`Đã xóa vĩnh viễn bảng "${board.name}"!`)
+      }
+
+      if (currentBoardId === board.id) {
+        setCurrentBoardId(null)
+      }
+
+      setConfirmModal({ isOpen: false, actionType: 'archive', board: null })
+      void fetchBoards(selectedWorkspace.id)
+      void fetchArchivedBoards(selectedWorkspace.id)
+      setTimeout(() => setSuccessBanner(null), 5000)
+    } catch (err) {
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : `Đã xảy ra lỗi trong quá trình ${
+              actionType === 'archive'
+                ? 'lưu trữ'
+                : actionType === 'restore'
+                  ? 'khôi phục'
+                  : 'xóa'
+            } Board. Vui lòng thử lại sau.`
+      )
+    } finally {
+      setIsActionLoading(false)
+    }
+  }
 
   const currentBoard = currentBoardId
     ? boards.find((board) => board.id === currentBoardId) ?? null
@@ -95,9 +190,28 @@ export function WorkspacePage({ initialWorkspaceId }: { initialWorkspaceId?: str
         width={containerWidth}
       >
         <div className="flex items-center gap-4">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-full border border-indigo-500/30 bg-indigo-500/20 text-xs font-semibold text-indigo-300">
-              {user?.name ? user.name.charAt(0).toUpperCase() : 'U'}
+          <button
+            type="button"
+            onClick={() => {
+              window.history.pushState(null, '', '/profile')
+              window.dispatchEvent(new PopStateEvent('popstate'))
+            }}
+            className="flex items-center gap-2.5 rounded-lg p-1 transition-colors hover:bg-[var(--clr-surface-hover)] text-left"
+            title="Quản lý Hồ sơ cá nhân"
+            aria-label="Xem hồ sơ cá nhân"
+          >
+            <div className="flex h-8 w-8 overflow-hidden items-center justify-center rounded-full border border-indigo-500/30 bg-indigo-500/20 text-xs font-semibold text-indigo-300">
+              {user?.avatarUrl ? (
+                <img
+                  src={user.avatarUrl}
+                  alt={user.name}
+                  className="h-full w-full object-cover"
+                />
+              ) : user?.name ? (
+                user.name.charAt(0).toUpperCase()
+              ) : (
+                'U'
+              )}
             </div>
             <span
               className="hidden text-sm font-medium sm:inline-block"
@@ -105,7 +219,7 @@ export function WorkspacePage({ initialWorkspaceId }: { initialWorkspaceId?: str
             >
               {user?.name || user?.email || 'Người dùng'}
             </span>
-          </div>
+          </button>
 
           <button
             type="button"
@@ -248,8 +362,18 @@ export function WorkspacePage({ initialWorkspaceId }: { initialWorkspaceId?: str
                 <BoardGrid
                   boards={workspaceBoards}
                   onSelect={setCurrentBoardId}
+                  onArchive={handleOpenArchiveModal}
+                  onDelete={handleOpenDeleteModal}
                 />
               )}
+
+              <ArchivedBoardsList
+                archivedBoards={archivedBoards}
+                isLoading={isArchivedLoading}
+                errorMessage={archivedError}
+                onRestore={handleOpenRestoreModal}
+                onDelete={handleOpenDeleteModal}
+              />
             </div>
 
             <CreateBoardModal
@@ -258,6 +382,21 @@ export function WorkspacePage({ initialWorkspaceId }: { initialWorkspaceId?: str
               workspaceName={selectedWorkspace.name}
               onClose={() => setIsBoardModalOpen(false)}
               onCreated={handleBoardCreated}
+            />
+
+            <ConfirmActionModal
+              isOpen={confirmModal.isOpen}
+              actionType={confirmModal.actionType}
+              boardName={confirmModal.board?.name ?? ''}
+              isLoading={isActionLoading}
+              errorMessage={actionError}
+              onConfirm={handleConfirmAction}
+              onClose={() => {
+                if (!isActionLoading) {
+                  setConfirmModal((prev) => ({ ...prev, isOpen: false }))
+                  setActionError(null)
+                }
+              }}
             />
           </div>
         ) : (

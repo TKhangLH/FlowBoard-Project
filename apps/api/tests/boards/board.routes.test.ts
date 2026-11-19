@@ -99,6 +99,7 @@ describe('Board routes - PBI-008', () => {
       workspaceId,
       name: 'FlowBoard MVP',
       description: null,
+      isArchived: false,
       createdAt: new Date(),
       updatedAt: new Date(),
     });
@@ -178,11 +179,11 @@ describe('Board routes - PBI-008', () => {
     vi.mocked(workspaceRepo.getMemberRole).mockResolvedValue('MEMBER');
 
     const older = {
-      id: 'b-old', workspaceId, name: 'Cũ', description: null,
+      id: 'b-old', workspaceId, name: 'Cũ', description: null, isArchived: false,
       createdAt: new Date('2026-10-26T00:00:00Z'), updatedAt: new Date('2026-10-26T00:00:00Z'),
     };
     const newer = {
-      id: 'b-new', workspaceId, name: 'Mới', description: null,
+      id: 'b-new', workspaceId, name: 'Mới', description: null, isArchived: false,
       createdAt: new Date('2026-10-27T00:00:00Z'), updatedAt: new Date('2026-10-27T00:00:00Z'),
     };
     boardRepo.boards.set(older.id, older);
