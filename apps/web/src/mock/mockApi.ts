@@ -40,6 +40,7 @@ const mockUser = {
   id: 'mock-user-1',
   email: 'demo@flowboard.local',
   name: 'Người dùng Demo',
+  avatarUrl: undefined as string | undefined,
   isEmailVerified: false,
 }
 const mockAccessToken = 'flowboard-local-mock-token'
@@ -293,6 +294,112 @@ export async function mockApiRequest(path: string, init: RequestInit): Promise<R
 
   if (url.pathname === '/api/auth/logout' && method === 'POST') {
     return successResponse(null, 200, 'Đăng xuất thành công.')
+  }
+
+  // [PBI-043] User Profile Mock Endpoints
+  if (url.pathname === '/api/users/me' && method === 'GET') {
+    const { useAuthStore } = await import('../features/auth/stores/useAuthStore')
+    const activeUser = useAuthStore.getState().user ?? mockUser
+    return successResponse({
+      id: activeUser.id,
+      email: activeUser.email,
+      fullName: activeUser.name,
+      name: activeUser.name,
+      avatarUrl: activeUser.avatarUrl ?? null,
+      isEmailVerified: activeUser.isEmailVerified ?? false,
+      createdAt: '2026-10-25T08:00:00.000Z',
+      updatedAt: new Date().toISOString(),
+    })
+  }
+
+  if (url.pathname === '/api/users/me' && method === 'PATCH') {
+    const body = parseBody(init.body)
+    const newName = isRecord(body)
+      ? typeof body.fullName === 'string'
+        ? body.fullName.trim()
+        : typeof body.name === 'string'
+          ? body.name.trim()
+          : ''
+      : ''
+    if (!newName) {
+      return errorResponse('VALIDATION_ERROR', 'Tên hiển thị không được để trống', 400)
+    }
+    const { useAuthStore } = await import('../features/auth/stores/useAuthStore')
+    const currentUser = useAuthStore.getState().user ?? mockUser
+    const updatedUser = { ...currentUser, name: newName }
+    useAuthStore.setState({ user: updatedUser })
+    return successResponse({
+      id: updatedUser.id,
+      email: updatedUser.email,
+      fullName: newName,
+      name: newName,
+      avatarUrl: updatedUser.avatarUrl ?? null,
+      isEmailVerified: updatedUser.isEmailVerified ?? false,
+    })
+  }
+
+  if (
+    (url.pathname === '/api/users/me/password' ||
+      url.pathname === '/api/users/me/change-password') &&
+    (method === 'PATCH' || method === 'POST')
+  ) {
+    const body = parseBody(init.body)
+    if (
+      !isRecord(body) ||
+      typeof body.oldPassword !== 'string' ||
+      typeof body.newPassword !== 'string'
+    ) {
+      return errorResponse('VALIDATION_ERROR', 'Dữ liệu không hợp lệ', 400)
+    }
+    if (body.oldPassword !== 'demo123' && body.oldPassword !== 'OldPass@123') {
+      return errorResponse('INVALID_CREDENTIALS', 'Mật khẩu cũ không đúng', 400)
+    }
+    if (body.newPassword !== body.confirmPassword) {
+      return errorResponse(
+        'VALIDATION_ERROR',
+        'Mật khẩu mới và xác nhận mật khẩu không khớp',
+        400
+      )
+    }
+    return successResponse({ accessToken: `mock-rotated-token-${Date.now()}` })
+  }
+
+  if (url.pathname === '/api/users/me/avatar' && method === 'POST') {
+    const body = parseBody(init.body)
+    const dataUrl = isRecord(body)
+      ? typeof body.dataUrl === 'string'
+        ? body.dataUrl
+        : typeof body.avatar === 'string'
+          ? body.avatar
+          : null
+      : null
+    const { useAuthStore } = await import('../features/auth/stores/useAuthStore')
+    const currentUser = useAuthStore.getState().user ?? mockUser
+    const updatedUser = { ...currentUser, avatarUrl: dataUrl ?? undefined }
+    useAuthStore.setState({ user: updatedUser })
+    return successResponse({
+      id: updatedUser.id,
+      email: updatedUser.email,
+      fullName: updatedUser.name,
+      name: updatedUser.name,
+      avatarUrl: dataUrl,
+      isEmailVerified: updatedUser.isEmailVerified ?? false,
+    })
+  }
+
+  if (url.pathname === '/api/users/me/avatar' && method === 'DELETE') {
+    const { useAuthStore } = await import('../features/auth/stores/useAuthStore')
+    const currentUser = useAuthStore.getState().user ?? mockUser
+    const updatedUser = { ...currentUser, avatarUrl: undefined }
+    useAuthStore.setState({ user: updatedUser })
+    return successResponse({
+      id: updatedUser.id,
+      email: updatedUser.email,
+      fullName: updatedUser.name,
+      name: updatedUser.name,
+      avatarUrl: null,
+      isEmailVerified: updatedUser.isEmailVerified ?? false,
+    })
   }
 
   if (url.pathname === '/api/workspaces' && method === 'GET') {
