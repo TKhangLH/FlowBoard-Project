@@ -26,7 +26,7 @@ export const emailJobs = pgTable('email_jobs', {
   index('email_jobs_lease_idx').on(t.lockedUntil, t.id).where(sql`${t.status} = 'processing'`),
   index('email_jobs_expiry_idx').on(t.expiresAt, t.id).where(sql`${t.status} IN ('pending', 'processing')`),
   index('email_jobs_cleanup_idx').on(t.updatedAt, t.id).where(sql`${t.status} IN ('sent', 'failed')`),
-  check('email_jobs_type_valid', sql`${t.jobType} IN ('reset_password', 'invitation')`),
+  check('email_jobs_type_valid', sql`${t.jobType} IN ('reset_password', 'invitation', 'verify_email')`),
   check('email_jobs_status_valid', sql`${t.status} IN ('pending', 'processing', 'sent', 'failed')`),
   check('email_jobs_attempts_valid', sql`${t.attempts} >= 0 AND ${t.maxAttempts} BETWEEN 1 AND 20 AND ${t.attempts} <= ${t.maxAttempts}`),
   check('email_jobs_lease_valid', sql`(${t.status} = 'processing' AND ${t.lockedUntil} IS NOT NULL AND ${t.lockedBy} IS NOT NULL) OR (${t.status} <> 'processing' AND ${t.lockedUntil} IS NULL AND ${t.lockedBy} IS NULL)`),
@@ -71,6 +71,31 @@ export const passwordResetLimits = pgTable('password_reset_limits', {
 }, t => [
   check('password_reset_count_valid', sql`${t.requestCount} BETWEEN 1 AND 4`),
   index('password_reset_limits_window_idx').on(t.windowStartedAt, t.identifierHash),
+]);
+
+// PBI-044: email verification tokens (24h expiry, single-use) & resend rate limits.
+export const emailVerificationTokens = pgTable('email_verification_tokens', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  tokenHash: text('token_hash').notNull(),
+  createdAt: time('created_at').notNull(),
+  expiresAt: time('expires_at').notNull(),
+  usedAt: time('used_at'),
+  revokedAt: time('revoked_at'),
+}, t => [
+  uniqueIndex('email_verification_hash_unique').on(t.tokenHash),
+  uniqueIndex('email_verification_one_active').on(t.userId).where(sql`${t.usedAt} IS NULL AND ${t.revokedAt} IS NULL`),
+  index('email_verification_expiry_idx').on(t.expiresAt, t.id),
+  check('email_verification_expiry_valid', sql`${t.expiresAt} > ${t.createdAt}`),
+]);
+
+export const emailVerificationLimits = pgTable('email_verification_limits', {
+  identifierHash: text('identifier_hash').primaryKey(),
+  windowStartedAt: time('window_started_at').notNull(),
+  requestCount: integer('request_count').notNull(),
+}, t => [
+  check('email_verification_count_valid', sql`${t.requestCount} BETWEEN 1 AND 4`),
+  index('email_verification_limits_window_idx').on(t.windowStartedAt, t.identifierHash),
 ]);
 
 export const refreshTokens = pgTable('refresh_tokens', {

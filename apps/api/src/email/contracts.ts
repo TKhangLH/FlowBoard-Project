@@ -1,6 +1,6 @@
 export type EmailCommand = {
   recipient: string; token: string; expiresAt: Date; idempotencyKey: string;
-} & ({ type: 'reset_password' } | { type: 'invitation'; boardName: string });
+} & ({ type: 'reset_password' } | { type: 'verify_email' } | { type: 'invitation'; boardName: string });
 
 /** Accepted means persisted only. SMTP completion is exclusively a worker concern. */
 export interface EmailService {
