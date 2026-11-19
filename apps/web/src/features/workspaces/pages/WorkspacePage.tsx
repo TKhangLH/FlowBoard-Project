@@ -115,6 +115,10 @@ export function WorkspacePage() {
         setSuccessBanner(`Đã xóa vĩnh viễn bảng "${board.name}"!`)
       }
 
+      if (currentBoardId === board.id) {
+        setCurrentBoardId(null)
+      }
+
       setConfirmModal({ isOpen: false, actionType: 'archive', board: null })
       void fetchBoards(selectedWorkspace.id)
       void fetchArchivedBoards(selectedWorkspace.id)

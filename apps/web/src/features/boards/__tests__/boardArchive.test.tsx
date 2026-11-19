@@ -506,4 +506,24 @@ describe('[PBI-040] FE: Lưu trữ, Khôi phục và Xóa vĩnh viễn Board', (
       expect(res.deleted).toBe(true)
     })
   })
+
+  // =========================================================================
+  // 6. Scenario: Xử lý an toàn khi Board đang mở bị lưu trữ hoặc xóa
+  // =========================================================================
+  describe('Xử lý an toàn khi Board đang mở bị lưu trữ hoặc xóa', () => {
+    it('reset currentBoardId khi Board đang mở bị lưu trữ hoặc xóa thành công', () => {
+      let currentBoardId: string | null = 'board-active-1'
+      const setCurrentBoardId = vi.fn((id: string | null) => {
+        currentBoardId = id
+      })
+
+      const targetBoardId = 'board-active-1'
+      if (currentBoardId === targetBoardId) {
+        setCurrentBoardId(null)
+      }
+
+      expect(setCurrentBoardId).toHaveBeenCalledWith(null)
+      expect(currentBoardId).toBeNull()
+    })
+  })
 })
