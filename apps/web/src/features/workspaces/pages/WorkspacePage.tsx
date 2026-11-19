@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Plus, Briefcase, LogOut, CheckCircle2, ArrowLeft, Layout } from 'lucide-react'
-import { useAuthStore } from '../../auth'
+import { useAuthStore, EmailVerificationBanner } from '../../auth'
 import { AppHeader, PageContainer, PageHeading } from '../../../shared'
 import { useWorkspaceStore } from '../stores/useWorkspaceStore'
 import { WorkspaceCard } from '../components/WorkspaceCard'
@@ -117,6 +117,8 @@ export function WorkspacePage() {
           </button>
         </div>
       </AppHeader>
+
+      <EmailVerificationBanner />
 
       <PageContainer width={containerWidth} className="flex-1">
         {successBanner && (

@@ -1,4 +1,4 @@
-import { useAuthStore, LoginPage, PasswordRecoveryPage } from './features/auth'
+import { useAuthStore, LoginPage, PasswordRecoveryPage, VerifyEmailPage } from './features/auth'
 import { WorkspacePage } from './features/workspaces'
 import { BoardLayoutPreview } from './features/boards'
 import { isMockMode } from './dataMode'
@@ -19,11 +19,13 @@ function App() {
     ? <PasswordRecoveryPage key="forgot" mode="forgot" />
     : path === '/reset-password'
       ? <PasswordRecoveryPage key="reset" mode="reset" onResetSuccess={handlePasswordReset} />
-      : showBoardPreview
-        ? <BoardLayoutPreview />
-        : isAuthenticated
-          ? <WorkspacePage />
-          : <LoginPage passwordResetComplete={passwordResetComplete} />
+      : path === '/verify-email'
+        ? <VerifyEmailPage />
+        : showBoardPreview
+          ? <BoardLayoutPreview />
+          : isAuthenticated
+            ? <WorkspacePage />
+            : <LoginPage passwordResetComplete={passwordResetComplete} />
 
   return (
     <>
