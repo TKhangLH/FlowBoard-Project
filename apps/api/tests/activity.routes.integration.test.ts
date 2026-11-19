@@ -46,7 +46,7 @@ async function setupIntegrationTest(options: SetupOptions = {}) {
     findRole: async selector => ({ ...selector, role: 'Member' }),
   };
 
-  const activityService = createActivityService(activityRepo, boardRoleReader);
+  const activityService = createActivityService(activityRepo, boardRoleReader, now);
 
   const cardStore = new Map<string, CardRecord<string>>();
 

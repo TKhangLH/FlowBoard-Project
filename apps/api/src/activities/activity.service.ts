@@ -19,6 +19,7 @@ const actorSchema = z.object({ userId: z.string().uuid().transform(value => valu
 export function createActivityService(
   repository: ActivityRepository,
   boardRoleReader?: BoardRoleReader,
+  now: () => Date = () => new Date(),
 ) {
   async function resolveActorName(actorUserId: string | null, explicitName?: string): Promise<string> {
     if (explicitName && explicitName.trim().length > 0) return explicitName;
@@ -111,7 +112,7 @@ export function createActivityService(
         actorUserId,
         action: 'CARD_CREATED',
         description: `${name} đã tạo thẻ '${title}'`,
-        createdAt,
+        createdAt: createdAt ?? now(),
       });
     },
 
@@ -122,7 +123,7 @@ export function createActivityService(
         actorUserId,
         action: 'CARD_RENAMED',
         description: `${name} đã đổi tên thẻ từ '${oldTitle ?? ''}' thành '${newTitle ?? ''}'`,
-        createdAt,
+        createdAt: createdAt ?? now(),
       });
     },
 
@@ -134,7 +135,7 @@ export function createActivityService(
         actorUserId,
         action: 'CARD_MOVED',
         description: `${name} đã di chuyển thẻ '${title}' từ '${fromListTitle ?? ''}' sang '${toListTitle ?? ''}'`,
-        createdAt,
+        createdAt: createdAt ?? now(),
       });
     },
 
@@ -146,7 +147,7 @@ export function createActivityService(
         actorUserId,
         action: 'CARD_DESCRIPTION_UPDATED',
         description: `${name} đã cập nhật mô tả của thẻ '${title}'`,
-        createdAt,
+        createdAt: createdAt ?? now(),
       });
     },
 
@@ -158,7 +159,7 @@ export function createActivityService(
         actorUserId,
         action: 'CARD_DUE_DATE_UPDATED',
         description: `${name} đã thay đổi hạn chót của thẻ '${title}' thành ${dueDateFormatted ?? ''}`,
-        createdAt,
+        createdAt: createdAt ?? now(),
       });
     },
   };
