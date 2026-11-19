@@ -71,6 +71,7 @@ export function createAuth(
             id: user.id,
             email: user.email,
             name: user.fullName,
+            ...(user.avatarUrl ? { avatarUrl: user.avatarUrl } : {}),
             isEmailVerified: user.emailVerifiedAt !== null,
           },
         };
@@ -112,6 +113,7 @@ export function createAuth(
             id: user.id,
             email: user.email,
             name: user.fullName,
+            ...(user.avatarUrl ? { avatarUrl: user.avatarUrl } : {}),
             isEmailVerified: user.emailVerifiedAt !== null,
           },
         };

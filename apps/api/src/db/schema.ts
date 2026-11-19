@@ -38,6 +38,7 @@ export const users = pgTable('users', {
   id: uuid('id').defaultRandom().primaryKey(),
   fullName: text('full_name').notNull(),
   email: text('email').notNull(),
+  avatarUrl: text('avatar_url'),
   passwordHash: text('password_hash'),
   authVersion: integer('auth_version').notNull().default(0),
   emailVerifiedAt: time('email_verified_at'),

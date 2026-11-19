@@ -26,14 +26,16 @@ export function createActivityRepository(dbOrPool: Database | pg.Pool): Activity
         .returning();
 
       let actorName = 'Hệ thống';
+      let actorAvatarUrl: string | null = null;
       if (row.actorUserId) {
         const [userRow] = await db
-          .select({ fullName: users.fullName })
+          .select({ fullName: users.fullName, avatarUrl: users.avatarUrl })
           .from(users)
           .where(eq(users.id, row.actorUserId));
         if (userRow?.fullName) {
           actorName = userRow.fullName;
         }
+        actorAvatarUrl = userRow?.avatarUrl ?? null;
       }
 
       return {
@@ -41,6 +43,7 @@ export function createActivityRepository(dbOrPool: Database | pg.Pool): Activity
         cardId: row.cardId,
         actorUserId: row.actorUserId,
         actorName,
+        actorAvatarUrl,
         action: row.action as ActivityType,
         description: row.description,
         createdAt: row.createdAt,
@@ -54,6 +57,7 @@ export function createActivityRepository(dbOrPool: Database | pg.Pool): Activity
           cardId: activityLogs.cardId,
           actorUserId: activityLogs.actorUserId,
           actorName: users.fullName,
+          actorAvatarUrl: users.avatarUrl,
           action: activityLogs.action,
           description: activityLogs.description,
           createdAt: activityLogs.createdAt,
@@ -69,6 +73,7 @@ export function createActivityRepository(dbOrPool: Database | pg.Pool): Activity
         cardId: r.cardId,
         actorUserId: r.actorUserId,
         actorName: r.actorName ?? 'Hệ thống',
+        actorAvatarUrl: r.actorAvatarUrl ?? null,
         action: r.action as ActivityType,
         description: r.description,
         createdAt: r.createdAt,
