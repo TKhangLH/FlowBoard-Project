@@ -10,6 +10,7 @@ import type { Repository, WorkspaceRepository } from './repository.js';
 import type { BoardRepository } from './boards/board.repository.js';
 import { workspaceRoutes } from './routes/workspace.routes.js';
 import { boardRoutes } from './routes/board.routes.js';
+import { userRoutes } from './routes/user.routes.js';
 import { registerMemberRoutes } from './authorization/memberApi.js';
 import type { BoardOperationsRepository } from './authorization/operations.js';
 import type { CardCreateRepository, CardKeyAllocator } from './cards/card.contracts.js';
@@ -208,6 +209,8 @@ export async function buildApp(options: {
   if (options.boardRepo) {
     app.register(boardRoutes, { repo: options.boardRepo, workspaceRepo: options.workspaceRepo! });
   }
+
+  app.register(userRoutes, { repo, passwords, tokens, config, now });
 
   if (options.boardOperationsRepo) {
     app.register(registerMemberRoutes, { repo: options.boardOperationsRepo, listCardFixtures: options.boardListCardFixtures });
