@@ -4,6 +4,9 @@ import cors from '@fastify/cors';
 import { z } from 'zod';
 import { AuthError, createAuth } from './auth.js';
 import type { Config } from './config.js';
+import type { EmailVerificationRepository } from './email-verification/contracts.js';
+import { emailVerificationRoutes } from './email-verification/routes.js';
+import { createEmailVerification } from './email-verification/service.js';
 import { createPasswords } from './password.js';
 import type { Passwords } from './password.js';
 import type { Repository, WorkspaceRepository } from './repository.js';
@@ -81,6 +84,7 @@ export async function buildApp(options: {
   repo: Repository;
   invitationService?: InvitationService;
   passwordResetRepo?: PasswordResetRepository;
+  emailVerificationRepo?: EmailVerificationRepository;
   workspaceRepo?: WorkspaceRepository;
   boardRepo?: BoardRepository;
   boardOperationsRepo?: BoardOperationsRepository;
@@ -286,6 +290,20 @@ export async function buildApp(options: {
         clearRefresh: reply => { reply.clearCookie('refresh_token', cookieOptions); } });
     }
   }
+  const emailVerification = options.emailVerificationRepo
+    ? createEmailVerification(options.emailVerificationRepo, now,
+      event => app.log.error({ event }, 'Email verification issue failed'))
+    : undefined;
+  if (emailVerification) {
+    for (const prefix of ['/api/auth', '/auth']) {
+      app.register(emailVerificationRoutes, {
+        prefix,
+        service: emailVerification,
+        origins: config.origins,
+        resolveAuthenticatedUserId: async request => (await verifySession(request))?.sub ?? null,
+      });
+    }
+  }
   app.get('/health', async () => ({ status: 'FlowBoard API is running' }));
 
   app.register(async routes => {
@@ -324,6 +342,9 @@ export async function buildApp(options: {
 
       const fullName = (parsed.data.fullName ?? parsed.data.name)!;
       const session = await auth.register(fullName, parsed.data.email, parsed.data.password);
+      if (emailVerification) {
+        await emailVerification.sendOnRegister(session.user.email);
+      }
       setRefresh(reply, session.refreshToken);
       return reply.code(201).send({ user: session.user, accessToken: session.accessToken });
     });
