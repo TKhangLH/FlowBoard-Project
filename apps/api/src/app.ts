@@ -41,6 +41,8 @@ import { safeFailure } from './diagnostics.js';
 import { normalizeApiResponse } from './api-response.js';
 import { createCardEventHub, type CardEventHub } from './realtime/card-events.js';
 import { boardEventRoutes, BOARD_EVENTS_PATH } from './realtime/board-events.routes.js';
+import { invitationRoutes } from './invitations/routes.js';
+import type { InvitationService } from './invitations/service.js';
 import { emailSchema, passwordSchema, PASSWORD_POLICY_MESSAGE } from './auth-validation.js';
 import type { PasswordResetRepository } from './password-reset/contracts.js';
 import { createPasswordReset } from './password-reset/service.js';
@@ -77,6 +79,7 @@ const registerSchema = z.object({
 export async function buildApp(options: {
   config: Config;
   repo: Repository;
+  invitationService?: InvitationService;
   passwordResetRepo?: PasswordResetRepository;
   workspaceRepo?: WorkspaceRepository;
   boardRepo?: BoardRepository;
@@ -199,6 +202,8 @@ export async function buildApp(options: {
   if (options.workspaceRepo) {
     app.register(workspaceRoutes, { repo: options.workspaceRepo });
   }
+
+  if (options.invitationService) app.register(invitationRoutes, { service: options.invitationService });
 
   if (options.boardRepo) {
     app.register(boardRoutes, { repo: options.boardRepo, workspaceRepo: options.workspaceRepo! });

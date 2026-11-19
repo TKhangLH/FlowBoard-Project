@@ -6,10 +6,11 @@ const escapeHtml = (value: string) => value.replace(/[&<>"']/g, char =>
 /** appUrl comes only from validated configuration; commands cannot supply a URL. */
 export function renderEmail(command: EmailCommand, appUrl: string) {
   const reset = command.type === 'reset_password';
-  const subject = reset ? 'Đặt lại mật khẩu FlowBoard' : 'Lời mời tham gia Board trên FlowBoard';
+  const resource = command.type === 'invitation' && command.scopeType === 'workspace' ? 'Workspace' : 'Board';
+  const subject = reset ? 'Đặt lại mật khẩu FlowBoard' : `Lời mời tham gia ${resource} trên FlowBoard`;
   const action = reset ? 'Đặt lại mật khẩu' : 'Chấp nhận lời mời';
   const content = command.type === 'invitation'
-    ? `Bạn được mời tham gia Board “${command.boardName}”.` : 'Chúng tôi nhận được yêu cầu đặt lại mật khẩu tài khoản FlowBoard của bạn.';
+    ? `Bạn được mời tham gia ${resource} “${command.boardName}”.${command.role ? ` Vai trò: ${command.role}.` : ''}` : 'Chúng tôi nhận được yêu cầu đặt lại mật khẩu tài khoản FlowBoard của bạn.';
   const url = new URL(reset ? '/reset-password' : '/invitations/accept', appUrl);
   url.searchParams.set('token', command.token);
   const actionUrl = url.toString();
