@@ -82,7 +82,7 @@ export function createCommentPostgresRepository(
 
       const commentsRes = await pool.query(
         `SELECT cm.id, cm.card_id AS "cardId", cm.content, cm.created_at AS "createdAt", cm.updated_at AS "updatedAt",
-                u.id AS "authorId", u.full_name AS "fullName", u.email
+                u.id AS "authorId", u.full_name AS "fullName", u.email, u.avatar_url AS "avatarUrl"
          FROM card_comments cm
          JOIN users u ON u.id = cm.user_id
          WHERE cm.card_id = $1
@@ -114,7 +114,7 @@ export function createCommentPostgresRepository(
           id: row.authorId,
           fullName,
           email: row.email,
-          avatarUrl: null,
+          avatarUrl: row.avatarUrl ?? null,
           initials: getInitials(fullName || row.email),
         };
 
@@ -171,14 +171,14 @@ export function createCommentPostgresRepository(
 
         const mentions = await replaceMentions(client, newId, boardId, content, selections);
         const userRes = await client.query(
-          'SELECT id, full_name AS "fullName", email FROM users WHERE id = $1',
+          'SELECT id, full_name AS "fullName", email, avatar_url AS "avatarUrl" FROM users WHERE id = $1',
           [callerId],
         );
 
         await client.query('COMMIT');
 
         const row = insertRes.rows[0];
-        const userRow = userRes.rows[0] ?? { id: callerId, fullName: '', email: '' };
+        const userRow = userRes.rows[0] ?? { id: callerId, fullName: '', email: '', avatarUrl: null };
         const fullName = userRow.fullName || (userRow.email ? userRow.email.split('@')[0] : '');
         const createdAt = new Date(row.createdAt);
         const updatedAt = new Date(row.updatedAt);
@@ -187,7 +187,7 @@ export function createCommentPostgresRepository(
           id: userRow.id,
           fullName,
           email: userRow.email,
-          avatarUrl: null,
+          avatarUrl: userRow.avatarUrl ?? null,
           initials: getInitials(fullName || userRow.email),
         };
 
@@ -252,14 +252,14 @@ export function createCommentPostgresRepository(
 
         const mentions = await replaceMentions(client, commentId, boardId, content, selections);
         const userRes = await client.query(
-          'SELECT id, full_name AS "fullName", email FROM users WHERE id = $1',
+          'SELECT id, full_name AS "fullName", email, avatar_url AS "avatarUrl" FROM users WHERE id = $1',
           [callerId],
         );
 
         await client.query('COMMIT');
 
         const row = updateRes.rows[0];
-        const userRow = userRes.rows[0] ?? { id: callerId, fullName: '', email: '' };
+        const userRow = userRes.rows[0] ?? { id: callerId, fullName: '', email: '', avatarUrl: null };
         const fullName = userRow.fullName || (userRow.email ? userRow.email.split('@')[0] : '');
         const createdAt = new Date(row.createdAt);
         const updatedAt = new Date(row.updatedAt);
@@ -268,7 +268,7 @@ export function createCommentPostgresRepository(
           id: userRow.id,
           fullName,
           email: userRow.email,
-          avatarUrl: null,
+          avatarUrl: userRow.avatarUrl ?? null,
           initials: getInitials(fullName || userRow.email),
         };
 
