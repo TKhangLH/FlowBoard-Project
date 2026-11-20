@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
+import { resolveMentions, escapeCommentHtml, type MentionDto, type MentionSelection } from './mention.js';
 import {
   CommentError,
   getInitials,
@@ -11,7 +12,53 @@ import {
 export function createCommentPostgresRepository(
   pool: Pick<Pool, 'connect' | 'query'>,
 ): CommentRepository {
+  async function replaceMentions(client: PoolClient, commentId: string, boardId: string, content: string, selections?: MentionSelection[]) {
+    const members = await client.query(
+      `SELECT u.id, COALESCE(NULLIF(u.full_name, ''), split_part(u.email, '@', 1)) AS "fullName"
+       FROM board_members bm JOIN users u ON u.id = bm.user_id WHERE bm.board_id = $1 FOR SHARE OF bm`, [boardId]);
+    const mentions = resolveMentions(content, members.rows, selections);
+    if (selections === undefined) {
+      // Retain previously resolved display snapshots after a member leaves or is deleted.
+      // Never search users outside this Board to discover historical identities.
+      const previous = await client.query('SELECT user_id, target_key, display_name FROM comment_mentions WHERE comment_id = $1', [commentId]);
+      const inactive = previous.rows.filter(row => !members.rows.some(member => member.id === row.user_id));
+      const historical = resolveMentions(content, inactive.map(row => ({ id: row.target_key, fullName: row.display_name })));
+      for (const mention of historical) {
+        if (mentions.some(current => mention.start < current.end && mention.end > current.start)) continue;
+        const old = inactive.find(row => row.target_key === mention.userId)!;
+        mentions.push({ ...mention, userId: old.user_id, isActive: false });
+      }
+      mentions.sort((a, b) => a.start - b.start);
+    }
+    await client.query('DELETE FROM comment_mentions WHERE comment_id = $1', [commentId]);
+    const groups = new Map<string, MentionDto[]>();
+    for (const mention of mentions) {
+      const key = mention.userId ?? `inactive:${mention.displayName}`;
+      groups.set(key, [...(groups.get(key) ?? []), mention]);
+    }
+    for (const [key, occurrences] of groups) {
+      const mention = occurrences[0];
+      await client.query(`INSERT INTO comment_mentions (comment_id, target_key, user_id, display_name, occurrences)
+        VALUES ($1, $2, $3, $4, $5::jsonb)`,
+      [commentId, key, mention.userId, mention.displayName, JSON.stringify(occurrences.map(({ start, end }) => ({ start, end })))]);
+    }
+    return mentions;
+  }
+
   return {
+    async getMentionSuggestions(cardId, callerId, query) {
+      const card = await pool.query('SELECT l.board_id FROM cards c JOIN lists l ON l.id = c.list_id WHERE c.id = $1', [cardId]);
+      if (!card.rows.length) throw new CommentError(404, 'CARD_NOT_FOUND', 'Không tìm thấy thẻ.');
+      const boardId = card.rows[0].board_id;
+      const caller = await pool.query('SELECT role FROM board_members WHERE board_id = $1 AND user_id = $2', [boardId, callerId]);
+      if (!caller.rows.length || caller.rows[0].role === 'Observer') throw new CommentError(403, 'FORBIDDEN', 'Không đủ quyền thực hiện thao tác.');
+      // strpos treats %, _ and backslashes as literal search characters.
+      const result = await pool.query(`SELECT u.id, COALESCE(NULLIF(u.full_name, ''), split_part(u.email, '@', 1)) AS "fullName"
+        FROM board_members bm JOIN users u ON u.id = bm.user_id
+        WHERE bm.board_id = $1 AND strpos(lower(COALESCE(NULLIF(u.full_name, ''), split_part(u.email, '@', 1))), lower($2)) > 0
+        ORDER BY "fullName", u.id LIMIT 50`, [boardId, query]);
+      return result.rows;
+    },
     async getCardComments(cardId: string, callerId: string): Promise<CardCommentDto[]> {
       const cardRes = await pool.query(
         `SELECT c.id, l.board_id
@@ -43,6 +90,20 @@ export function createCommentPostgresRepository(
         [cardId],
       );
 
+      const mentionRows = commentsRes.rows.length ? await pool.query(`
+        SELECT m.comment_id, m.user_id, m.display_name, m.occurrences,
+          (bm.user_id IS NOT NULL) AS active
+        FROM comment_mentions m LEFT JOIN board_members bm ON bm.board_id = $2 AND bm.user_id = m.user_id
+        WHERE m.comment_id = ANY($1::uuid[])`, [commentsRes.rows.map(row => row.id), boardId]) : { rows: [] };
+      const mentionsByComment = new Map<string, MentionDto[]>();
+      for (const mention of mentionRows.rows) {
+        const ranges: MentionDto[] = mention.occurrences.map((range: { start: number; end: number }) => ({ ...range,
+          userId: mention.user_id, displayName: mention.display_name, isActive: mention.active }));
+        const existing = mentionsByComment.get(mention.comment_id) ?? [];
+        existing.push(...ranges);
+        mentionsByComment.set(mention.comment_id, existing);
+      }
+      for (const ranges of mentionsByComment.values()) ranges.sort((a, b) => a.start - b.start);
       return commentsRes.rows.map(row => {
         const fullName = row.fullName || (row.email ? row.email.split('@')[0] : '');
         const createdAt = new Date(row.createdAt);
@@ -65,11 +126,13 @@ export function createCommentPostgresRepository(
           createdAt: createdAt.toISOString(),
           updatedAt: updatedAt.toISOString(),
           author,
+          contentHtml: escapeCommentHtml(row.content),
+          mentions: mentionsByComment.get(row.id) ?? [],
         };
       });
     },
 
-    async createComment(cardId: string, content: string, callerId: string): Promise<CardCommentDto> {
+    async createComment(cardId: string, content: string, callerId: string, selections?: MentionSelection[]): Promise<CardCommentDto> {
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
@@ -106,6 +169,7 @@ export function createCommentPostgresRepository(
           [newId, cardId, callerId, content],
         );
 
+        const mentions = await replaceMentions(client, newId, boardId, content, selections);
         const userRes = await client.query(
           'SELECT id, full_name AS "fullName", email FROM users WHERE id = $1',
           [callerId],
@@ -132,6 +196,8 @@ export function createCommentPostgresRepository(
           cardId: row.cardId,
           content: row.content,
           isEdited: false,
+          mentions,
+          contentHtml: escapeCommentHtml(content),
           createdAt: createdAt.toISOString(),
           updatedAt: updatedAt.toISOString(),
           author,
@@ -144,7 +210,7 @@ export function createCommentPostgresRepository(
       }
     },
 
-    async updateComment(commentId: string, content: string, callerId: string): Promise<CardCommentDto> {
+    async updateComment(commentId: string, content: string, callerId: string, selections?: MentionSelection[]): Promise<CardCommentDto> {
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
@@ -184,6 +250,7 @@ export function createCommentPostgresRepository(
           [commentId, content],
         );
 
+        const mentions = await replaceMentions(client, commentId, boardId, content, selections);
         const userRes = await client.query(
           'SELECT id, full_name AS "fullName", email FROM users WHERE id = $1',
           [callerId],
@@ -210,6 +277,8 @@ export function createCommentPostgresRepository(
           cardId: row.cardId,
           content: row.content,
           isEdited: true,
+          mentions,
+          contentHtml: escapeCommentHtml(content),
           createdAt: createdAt.toISOString(),
           updatedAt: updatedAt.toISOString(),
           author,

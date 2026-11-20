@@ -4,6 +4,7 @@ import {
   type CommentRepository,
   type CommentService,
 } from './comment.contracts.js';
+import type { MentionSelection } from './mention.js';
 
 export function createCommentService(repository: CommentRepository): CommentService {
   function assertActor(actor: { userId: string }) {
@@ -13,19 +14,24 @@ export function createCommentService(repository: CommentRepository): CommentServ
   }
 
   return {
+    async getMentionSuggestions(actor, cardId, query) {
+      assertActor(actor);
+      if (!repository.getMentionSuggestions) throw new CommentError(500, 'INTERNAL_ERROR', 'Mention repository chưa được cấu hình.');
+      return repository.getMentionSuggestions(cardId, actor.userId, query);
+    },
     async getCardComments(actor: { userId: string }, cardId: string): Promise<CardCommentDto[]> {
       assertActor(actor);
       return repository.getCardComments(cardId, actor.userId);
     },
 
-    async createComment(actor: { userId: string }, cardId: string, content: string): Promise<CardCommentDto> {
+    async createComment(actor: { userId: string }, cardId: string, content: string, mentions?: MentionSelection[]): Promise<CardCommentDto> {
       assertActor(actor);
-      return repository.createComment(cardId, content, actor.userId);
+      return repository.createComment(cardId, content, actor.userId, mentions);
     },
 
-    async updateComment(actor: { userId: string }, commentId: string, content: string): Promise<CardCommentDto> {
+    async updateComment(actor: { userId: string }, commentId: string, content: string, mentions?: MentionSelection[]): Promise<CardCommentDto> {
       assertActor(actor);
-      return repository.updateComment(commentId, content, actor.userId);
+      return repository.updateComment(commentId, content, actor.userId, mentions);
     },
 
     async deleteComment(actor: { userId: string }, commentId: string): Promise<void> {

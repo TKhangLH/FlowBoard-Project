@@ -1,3 +1,5 @@
+import type { MentionDto, MentionMember, MentionSelection } from './mention.js';
+
 export interface CommentAuthorDto {
   id: string;
   fullName: string;
@@ -14,6 +16,8 @@ export interface CardCommentDto {
   createdAt: string;
   updatedAt: string;
   author: CommentAuthorDto;
+  mentions?: MentionDto[];
+  contentHtml?: string;
 }
 
 export function getInitials(nameOrEmail: string): string {
@@ -55,15 +59,17 @@ export class CommentError extends Error {
 }
 
 export interface CommentRepository {
+  getMentionSuggestions?(cardId: string, callerId: string, query: string): Promise<MentionMember[]>;
   getCardComments(cardId: string, callerId: string): Promise<CardCommentDto[]>;
-  createComment(cardId: string, content: string, callerId: string): Promise<CardCommentDto>;
-  updateComment(commentId: string, content: string, callerId: string): Promise<CardCommentDto>;
+  createComment(cardId: string, content: string, callerId: string, mentions?: MentionSelection[]): Promise<CardCommentDto>;
+  updateComment(commentId: string, content: string, callerId: string, mentions?: MentionSelection[]): Promise<CardCommentDto>;
   deleteComment(commentId: string, callerId: string): Promise<void>;
 }
 
 export interface CommentService {
+  getMentionSuggestions?(actor: { userId: string }, cardId: string, query: string): Promise<MentionMember[]>;
   getCardComments(actor: { userId: string }, cardId: string): Promise<CardCommentDto[]>;
-  createComment(actor: { userId: string }, cardId: string, content: string): Promise<CardCommentDto>;
-  updateComment(actor: { userId: string }, commentId: string, content: string): Promise<CardCommentDto>;
+  createComment(actor: { userId: string }, cardId: string, content: string, mentions?: MentionSelection[]): Promise<CardCommentDto>;
+  updateComment(actor: { userId: string }, commentId: string, content: string, mentions?: MentionSelection[]): Promise<CardCommentDto>;
   deleteComment(actor: { userId: string }, commentId: string): Promise<void>;
 }

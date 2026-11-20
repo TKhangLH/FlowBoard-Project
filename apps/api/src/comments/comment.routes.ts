@@ -8,6 +8,7 @@ import {
   commentIdParamSchema,
   createCommentBodySchema,
   updateCommentBodySchema,
+  mentionQuerySchema,
 } from './comment.schema.js';
 
 export interface CommentRoutesOptions {
@@ -55,6 +56,14 @@ export async function commentRoutes(
     });
   });
 
+  app.get('/api/cards/:cardId/mention-suggestions', async request => {
+    const params = cardCommentsParamsSchema.safeParse(request.params);
+    const query = mentionQuerySchema.safeParse(request.query);
+    if (!params.success || !query.success) throw new CommentError(400, 'VALIDATION_ERROR', 'Tham số gợi ý mention không hợp lệ.');
+    if (!service.getMentionSuggestions) throw new CommentError(500, 'INTERNAL_ERROR', 'Mention service chưa được cấu hình.');
+    return { data: await service.getMentionSuggestions({ userId: request.userId! }, params.data.cardId, query.data.q) };
+  });
+
   // 1. GET /api/cards/:cardId/comments - Lấy danh sách bình luận của thẻ
   app.get('/api/cards/:cardId/comments', async (request, reply) => {
     const paramsParsed = cardCommentsParamsSchema.safeParse(request.params);
@@ -89,6 +98,7 @@ export async function commentRoutes(
       { userId: request.userId! },
       paramsParsed.data.cardId,
       bodyParsed.data.content,
+      bodyParsed.data.mentions,
     );
 
     return reply.code(201).send({ data: result });
@@ -112,6 +122,7 @@ export async function commentRoutes(
       { userId: request.userId! },
       paramsParsed.data.id,
       bodyParsed.data.content,
+      bodyParsed.data.mentions,
     );
 
     return reply.code(200).send({ data: result });
