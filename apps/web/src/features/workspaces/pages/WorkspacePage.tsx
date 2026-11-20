@@ -1,11 +1,12 @@
 import { useEffect, useState, useCallback } from 'react'
 import { Plus, Briefcase, LogOut, CheckCircle2, ArrowLeft, Layout } from 'lucide-react'
 import { useAuthStore, EmailVerificationBanner } from '../../auth'
-import { AppHeader, PageContainer, PageHeading } from '../../../shared'
+import { AppHeader, PageContainer, PageHeading, formatRoleLabel } from '../../../shared'
 import { useWorkspaceStore } from '../stores/useWorkspaceStore'
 import { WorkspaceCard } from '../components/WorkspaceCard'
 import { CreateWorkspaceModal } from '../components/CreateWorkspaceModal'
 import type { Workspace } from '../types/workspace.types'
+import { InviteMembersButton } from '../../invitations/InviteMembersModal'
 import {
   useBoardStore,
   BoardGrid,
@@ -19,16 +20,18 @@ import {
   type ConfirmActionType,
 } from '../../boards'
 
-export function WorkspacePage() {
+export function WorkspacePage({ initialWorkspaceId }: { initialWorkspaceId?: string }) {
   const user = useAuthStore((state) => state.user)
   const logout = useAuthStore((state) => state.logout)
 
   const workspaces = useWorkspaceStore((state) => state.workspaces)
+  const guestWorkspaces = useWorkspaceStore((state) => state.guestWorkspaces)
   const fetchWorkspaces = useWorkspaceStore((state) => state.fetchWorkspaces)
   const isWorkspaceLoading = useWorkspaceStore((state) => state.isLoading)
   const workspaceError = useWorkspaceStore((state) => state.errorMessage)
 
-  const [selectedWorkspace, setSelectedWorkspace] = useState<Workspace | null>(null)
+  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string | null>(initialWorkspaceId ?? null)
+  const selectedWorkspace = workspaces.find(workspace => workspace.id === selectedWorkspaceId) ?? null
   const currentBoardId = useBoardStore((state) => state.currentBoardId)
   const setCurrentBoardId = useBoardStore((state) => state.setCurrentBoardId)
   const boards = useBoardStore((state) => state.boards)
@@ -38,7 +41,11 @@ export function WorkspacePage() {
 
   const [isWorkspaceModalOpen, setIsWorkspaceModalOpen] = useState(false)
   const [isBoardModalOpen, setIsBoardModalOpen] = useState(false)
-  const [successBanner, setSuccessBanner] = useState<string | null>(null)
+  const [successBanner, setSuccessBanner] = useState<string | null>(() => {
+    const notice = sessionStorage.getItem('flowboard.invitation.notice')
+    if (notice) sessionStorage.removeItem('flowboard.invitation.notice')
+    return notice
+  })
 
   const [archivedBoards, setArchivedBoards] = useState<ArchivedBoard[]>([])
   const [isArchivedLoading, setIsArchivedLoading] = useState(false)
@@ -72,8 +79,18 @@ export function WorkspacePage() {
   }, [])
 
   useEffect(() => {
+    if (initialWorkspaceId) useBoardStore.getState().setCurrentBoardId(null)
+  }, [initialWorkspaceId])
+
+  useEffect(() => {
     void fetchWorkspaces()
   }, [fetchWorkspaces])
+
+  useEffect(() => {
+    if (!successBanner) return
+    const timer = window.setTimeout(() => setSuccessBanner(null), 5000)
+    return () => window.clearTimeout(timer)
+  }, [successBanner])
 
   useEffect(() => {
     if (selectedWorkspace) {
@@ -150,7 +167,7 @@ export function WorkspacePage() {
 
   const handleWorkspaceCreated = (newWorkspace: Workspace) => {
     setSuccessBanner(
-      `Đã tạo thành công Không gian làm việc "${newWorkspace.name}"! Bạn đã được cấp quyền Admin.`
+      `Đã tạo thành công Không gian làm việc "${newWorkspace.name}"! Bạn là Owner.`
     )
     setTimeout(() => setSuccessBanner(null), 5000)
   }
@@ -165,7 +182,7 @@ export function WorkspacePage() {
 
   const selectWorkspace = (workspace: Workspace | null) => {
     setCurrentBoardId(null)
-    setSelectedWorkspace(workspace)
+    setSelectedWorkspaceId(workspace?.id ?? null)
   }
 
   return (
@@ -272,7 +289,7 @@ export function WorkspacePage() {
               </button>
             </div>
 
-            <div className="flex flex-col gap-4 border-b border-gray-800/80 pb-8 sm:flex-row sm:items-center sm:justify-between">
+            <div className="workspace-heading">
               <PageHeading
                 title={selectedWorkspace.name}
                 description={
@@ -280,14 +297,17 @@ export function WorkspacePage() {
                   'Không gian làm việc tổ chức các bảng dự án và nhiệm vụ của bạn'
                 }
               />
-              <button
-                type="button"
-                onClick={() => setIsBoardModalOpen(true)}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-600/25 transition-all duration-150 hover:bg-indigo-500 hover:shadow-indigo-500/35 focus-visible:outline-2 focus-visible:outline-indigo-400 active:scale-95"
-              >
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                <span>Tạo bảng mới</span>
-              </button>
+              <div className="workspace-heading-actions">
+                <InviteMembersButton scope={{ type: 'workspace', id: selectedWorkspace.id }} name={selectedWorkspace.name} role={selectedWorkspace.role} />
+                <button
+                  type="button"
+                  onClick={() => setIsBoardModalOpen(true)}
+                  className="workspace-create-board-button"
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  <span>Tạo bảng mới</span>
+                </button>
+              </div>
             </div>
 
             <div className="mt-8">
@@ -345,7 +365,7 @@ export function WorkspacePage() {
                   <button
                     type="button"
                     onClick={() => setIsBoardModalOpen(true)}
-                    className="mt-5 inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-indigo-500"
+                    className="workspace-create-board-button mt-5"
                   >
                     <Plus className="h-4 w-4" aria-hidden="true" />
                     <span>Tạo bảng mới</span>
@@ -428,7 +448,7 @@ export function WorkspacePage() {
                 </p>
               )}
 
-              {isWorkspaceLoading && workspaces.length === 0 ? (
+              {isWorkspaceLoading && workspaces.length === 0 && guestWorkspaces.length === 0 ? (
                 <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
                   {[1, 2, 3].map((index) => (
                     <div
@@ -441,7 +461,7 @@ export function WorkspacePage() {
                     />
                   ))}
                 </div>
-              ) : workspaces.length === 0 ? (
+              ) : workspaces.length === 0 && guestWorkspaces.length === 0 ? (
                 <div
                   className="flex flex-col items-center justify-center rounded-2xl border border-dashed px-4 py-16 text-center"
                   style={{ borderColor: 'var(--clr-border)' }}
@@ -470,17 +490,23 @@ export function WorkspacePage() {
                     <span>Tạo Workspace đầu tiên</span>
                   </button>
                 </div>
-              ) : (
-                <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-                  {workspaces.map((workspace) => (
-                    <WorkspaceCard
-                      key={workspace.id}
-                      workspace={workspace}
-                      onSelect={selectWorkspace}
-                    />
-                  ))}
-                </div>
-              )}
+              ) : <>
+                {workspaces.length > 0 && <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+                  {workspaces.map((workspace) => <WorkspaceCard key={workspace.id} workspace={workspace} onSelect={selectWorkspace} />)}
+                </div>}
+                {guestWorkspaces.length > 0 && <section className="mt-10" aria-label="Không gian làm việc của khách">
+                  <h2 className="mb-4 text-sm font-semibold uppercase tracking-wider" style={{ color: 'var(--clr-text-muted)' }}>Không gian làm việc của khách</h2>
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+                    {guestWorkspaces.map(workspace => <section key={workspace.id} className="rounded-xl border p-4" style={{ backgroundColor: 'var(--clr-surface-page)', borderColor: 'var(--clr-border)' }}>
+                      <h3 className="mb-3 font-semibold" style={{ color: 'var(--clr-text)' }}>{workspace.name}</h3>
+                      <ul className="space-y-2">{workspace.boards.map(board => <li key={board.id} className="flex items-center justify-between gap-3 text-sm">
+                        <button type="button" className="truncate text-left text-indigo-400 hover:underline" onClick={() => { window.history.pushState(null, '', `/boards/${board.id}`); window.dispatchEvent(new PopStateEvent('popstate')) }}>{board.name}</button>
+                        <span className="shrink-0 rounded-full border px-2 py-0.5 text-xs" style={{ borderColor: 'var(--clr-border)', color: 'var(--clr-text-muted)' }}>{formatRoleLabel(board.role)}</span>
+                      </li>)}</ul>
+                    </section>)}
+                  </div>
+                </section>}
+              </>}
             </div>
 
             <CreateWorkspaceModal

@@ -1,33 +1,49 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { Modal } from '../../../shared/components/Modal'
 import { isMockMode } from '../../../dataMode'
 import { useBoardStore } from '../stores/useBoardStore'
 import type { Board, BoardLabel } from '../types/board.types'
 import { canEditLabels, labelData, LABEL_COLORS, LABELS_UNSAVED } from './labelData'
-import { labelApi } from './labelApi'
+import { labelApi, syncBoardLabels } from './labelApi'
 import { LabelBadge } from './LabelBadge'
 import '../board-controls.css'
 
 export function LabelManagerModal({ board, onClose }: { board: Board; onClose: () => void }) {
-  const editable = canEditLabels(board)
+  const currentBoard = useBoardStore(state => state.boards.find(item => item.id === board.id)) ?? board
+  const editable = canEditLabels(currentBoard)
   const [editing, setEditing] = useState<BoardLabel | 'new' | null>(null)
   const [deleting, setDeleting] = useState<BoardLabel | null>(null)
   const [error, setError] = useState('')
+  const [loadError, setLoadError] = useState('')
   const [saving, setSaving] = useState(false)
+  const [loading, setLoading] = useState(!isMockMode())
+  const [loadAttempt, setLoadAttempt] = useState(0)
+
+  useEffect(() => {
+    if (isMockMode()) return
+
+    let active = true
+    void syncBoardLabels(board.id).catch(cause => {
+      if (active) setLoadError(cause instanceof Error ? cause.message : 'Không thể tải nhãn. Vui lòng thử lại.')
+    }).finally(() => {
+      if (active) setLoading(false)
+    })
+    return () => { active = false }
+  }, [board.id, loadAttempt])
 
   async function saveLabel(input: unknown) {
     setSaving(true)
     setError('')
     try {
       if (isMockMode()) {
-        const result = labelData.save(board.id, input, editing !== 'new' ? editing?.id : undefined)
+        const result = labelData.save(currentBoard.id, input, editing !== 'new' ? editing?.id : undefined)
         if (!result.success) { setError(result.error); return }
       } else {
         const label = editing === 'new'
-          ? await labelApi.createLabel(board.id, input as { name: string; color: string })
-          : await labelApi.updateLabel(board.id, editing!.id, input as { name: string; color: string })
-        useBoardStore.setState(state => ({ boards: state.boards.map(item => item.id !== board.id ? item : {
+          ? await labelApi.createLabel(currentBoard.id, input as { name: string; color: string })
+          : await labelApi.updateLabel(currentBoard.id, editing!.id, input as { name: string; color: string })
+        useBoardStore.setState(state => ({ boards: state.boards.map(item => item.id !== currentBoard.id ? item : {
           ...item,
           labels: editing === 'new' ? [...(item.labels ?? []), label] : (item.labels ?? []).map(existing => existing.id === label.id ? label : existing),
           labelsUnsaved: false,
@@ -47,11 +63,11 @@ export function LabelManagerModal({ board, onClose }: { board: Board; onClose: (
     setError('')
     try {
       if (isMockMode()) {
-        const result = labelData.remove(board.id, deleting.id)
+        const result = labelData.remove(currentBoard.id, deleting.id)
         if (!result.success) { setError(result.error); return }
       } else {
-        await labelApi.deleteLabel(board.id, deleting.id)
-        useBoardStore.setState(state => ({ boards: state.boards.map(item => item.id !== board.id ? item : {
+        await labelApi.deleteLabel(currentBoard.id, deleting.id)
+        useBoardStore.setState(state => ({ boards: state.boards.map(item => item.id !== currentBoard.id ? item : {
           ...item,
           labels: (item.labels ?? []).filter(label => label.id !== deleting.id),
           lists: item.lists.map(list => ({ ...list, cards: list.cards.map(card => ({ ...card, labelIds: card.labelIds?.filter(id => id !== deleting.id) })) })),
@@ -66,10 +82,12 @@ export function LabelManagerModal({ board, onClose }: { board: Board; onClose: (
     }
   }
   return <Modal title="Quản lý nhãn" onClose={onClose}>
-    {board.labelsUnsaved && <p role="status" className="mb-3 text-sm">{LABELS_UNSAVED}</p>}
+    {currentBoard.labelsUnsaved && <p role="status" className="mb-3 text-sm">{LABELS_UNSAVED}</p>}
     {!editable && <p className="mb-3 text-sm">Bạn chỉ có quyền xem nhãn.</p>}
+    {loading && <p role="status" className="my-3 text-sm">Đang tải nhãn…</p>}
+    {!loading && loadError && <div className="my-3 space-y-2"><p role="alert">{loadError}</p><button type="button" className="board-tool-button" onClick={() => { setLoadError(''); setLoading(true); setLoadAttempt(value => value + 1) }}>Tải lại nhãn</button></div>}
     <ul className="label-manager-list" aria-label="Nhãn của Board">
-      {(board.labels ?? []).map(label => <li key={label.id} className="label-manager-row">
+      {!loading && !loadError && (currentBoard.labels ?? []).map(label => <li key={label.id} className="label-manager-row">
         <LabelBadge label={label} />
         {editable && <div className="label-manager-actions">
           <button type="button" className="label-manager-icon-button" title="Chỉnh sửa nhãn" aria-label={`Chỉnh sửa nhãn ${label.name}`} disabled={saving} onClick={() => { setDeleting(null); setEditing(label); setError('') }}><Pencil size={15} aria-hidden="true" /></button>
@@ -77,8 +95,8 @@ export function LabelManagerModal({ board, onClose }: { board: Board; onClose: (
         </div>}
       </li>)}
     </ul>
-    {!board.labels?.length && <p className="my-3 text-sm">Board chưa có nhãn.</p>}
-    {editable && !editing && !deleting && <button type="button" className="board-tool-button board-tool-button--primary mt-4" onClick={() => { setEditing('new'); setError('') }}><Plus size={15} aria-hidden="true" />Tạo nhãn mới</button>}
+    {!loading && !loadError && !currentBoard.labels?.length && <p className="my-3 text-sm">Board chưa có nhãn.</p>}
+    {editable && !loading && !editing && !deleting && <button type="button" className="board-tool-button board-tool-button--primary mt-4" onClick={() => { setEditing('new'); setError('') }}><Plus size={15} aria-hidden="true" />Tạo nhãn mới</button>}
     {editable && editing && <LabelForm key={editing === 'new' ? 'new' : editing.id} label={editing === 'new' ? undefined : editing} saving={saving}
       onCancel={() => { setEditing(null); setError('') }} onSave={saveLabel} />}
     {editable && deleting && <div role="group" aria-label="Xác nhận xóa nhãn" className="mt-5 space-y-3">

@@ -100,7 +100,7 @@ export function CardDueDate({ board, card, open, onOpenChange, onSaved, onError,
     {card.dueDateUnsaved && <p role="status" className="text-xs">{DUE_DATE_UNSAVED}</p>}
     {isOpen && editable && <Popover title="Ngày hết hạn" anchorRef={triggerRef} onClose={closePopover}>
       <form noValidate className="space-y-3" onSubmit={event => { event.preventDefault(); void submit() }}>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="text-sm">Ngày
             <input autoFocus type="date" className="label-input" value={draft.date}
               onChange={event => { setDraft({ ...draft, date: event.target.value }); setError(''); setErrorCode(undefined) }} />
@@ -110,11 +110,6 @@ export function CardDueDate({ board, card, open, onOpenChange, onSaved, onError,
               onChange={event => { setDraft({ ...draft, time: event.target.value }); setError(''); setErrorCode(undefined) }} />
           </label>
         </div>
-        <label className="flex items-center gap-2 text-sm text-[var(--clr-text-muted)]" title="Sắp có">
-          <input type="checkbox" aria-label="Hoàn thành" disabled />
-          Hoàn thành
-        </label>
-        {/* TODO(BE): Cần field/API lưu trạng thái hoàn thành của ngày hết hạn. */}
         {error && <p role="alert" data-error-code={errorCode} className="text-sm text-red-400">{error}</p>}
         {pending && <p role="status" className="text-xs text-[var(--clr-text-muted)]">Đang lưu…</p>}
         <div className="flex items-center gap-2">

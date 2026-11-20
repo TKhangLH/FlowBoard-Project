@@ -1,5 +1,6 @@
 import { ArrowRight, Shield, Archive, Trash2 } from 'lucide-react'
 import type { Board } from '../types/board.types'
+import { formatRoleLabel } from '../../../shared'
 import { countCards } from '../utils/boardStats'
 
 interface BoardCardProps {
@@ -43,7 +44,7 @@ export function BoardCard({ board, onSelect, onArchive, onDelete }: BoardCardPro
           {board.role && (
             <span className="inline-flex items-center gap-1 rounded-full border border-indigo-500/30 bg-indigo-500/10 px-2 py-0.5 text-[11px] font-medium text-indigo-300">
               <Shield className="h-2.5 w-2.5" aria-hidden="true" />
-              <span>{board.role}</span>
+              <span>{formatRoleLabel(board.role)}</span>
             </span>
           )}
           {isAdmin && onArchive && (

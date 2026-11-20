@@ -136,3 +136,18 @@ export const labelApi = {
   },
 }
 
+const boardLabelRequestVersions = new Map<string, number>()
+
+/** Load the authoritative Board label catalog and replace the cached copy. */
+export async function syncBoardLabels(boardId: string): Promise<BoardLabel[]> {
+  const version = (boardLabelRequestVersions.get(boardId) ?? 0) + 1
+  boardLabelRequestVersions.set(boardId, version)
+  const labels = await labelApi.boardLabels(boardId)
+  if (boardLabelRequestVersions.get(boardId) === version) {
+    useBoardStore.setState(state => ({ boards: state.boards.map(board => board.id === boardId
+      ? { ...board, labels, labelsUnsaved: false }
+      : board) }))
+  }
+  return labels
+}
+

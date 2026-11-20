@@ -40,7 +40,7 @@ describe('[QA Independent Acceptance Test] [PBI-044] Xác minh Email (Email Veri
       const banner = screen.getByRole('region', { name: /Nhắc nhở xác minh email/i })
       expect(banner).toBeDefined()
       expect(
-        screen.getByText(/Email của bạn chưa được xác minh. Vui lòng kiểm tra hộp thư để kích hoạt tài khoản./i)
+        screen.getByText(/Email của bạn chưa được xác minh. Hãy kiểm tra hộp thư để xác minh email./i)
       ).toBeDefined()
       expect(screen.getByRole('button', { name: /Gửi lại email xác minh/i })).toBeDefined()
     })

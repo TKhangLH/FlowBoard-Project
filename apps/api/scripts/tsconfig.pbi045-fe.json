@@ -1,0 +1,5 @@
+{
+  "extends": "../tsconfig.scripts.json",
+  "compilerOptions": { "noEmit": true },
+  "include": ["test-pbi045-fe-local.ts", "serve-pbi045-preview.ts"]
+}

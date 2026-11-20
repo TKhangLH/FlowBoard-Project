@@ -44,6 +44,9 @@ function withBoardReads(transport: (path: string, init: RequestInit) => Promise<
     if (init.method === 'GET' && url.pathname === `/api/boards/${snapshot.id}/archived`) {
       return json({ data: { cards: [], lists: [] } })
     }
+    if (init.method === 'GET' && url.pathname === `/api/boards/${snapshot.id}/labels`) {
+      return json({ data: snapshot.labels ?? [] })
+    }
     if (init.method === 'GET' && url.pathname === `/api/boards/${snapshot.id}/cards`) {
       expect(url.searchParams.get('archived')).toBe('false')
       expect(url.searchParams.get('groupBy')).toBe('list')

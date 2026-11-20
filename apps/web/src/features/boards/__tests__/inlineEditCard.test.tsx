@@ -55,6 +55,9 @@ describe('PBI-023 FE: Sửa thông tin thẻ trực tiếp tại ô (Inline Edit
     vi.spyOn(apiModule, 'apiRequest').mockImplementation(async (path, init, options) => {
       const method = init?.method ?? 'GET'
       const url = new URL(path, 'http://localhost')
+      if (method === 'GET' && url.pathname === `/api/boards/${BOARD_ID}/labels`) {
+        return { data: [] }
+      }
       if (method === 'GET' && url.pathname === `/api/boards/${BOARD_ID}/archived`) {
         return { data: { cards: [], lists: [] } }
       }

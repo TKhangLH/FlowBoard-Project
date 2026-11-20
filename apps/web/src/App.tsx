@@ -4,11 +4,17 @@ import { BoardLayoutPreview } from './features/boards'
 import { ProfilePage } from './features/profile'
 import { isMockMode } from './dataMode'
 import { useState, useEffect } from 'react'
+import { InvitationPage } from './features/invitations/InvitationPage'
+import { InvitationDestination } from './features/invitations/InvitationDestination'
+import { captureInvitation, clearInvitation } from './features/invitations/invitationNavigation'
+import type { AcceptedInvitation } from './features/invitations/invitationApi'
+import { useWorkspaceStore } from './features/workspaces/stores/useWorkspaceStore'
 
 const showBoardPreview =
   import.meta.env.DEV && new URLSearchParams(window.location.search).get('preview') === 'boards'
 
 function App() {
+  const [invitation, setInvitation] = useState(captureInvitation)
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated)
   const [passwordResetComplete, setPasswordResetComplete] = useState(false)
   const [locationPath, setLocationPath] = useState(() =>
@@ -28,17 +34,30 @@ function App() {
     setLocationPath('/login')
     setPasswordResetComplete(true)
   }
-
   const navigateTo = (path: string) => {
     window.history.pushState(null, '', path)
     setLocationPath(path)
   }
 
   const path = locationPath
+  const destination = path.match(/^\/(boards|workspaces)\/([0-9a-f-]{36})$/i)
+  const acceptInvitation = (accepted: AcceptedInvitation) => {
+    const destinationPath = `/${accepted.scopeType === 'board' ? 'boards' : 'workspaces'}/${accepted.scopeId}`
+    sessionStorage.setItem('flowboard.invitation.notice', `Bạn đã tham gia ${accepted.name}`)
+    void useWorkspaceStore.getState().fetchWorkspaces()
+    window.history.replaceState(null, '', destinationPath)
+    setLocationPath(destinationPath)
+    setInvitation(null)
+  }
   const content = path === '/forgot-password'
     ? <PasswordRecoveryPage key="forgot" mode="forgot" />
     : path === '/reset-password'
       ? <PasswordRecoveryPage key="reset" mode="reset" onResetSuccess={handlePasswordReset} />
+      : invitation
+        ? <InvitationPage token={invitation.token} invalid={invitation.invalid} onAccepted={acceptInvitation}
+            onCancel={() => { clearInvitation(); window.history.replaceState(null, '', '/'); setLocationPath('/'); setInvitation(null) }} />
+      : isAuthenticated && destination
+        ? <InvitationDestination key={`${destination[1]}:${destination[2]}`} scope={{ type: destination[1].toLowerCase() === 'boards' ? 'board' : 'workspace', id: destination[2] }} />
       : path === '/verify-email'
         ? <VerifyEmailPage />
       : path === '/profile'

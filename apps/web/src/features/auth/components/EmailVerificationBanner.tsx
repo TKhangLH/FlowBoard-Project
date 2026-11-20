@@ -77,7 +77,7 @@ export function EmailVerificationBanner() {
           </div>
           <div>
             <p className="text-sm font-medium text-amber-100">
-              Email của bạn chưa được xác minh. Vui lòng kiểm tra hộp thư để kích hoạt tài khoản.
+              Email của bạn chưa được xác minh. Hãy kiểm tra hộp thư để xác minh email.
             </p>
             {successMessage && (
               <p

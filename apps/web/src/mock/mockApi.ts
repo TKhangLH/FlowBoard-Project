@@ -14,6 +14,7 @@ interface MockWorkspace {
   updatedAt: string
   role: 'OWNER' | 'ADMIN' | 'MEMBER'
   memberCount: number
+  guestCount?: number
 }
 
 interface MockChecklistItem {
@@ -84,6 +85,7 @@ const mockWorkspaces: MockWorkspace[] = [
     updatedAt: '2026-10-25T08:00:00.000Z',
     role: 'OWNER',
     memberCount: 3,
+    guestCount: 1,
   },
   {
     id: 'ws-default-2',
@@ -95,6 +97,7 @@ const mockWorkspaces: MockWorkspace[] = [
     updatedAt: '2026-10-27T10:00:00.000Z',
     role: 'MEMBER',
     memberCount: 2,
+    guestCount: 0,
   },
 ]
 
@@ -435,7 +438,7 @@ export async function mockApiRequest(path: string, init: RequestInit): Promise<R
   }
 
   if (url.pathname === '/api/workspaces' && method === 'GET') {
-    return successResponse(mockWorkspaces, 200, 'Lấy danh sách Workspace thành công')
+    return successResponse({ memberWorkspaces: mockWorkspaces, guestWorkspaces: [] }, 200, 'Lấy danh sách Workspace thành công')
   }
 
   if (url.pathname === '/api/workspaces' && method === 'POST') {
@@ -459,6 +462,7 @@ export async function mockApiRequest(path: string, init: RequestInit): Promise<R
       updatedAt: now,
       role: 'OWNER',
       memberCount: 1,
+      guestCount: 0,
     }
     mockWorkspaces.unshift(workspace)
     return successResponse(workspace, 201, 'Tạo Workspace thành công')
