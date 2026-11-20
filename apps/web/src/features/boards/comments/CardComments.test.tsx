@@ -180,6 +180,7 @@ describe('PBI-018 BDD Scenarios — Quản lý Bình luận (Comments) trong th�
     expect(calls[1][1]?.method).toBe('POST')
     expect(JSON.parse(calls[1][1]?.body as string)).toEqual({
       content: 'Mình đã bắt đầu thiết kế phần header.',
+      mentions: [],
     })
   })
 
@@ -283,6 +284,7 @@ describe('PBI-018 BDD Scenarios — Quản lý Bình luận (Comments) trong th�
     expect(calls[1][1]?.method).toBe('PATCH')
     expect(JSON.parse(calls[1][1]?.body as string)).toEqual({
       content: 'Mình đã hoàn thành thiết kế phần header.',
+      mentions: [],
     })
   })
 

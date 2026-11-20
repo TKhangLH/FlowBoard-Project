@@ -68,7 +68,7 @@ export function EmailVerificationBanner() {
     <section
       role="region"
       aria-label="Nhắc nhở xác minh email"
-      className="border-b border-amber-500/30 bg-amber-500/10 px-4 py-3 text-amber-200 transition-all duration-200"
+      className="border-b border-amber-500/30 bg-amber-500/10 px-4 py-3 text-black transition-all duration-200"
     >
       <div className="mx-auto flex max-w-7xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
@@ -76,7 +76,7 @@ export function EmailVerificationBanner() {
             <Mail className="h-4 w-4" aria-hidden="true" />
           </div>
           <div>
-            <p className="text-sm font-medium text-amber-100">
+            <p className="text-sm font-medium text-black">
               Email của bạn chưa được xác minh. Hãy kiểm tra hộp thư để xác minh email.
             </p>
             {successMessage && (
@@ -105,7 +105,7 @@ export function EmailVerificationBanner() {
             type="button"
             onClick={handleResend}
             disabled={isLoading || countdown > 0}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-600/30 px-3.5 py-1.5 text-xs font-semibold text-amber-100 shadow-sm transition-all hover:bg-amber-600/50 hover:text-white disabled:cursor-not-allowed disabled:opacity-50 active:scale-95"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-600/30 px-3.5 py-1.5 text-xs font-semibold text-black shadow-sm transition-all hover:bg-amber-600/50 hover:text-black disabled:cursor-not-allowed disabled:opacity-50 active:scale-95"
             aria-label="Gửi lại email xác minh"
           >
             {isLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
