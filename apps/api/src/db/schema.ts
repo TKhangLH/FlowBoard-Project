@@ -26,7 +26,7 @@ export const emailJobs = pgTable('email_jobs', {
   index('email_jobs_lease_idx').on(t.lockedUntil, t.id).where(sql`${t.status} = 'processing'`),
   index('email_jobs_expiry_idx').on(t.expiresAt, t.id).where(sql`${t.status} IN ('pending', 'processing')`),
   index('email_jobs_cleanup_idx').on(t.updatedAt, t.id).where(sql`${t.status} IN ('sent', 'failed')`),
-  check('email_jobs_type_valid', sql`${t.jobType} IN ('reset_password', 'invitation', 'verify_email')`),
+  check('email_jobs_type_valid', sql`${t.jobType} IN ('reset_password', 'invitation', 'verify_email', 'card_assigned', 'card_comment', 'comment_mention')`),
   check('email_jobs_status_valid', sql`${t.status} IN ('pending', 'processing', 'sent', 'failed')`),
   check('email_jobs_attempts_valid', sql`${t.attempts} >= 0 AND ${t.maxAttempts} BETWEEN 1 AND 20 AND ${t.attempts} <= ${t.maxAttempts}`),
   check('email_jobs_lease_valid', sql`(${t.status} = 'processing' AND ${t.lockedUntil} IS NOT NULL AND ${t.lockedBy} IS NOT NULL) OR (${t.status} <> 'processing' AND ${t.lockedUntil} IS NULL AND ${t.lockedBy} IS NULL)`),
@@ -509,3 +509,14 @@ export const invitationAcceptances = pgTable('invitation_acceptances', {
   acceptedByUserId: uuid('accepted_by_user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   acceptedAt: time('accepted_at').notNull().defaultNow(),
 }, t => [uniqueIndex('invitation_acceptances_user_unique').on(t.invitationId, t.acceptedByUserId)]);
+
+// PBI-050: per-user email notification preferences (all enabled by default).
+export const emailNotificationPreferences = pgTable('email_notification_preferences', {
+  userId: uuid('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),
+  cardAssigned: boolean('card_assigned').notNull().default(true),
+  cardComment: boolean('card_comment').notNull().default(true),
+  commentMention: boolean('comment_mention').notNull().default(true),
+  updatedAt: time('updated_at').notNull().defaultNow(),
+});
+
+export type EmailNotificationPreference = typeof emailNotificationPreferences.$inferSelect;

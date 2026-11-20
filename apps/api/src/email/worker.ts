@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { EmailConfig } from './config.js';
-import type { EmailJob, EmailLogger, EmailQueue, EmailSender, JobResult } from './contracts.js';
+import type { EmailDeliveryGuard, EmailJob, EmailLogger, EmailQueue, EmailSender, JobResult } from './contracts.js';
 import { PayloadCipher, payloadContext } from './crypto.js';
 import { emailCommandSchema } from './validation.js';
 import { renderEmail } from './templates.js';
@@ -14,7 +14,8 @@ export class EmailWorker {
   private readonly cipher: PayloadCipher;
   constructor(private readonly queue: EmailQueue, private readonly sender: EmailSender,
     private readonly config: EmailConfig, private readonly log: EmailLogger = () => {},
-    private readonly now = () => new Date(), private readonly random = Math.random) {
+    private readonly now = () => new Date(), private readonly random = Math.random,
+    private readonly beforeSend?: EmailDeliveryGuard) {
     this.cipher = new PayloadCipher(config.payloadKey);
   }
   start() {
@@ -64,6 +65,19 @@ export class EmailWorker {
       } catch {
         await this.record(job, { status: 'failed', code: 'INVALID_PAYLOAD' }, started);
         return;
+      }
+      if (this.beforeSend) {
+        try {
+          const decision = await this.beforeSend(command);
+          if (!decision.allow) {
+            await this.record(job, { status: 'failed', code: decision.code ?? 'SUPPRESSED' }, started);
+            return;
+          }
+        } catch {
+          this.log({ event: 'email_delivery_guard_failed', jobId: job.id, type: job.type, code: 'GUARD_ERROR' });
+          await this.record(job, { status: 'failed', code: 'GUARD_ERROR' }, started);
+          return;
+        }
       }
       // Check again immediately before invoking SMTP, after decrypt/validation/render.
       const rendered = renderEmail(command, this.config.appUrl);

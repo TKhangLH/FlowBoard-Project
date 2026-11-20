@@ -1,3 +1,12 @@
+export type EmailNotificationBase = {
+  cardId: string;
+  boardId: string;
+  recipientUserId: string;
+  cardTitle: string;
+  boardName: string;
+  actorName: string;
+};
+
 export type EmailCommand = {
   recipient: string; token: string; expiresAt: Date; idempotencyKey: string;
 } & (
@@ -9,7 +18,14 @@ export type EmailCommand = {
     scopeType?: 'board' | 'workspace';
     role?: 'Member' | 'Observer' | 'MEMBER';
   }
+  | ({ type: 'card_assigned' } & EmailNotificationBase)
+  | ({ type: 'card_comment'; commentContent: string } & EmailNotificationBase)
+  | ({ type: 'comment_mention'; commentContent: string } & EmailNotificationBase)
 );
+
+export type EmailDeliveryGuard = (
+  command: EmailCommand,
+) => Promise<{ allow: boolean; code?: string }>;
 
 /** Accepted means persisted only. SMTP completion is exclusively a worker concern. */
 export interface EmailService {

@@ -11,13 +11,16 @@ import {
   mentionQuerySchema,
 } from './comment.schema.js';
 
+import type { EmailNotificationService } from '../email-notifications/contracts.js';
+
 export interface CommentRoutesOptions {
   service: CommentService;
+  emailNotificationService?: EmailNotificationService;
 }
 
 export async function commentRoutes(
   app: FastifyInstance,
-  { service }: CommentRoutesOptions,
+  { service, emailNotificationService }: CommentRoutesOptions,
 ) {
   if (!app.hasDecorator('authenticate')) {
     throw new Error('Comment routes require existing authentication decorator');
@@ -100,6 +103,15 @@ export async function commentRoutes(
       bodyParsed.data.content,
       bodyParsed.data.mentions,
     );
+
+    if (emailNotificationService) {
+      await emailNotificationService.notifyCardComment(
+        paramsParsed.data.cardId,
+        result.id,
+        result.content,
+        request.userId!,
+      );
+    }
 
     return reply.code(201).send({ data: result });
   });

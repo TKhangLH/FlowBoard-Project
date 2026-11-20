@@ -17,10 +17,36 @@ export function createEmailService(queue: EmailQueue, config: EmailConfig,
         throw new Error('Invalid email command');
       }
       const command = parsed.data; const id = randomUUID();
-      const payloadCiphertext = cipher.encrypt({ token: command.token,
-        ...(command.type === 'invitation' ? { boardName: command.boardName,
-          ...(command.scopeType ? { scopeType: command.scopeType } : {}),
-          ...(command.role ? { role: command.role } : {}) } : {}) }, payloadContext({ id, ...command }));
+      const payload = command.type === 'reset_password' || command.type === 'verify_email'
+        ? { token: command.token }
+        : command.type === 'invitation'
+          ? {
+            token: command.token,
+            boardName: command.boardName,
+            ...(command.scopeType ? { scopeType: command.scopeType } : {}),
+            ...(command.role ? { role: command.role } : {}),
+          }
+          : command.type === 'card_assigned'
+            ? {
+              token: command.token,
+              cardId: command.cardId,
+              boardId: command.boardId,
+              recipientUserId: command.recipientUserId,
+              cardTitle: command.cardTitle,
+              boardName: command.boardName,
+              actorName: command.actorName,
+            }
+            : {
+              token: command.token,
+              cardId: command.cardId,
+              boardId: command.boardId,
+              recipientUserId: command.recipientUserId,
+              cardTitle: command.cardTitle,
+              boardName: command.boardName,
+              actorName: command.actorName,
+              commentContent: command.commentContent,
+            };
+      const payloadCiphertext = cipher.encrypt(payload, payloadContext({ id, ...command }));
       try {
         const jobId = await queue.enqueue({ id, type: command.type, recipient: command.recipient,
           expiresAt: command.expiresAt, idempotencyKey: command.idempotencyKey, payloadCiphertext,

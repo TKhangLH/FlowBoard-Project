@@ -7,6 +7,8 @@ import type { Config } from './config.js';
 import type { EmailVerificationRepository } from './email-verification/contracts.js';
 import { emailVerificationRoutes } from './email-verification/routes.js';
 import { createEmailVerification } from './email-verification/service.js';
+import type { EmailNotificationService } from './email-notifications/contracts.js';
+import { emailNotificationRoutes } from './email-notifications/routes.js';
 import { createPasswords } from './password.js';
 import type { Passwords } from './password.js';
 import type { Repository, WorkspaceRepository } from './repository.js';
@@ -86,6 +88,7 @@ export async function buildApp(options: {
   invitationService?: InvitationService;
   passwordResetRepo?: PasswordResetRepository;
   emailVerificationRepo?: EmailVerificationRepository;
+  emailNotificationService?: EmailNotificationService;
   workspaceRepo?: WorkspaceRepository;
   boardRepo?: BoardRepository;
   boardOperationsRepo?: BoardOperationsRepository;
@@ -216,6 +219,10 @@ export async function buildApp(options: {
 
   app.register(userRoutes, { repo, passwords, tokens, config, now });
 
+  if (options.emailNotificationService) {
+    app.register(emailNotificationRoutes, { service: options.emailNotificationService });
+  }
+
   if (options.boardOperationsRepo) {
     app.register(registerMemberRoutes, { repo: options.boardOperationsRepo, listCardFixtures: options.boardListCardFixtures,
       ...(options.boardRepo ? {} : { boardEndpoints: true }) });
@@ -238,7 +245,10 @@ export async function buildApp(options: {
 
   if (options.cardAssigneeRepo || options.cardAssigneeService) {
     const cardAssigneeService = options.cardAssigneeService ?? createCardAssigneeService(options.cardAssigneeRepo!);
-    app.register(cardAssigneeRoutes, { service: cardAssigneeService });
+    app.register(cardAssigneeRoutes, {
+      service: cardAssigneeService,
+      emailNotificationService: options.emailNotificationService,
+    });
   }
 
   if (options.listService) {
@@ -263,10 +273,16 @@ export async function buildApp(options: {
   }
 
   if (options.commentService) {
-    app.register(commentRoutes, { service: options.commentService });
+    app.register(commentRoutes, {
+      service: options.commentService,
+      emailNotificationService: options.emailNotificationService,
+    });
   } else if (options.commentRepo) {
     const service = createCommentService(options.commentRepo);
-    app.register(commentRoutes, { service });
+    app.register(commentRoutes, {
+      service,
+      emailNotificationService: options.emailNotificationService,
+    });
   }
 
   app.setErrorHandler((error, request, reply) => {
