@@ -13,6 +13,8 @@ const codes = new Set([
 export type FailureStep = 'login.transaction' | 'login.lock_attempt' | 'login.find_user'
   | 'login.verify_password' | 'login.save_attempt' | 'login.save_user'
   | 'login.issue_tokens' | 'login.insert_refresh' | 'cleanup.delete_attempts'
+  | 'email_verification.issue'
+  | 'email_verification.verify'
   | 'db.connect' | 'db.inspect' | 'db.rollback' | 'db.release' | 'db.end' | 'request';
 
 class OperationFailure extends Error {

@@ -56,6 +56,27 @@ export function createRepository(pool: Pool): Repository {
           const [row] = await dbtx.select().from(users).where(eq(users.id, id)).for('update');
           return row;
         },
+        async updateProfile(userId, input) {
+          const patch: { fullName?: string; avatarUrl?: string | null; updatedAt: Date } = {
+            updatedAt: input.now,
+          };
+          if (input.fullName !== undefined) patch.fullName = input.fullName;
+          if (input.avatarUrl !== undefined) patch.avatarUrl = input.avatarUrl;
+          const [row] = await dbtx.update(users).set(patch).where(eq(users.id, userId)).returning();
+          return row;
+        },
+        async updatePassword(userId, input) {
+          const [row] = await dbtx
+            .update(users)
+            .set({
+              passwordHash: input.passwordHash,
+              authVersion: sql`${users.authVersion} + 1`,
+              updatedAt: input.now,
+            })
+            .where(eq(users.id, userId))
+            .returning();
+          return row;
+        },
         async saveAttempt(row) {
           await dbtx.update(loginAttempts).set(row).where(eq(loginAttempts.identifierHash, row.identifierHash));
         },

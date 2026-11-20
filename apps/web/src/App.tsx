@@ -1,8 +1,9 @@
 import { useAuthStore, LoginPage, PasswordRecoveryPage, VerifyEmailPage } from './features/auth'
 import { WorkspacePage } from './features/workspaces'
 import { BoardLayoutPreview } from './features/boards'
+import { ProfilePage } from './features/profile'
 import { isMockMode } from './dataMode'
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 
 const showBoardPreview =
   import.meta.env.DEV && new URLSearchParams(window.location.search).get('preview') === 'boards'
@@ -10,17 +11,40 @@ const showBoardPreview =
 function App() {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated)
   const [passwordResetComplete, setPasswordResetComplete] = useState(false)
+  const [locationPath, setLocationPath] = useState(() =>
+    typeof window !== 'undefined' ? window.location.pathname.replace(/\/+$/, '') : ''
+  )
+
+  useEffect(() => {
+    const handlePopState = () => {
+      setLocationPath(window.location.pathname.replace(/\/+$/, ''))
+    }
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [])
+
   const handlePasswordReset = () => {
     window.history.replaceState(null, '', '/login')
+    setLocationPath('/login')
     setPasswordResetComplete(true)
   }
-  const path = window.location.pathname.replace(/\/+$/, '')
+
+  const navigateTo = (path: string) => {
+    window.history.pushState(null, '', path)
+    setLocationPath(path)
+  }
+
+  const path = locationPath
   const content = path === '/forgot-password'
     ? <PasswordRecoveryPage key="forgot" mode="forgot" />
     : path === '/reset-password'
       ? <PasswordRecoveryPage key="reset" mode="reset" onResetSuccess={handlePasswordReset} />
       : path === '/verify-email'
         ? <VerifyEmailPage />
+      : path === '/profile'
+        ? isAuthenticated
+          ? <ProfilePage onBack={() => navigateTo('/')} />
+          : <LoginPage passwordResetComplete={passwordResetComplete} />
         : showBoardPreview
           ? <BoardLayoutPreview />
           : isAuthenticated

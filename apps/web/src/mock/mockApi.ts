@@ -40,6 +40,7 @@ const mockUser = {
   id: 'mock-user-1',
   email: 'demo@flowboard.local',
   name: 'Người dùng Demo',
+  avatarUrl: undefined as string | undefined,
   isEmailVerified: false,
 }
 const mockAccessToken = 'flowboard-local-mock-token'
@@ -96,6 +97,35 @@ const mockWorkspaces: MockWorkspace[] = [
     memberCount: 2,
   },
 ]
+
+interface MockArchivedBoard {
+  id: string
+  workspaceId: string
+  name: string
+  description: string | null
+  isArchived: boolean
+  role: 'Admin' | 'Member' | 'Observer'
+  createdAt: string
+  updatedAt: string
+}
+
+const mockArchivedBoardsByWorkspace = new Map<string, MockArchivedBoard[]>([
+  [
+    'ws-default-1',
+    [
+      {
+        id: 'board-archived-demo-1',
+        workspaceId: 'ws-default-1',
+        name: 'Dự án Cũ (Sprint 1-2)',
+        description: 'Bảng đã hoàn thành các giai đoạn trước',
+        isArchived: true,
+        role: 'Admin',
+        createdAt: '2026-09-01T08:00:00.000Z',
+        updatedAt: '2026-10-20T17:00:00.000Z',
+      },
+    ],
+  ],
+])
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -296,6 +326,112 @@ export async function mockApiRequest(path: string, init: RequestInit): Promise<R
       200,
       'Nếu tài khoản chưa xác minh, chúng tôi đã gửi lại liên kết xác minh đến email của bạn.'
     )
+  }
+
+  // [PBI-043] User Profile Mock Endpoints
+  if (url.pathname === '/api/users/me' && method === 'GET') {
+    const { useAuthStore } = await import('../features/auth/stores/useAuthStore')
+    const activeUser = useAuthStore.getState().user ?? mockUser
+    return successResponse({
+      id: activeUser.id,
+      email: activeUser.email,
+      fullName: activeUser.name,
+      name: activeUser.name,
+      avatarUrl: activeUser.avatarUrl ?? null,
+      isEmailVerified: activeUser.isEmailVerified ?? false,
+      createdAt: '2026-10-25T08:00:00.000Z',
+      updatedAt: new Date().toISOString(),
+    })
+  }
+
+  if (url.pathname === '/api/users/me' && method === 'PATCH') {
+    const body = parseBody(init.body)
+    const newName = isRecord(body)
+      ? typeof body.fullName === 'string'
+        ? body.fullName.trim()
+        : typeof body.name === 'string'
+          ? body.name.trim()
+          : ''
+      : ''
+    if (!newName) {
+      return errorResponse('VALIDATION_ERROR', 'Tên hiển thị không được để trống', 400)
+    }
+    const { useAuthStore } = await import('../features/auth/stores/useAuthStore')
+    const currentUser = useAuthStore.getState().user ?? mockUser
+    const updatedUser = { ...currentUser, name: newName }
+    useAuthStore.setState({ user: updatedUser })
+    return successResponse({
+      id: updatedUser.id,
+      email: updatedUser.email,
+      fullName: newName,
+      name: newName,
+      avatarUrl: updatedUser.avatarUrl ?? null,
+      isEmailVerified: updatedUser.isEmailVerified ?? false,
+    })
+  }
+
+  if (
+    (url.pathname === '/api/users/me/password' ||
+      url.pathname === '/api/users/me/change-password') &&
+    (method === 'PATCH' || method === 'POST')
+  ) {
+    const body = parseBody(init.body)
+    if (
+      !isRecord(body) ||
+      typeof body.oldPassword !== 'string' ||
+      typeof body.newPassword !== 'string'
+    ) {
+      return errorResponse('VALIDATION_ERROR', 'Dữ liệu không hợp lệ', 400)
+    }
+    if (body.oldPassword !== 'demo123' && body.oldPassword !== 'OldPass@123') {
+      return errorResponse('INVALID_CREDENTIALS', 'Mật khẩu cũ không đúng', 400)
+    }
+    if (body.newPassword !== body.confirmPassword) {
+      return errorResponse(
+        'VALIDATION_ERROR',
+        'Mật khẩu mới và xác nhận mật khẩu không khớp',
+        400
+      )
+    }
+    return successResponse({ accessToken: `mock-rotated-token-${Date.now()}` })
+  }
+
+  if (url.pathname === '/api/users/me/avatar' && method === 'POST') {
+    const body = parseBody(init.body)
+    const dataUrl = isRecord(body)
+      ? typeof body.dataUrl === 'string'
+        ? body.dataUrl
+        : typeof body.avatar === 'string'
+          ? body.avatar
+          : null
+      : null
+    const { useAuthStore } = await import('../features/auth/stores/useAuthStore')
+    const currentUser = useAuthStore.getState().user ?? mockUser
+    const updatedUser = { ...currentUser, avatarUrl: dataUrl ?? undefined }
+    useAuthStore.setState({ user: updatedUser })
+    return successResponse({
+      id: updatedUser.id,
+      email: updatedUser.email,
+      fullName: updatedUser.name,
+      name: updatedUser.name,
+      avatarUrl: dataUrl,
+      isEmailVerified: updatedUser.isEmailVerified ?? false,
+    })
+  }
+
+  if (url.pathname === '/api/users/me/avatar' && method === 'DELETE') {
+    const { useAuthStore } = await import('../features/auth/stores/useAuthStore')
+    const currentUser = useAuthStore.getState().user ?? mockUser
+    const updatedUser = { ...currentUser, avatarUrl: undefined }
+    useAuthStore.setState({ user: updatedUser })
+    return successResponse({
+      id: updatedUser.id,
+      email: updatedUser.email,
+      fullName: updatedUser.name,
+      name: updatedUser.name,
+      avatarUrl: null,
+      isEmailVerified: updatedUser.isEmailVerified ?? false,
+    })
   }
 
   if (url.pathname === '/api/workspaces' && method === 'GET') {
@@ -541,6 +677,105 @@ export async function mockApiRequest(path: string, init: RequestInit): Promise<R
       }
     }
     return errorResponse('COMMENT_NOT_FOUND', 'Không tìm thấy bình luận.', 404)
+  }
+
+  // [PBI-040] Mock API endpoints for Board Archive / Restore / Permanent Delete
+  const workspaceBoardsMatch = url.pathname.match(/^\/api\/workspaces\/([^/]+)\/boards$/)
+  if (workspaceBoardsMatch && method === 'GET' && url.searchParams.get('archived') === 'true') {
+    const workspaceId = decodeURIComponent(workspaceBoardsMatch[1])
+    const list = mockArchivedBoardsByWorkspace.get(workspaceId) ?? []
+    return successResponse(list)
+  }
+
+  const boardArchiveMatch = url.pathname.match(/^\/api\/boards\/([^/]+)\/archive$/)
+  if (boardArchiveMatch && method === 'PATCH') {
+    const boardId = decodeURIComponent(boardArchiveMatch[1])
+    const { useBoardStore } = await import('../features/boards/stores/useBoardStore')
+    const board = useBoardStore.getState().boards.find((b) => b.id === boardId)
+    const name = board?.name ?? 'Bảng Demo'
+    const workspaceId = board?.workspaceId ?? 'ws-default-1'
+    const now = new Date().toISOString()
+    const archivedItem: MockArchivedBoard = {
+      id: boardId,
+      workspaceId,
+      name,
+      description: board?.description ?? null,
+      isArchived: true,
+      role: 'Admin',
+      createdAt: board?.createdAt ?? now,
+      updatedAt: now,
+    }
+    const currentList = mockArchivedBoardsByWorkspace.get(workspaceId) ?? []
+    mockArchivedBoardsByWorkspace.set(workspaceId, [...currentList.filter(b => b.id !== boardId), archivedItem])
+    useBoardStore.setState(state => ({
+      boards: state.boards.filter(b => b.id !== boardId),
+    }))
+    return successResponse({
+      id: boardId,
+      workspaceId,
+      name,
+      isArchived: true,
+      activity: `Admin User đã lưu trữ Board '${name}'`,
+    })
+  }
+
+  const boardRestoreMatch = url.pathname.match(/^\/api\/boards\/([^/]+)\/restore$/)
+  if (boardRestoreMatch && method === 'PATCH') {
+    const boardId = decodeURIComponent(boardRestoreMatch[1])
+    let restoredBoard: MockArchivedBoard | undefined
+    for (const [wsId, list] of mockArchivedBoardsByWorkspace.entries()) {
+      const found = list.find(b => b.id === boardId)
+      if (found) {
+        restoredBoard = found
+        mockArchivedBoardsByWorkspace.set(wsId, list.filter(b => b.id !== boardId))
+        break
+      }
+    }
+    const { useBoardStore } = await import('../features/boards/stores/useBoardStore')
+    const name = restoredBoard?.name ?? 'Bảng Demo'
+    const workspaceId = restoredBoard?.workspaceId ?? 'ws-default-1'
+    if (restoredBoard) {
+      useBoardStore.setState(state => ({
+        boards: [
+          ...state.boards,
+          {
+            id: restoredBoard!.id,
+            workspaceId: restoredBoard!.workspaceId,
+            name: restoredBoard!.name,
+            description: restoredBoard!.description ?? undefined,
+            role: restoredBoard!.role,
+            isArchived: false,
+            lists: [],
+          },
+        ],
+      }))
+    }
+    return successResponse({
+      id: boardId,
+      workspaceId,
+      name,
+      isArchived: false,
+      activity: `Admin User đã khôi phục Board '${name}'`,
+    })
+  }
+
+  const boardDeleteMatch = url.pathname.match(/^\/api\/boards\/([^/]+)$/)
+  if (boardDeleteMatch && method === 'DELETE') {
+    const boardId = decodeURIComponent(boardDeleteMatch[1])
+    const { useBoardStore } = await import('../features/boards/stores/useBoardStore')
+    const board = useBoardStore.getState().boards.find((b) => b.id === boardId)
+    const name = board?.name ?? 'Bảng Demo'
+    useBoardStore.setState(state => ({
+      boards: state.boards.filter(b => b.id !== boardId),
+    }))
+    for (const [wsId, list] of mockArchivedBoardsByWorkspace.entries()) {
+      mockArchivedBoardsByWorkspace.set(wsId, list.filter(b => b.id !== boardId))
+    }
+    return successResponse({
+      id: boardId,
+      deleted: true,
+      activity: `Admin User đã xóa vĩnh viễn Board '${name}'`,
+    })
   }
 
   return errorResponse(

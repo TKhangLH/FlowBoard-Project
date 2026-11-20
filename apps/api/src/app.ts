@@ -13,6 +13,7 @@ import type { Repository, WorkspaceRepository } from './repository.js';
 import type { BoardRepository } from './boards/board.repository.js';
 import { workspaceRoutes } from './routes/workspace.routes.js';
 import { boardRoutes } from './routes/board.routes.js';
+import { userRoutes } from './routes/user.routes.js';
 import { registerMemberRoutes } from './authorization/memberApi.js';
 import type { BoardOperationsRepository } from './authorization/operations.js';
 import type { CardCreateRepository, CardKeyAllocator } from './cards/card.contracts.js';
@@ -213,8 +214,11 @@ export async function buildApp(options: {
     app.register(boardRoutes, { repo: options.boardRepo, workspaceRepo: options.workspaceRepo! });
   }
 
+  app.register(userRoutes, { repo, passwords, tokens, config, now });
+
   if (options.boardOperationsRepo) {
-    app.register(registerMemberRoutes, { repo: options.boardOperationsRepo, listCardFixtures: options.boardListCardFixtures });
+    app.register(registerMemberRoutes, { repo: options.boardOperationsRepo, listCardFixtures: options.boardListCardFixtures,
+      ...(options.boardRepo ? {} : { boardEndpoints: true }) });
   }
 
   const activityService = options.activityService ?? (options.activityRepo ? createActivityService(options.activityRepo, options.boardRoleReader) : undefined);
@@ -292,7 +296,14 @@ export async function buildApp(options: {
   }
   const emailVerification = options.emailVerificationRepo
     ? createEmailVerification(options.emailVerificationRepo, now,
-      event => app.log.error({ event }, 'Email verification issue failed'))
+      (event, failure) => {
+        const details = { event, ...failure };
+        if (event === 'email_verification_verify_rejected') {
+          app.log.warn(details, 'Email verification token rejected');
+        } else {
+          app.log.error(details, 'Email verification operation failed');
+        }
+      })
     : undefined;
   if (emailVerification) {
     for (const prefix of ['/api/auth', '/auth']) {

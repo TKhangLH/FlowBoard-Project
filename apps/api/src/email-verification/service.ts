@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { AuthError } from '../auth.js';
+import { safeFailure } from '../diagnostics.js';
 import { digest } from '../tokens.js';
 import type { EmailVerificationRepository } from './contracts.js';
 
@@ -13,7 +14,7 @@ export const RESEND_RATE_LIMIT_MESSAGE = 'Bạn đã yêu cầu gửi lại quá
 export function createEmailVerification(
   repo: EmailVerificationRepository,
   now: () => Date,
-  log: (event: string) => void = () => {},
+  log: (event: string, failure?: ReturnType<typeof safeFailure>) => void = () => {},
 ) {
   const invalid = () => new AuthError(400, INVALID_VERIFY_MESSAGE);
 
@@ -34,8 +35,8 @@ export function createEmailVerification(
       const email = inputEmail.trim().toLowerCase();
       try {
         await issueTokenForEmail(email);
-      } catch {
-        log('email_verification_register_issue_failed');
+      } catch (error) {
+        log('email_verification_register_issue_failed', safeFailure(error, 'email_verification.issue'));
       }
     },
 
@@ -47,8 +48,8 @@ export function createEmailVerification(
       }
       try {
         await issueTokenForEmail(email);
-      } catch {
-        log('email_verification_resend_issue_failed');
+      } catch (error) {
+        log('email_verification_resend_issue_failed', safeFailure(error, 'email_verification.issue'));
       }
     },
 
@@ -57,20 +58,42 @@ export function createEmailVerification(
     },
 
     async verify(token: string) {
+      const reject = (code: string): never => {
+        log('email_verification_verify_rejected', {
+          step: 'email_verification.verify',
+          code,
+        });
+        throw invalid();
+      };
+
       if (
         !/^[A-Za-z0-9_-]{43}$/.test(token)
         || Buffer.from(token, 'base64url').toString('base64url') !== token
       ) {
-        throw invalid();
+        return reject('TOKEN_INVALID_FORMAT');
       }
       const hash = digest(token);
-      const record = await repo.find(hash);
-      if (!record || record.usedAt || record.revokedAt || record.expiresAt <= now()) {
-        throw invalid();
+      let record;
+      try {
+        record = await repo.find(hash);
+      } catch (error) {
+        log('email_verification_verify_failed', safeFailure(error, 'email_verification.verify'));
+        throw error;
       }
-      if (!(await repo.verify(hash, record.userId, now))) {
-        throw invalid();
+
+      if (!record) return reject('TOKEN_NOT_FOUND');
+      if (record.usedAt) return reject('TOKEN_ALREADY_USED');
+      if (record.revokedAt) return reject('TOKEN_REVOKED');
+      if (record.expiresAt <= now()) return reject('TOKEN_EXPIRED');
+
+      let verified: boolean;
+      try {
+        verified = await repo.verify(hash, record.userId, now);
+      } catch (error) {
+        log('email_verification_verify_failed', safeFailure(error, 'email_verification.verify'));
+        throw error;
       }
+      if (!verified) return reject('TOKEN_STATE_CHANGED');
     },
   };
 }

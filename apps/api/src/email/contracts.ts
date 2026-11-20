@@ -4,11 +4,11 @@ export type EmailCommand = {
   | { type: 'reset_password' }
   | { type: 'verify_email' }
   | {
-      type: 'invitation';
-      boardName: string;
-      scopeType?: 'board' | 'workspace';
-      role?: 'Member' | 'Observer' | 'MEMBER';
-    }
+    type: 'invitation';
+    boardName: string;
+    scopeType?: 'board' | 'workspace';
+    role?: 'Member' | 'Observer' | 'MEMBER';
+  }
 );
 
 /** Accepted means persisted only. SMTP completion is exclusively a worker concern. */

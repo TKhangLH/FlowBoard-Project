@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, useRef } from 'react'
 import { CheckCircle2, AlertTriangle, Loader2, ArrowRight, Mail, Home } from 'lucide-react'
 import { useAuthStore } from '../stores/useAuthStore'
 import { emailVerificationApi } from '../services/emailVerificationApi'
@@ -10,6 +10,10 @@ interface VerifyEmailPageProps {
 export function VerifyEmailPage({ onNavigateHome }: VerifyEmailPageProps) {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated)
   const token = useMemo(() => new URLSearchParams(window.location.search).get('token'), [])
+  const verificationRequestRef = useRef<{
+    token: string
+    request: ReturnType<typeof emailVerificationApi.verifyEmail>
+  } | null>(null)
   const [status, setStatus] = useState<'loading' | 'success' | 'error'>(() =>
     !token || !token.trim() ? 'error' : 'loading'
   )
@@ -27,9 +31,16 @@ export function VerifyEmailPage({ onNavigateHome }: VerifyEmailPageProps) {
     if (!token || !token.trim()) return
 
     let isMounted = true
+    let verificationRequest = verificationRequestRef.current
+    if (!verificationRequest || verificationRequest.token !== token) {
+      verificationRequest = {
+        token,
+        request: emailVerificationApi.verifyEmail(token),
+      }
+      verificationRequestRef.current = verificationRequest
+    }
 
-    emailVerificationApi
-      .verifyEmail(token)
+    verificationRequest.request
       .then(() => {
         if (!isMounted) return
         setStatus('success')
