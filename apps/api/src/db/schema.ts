@@ -1,5 +1,5 @@
 import { relations, sql } from 'drizzle-orm';
-import { pgTable, uuid, text, integer, timestamp, uniqueIndex, index, check, primaryKey, boolean, foreignKey } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, text, integer, timestamp, uniqueIndex, index, check, primaryKey, boolean, foreignKey, jsonb } from 'drizzle-orm/pg-core';
 
 const time = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
 // PBI-041: durable outbox; sensitive template data is encrypted, then erased on completion.
@@ -456,6 +456,18 @@ export const cardComments = pgTable('card_comments', {
 ]);
 
 export type CardComment = typeof cardComments.$inferSelect;
+
+export const commentMentions = pgTable('comment_mentions', {
+  commentId: uuid('comment_id').notNull().references(() => cardComments.id, { onDelete: 'cascade' }),
+  targetKey: text('target_key').notNull(),
+  userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+  displayName: text('display_name').notNull(),
+  occurrences: jsonb('occurrences').$type<{ start: number; end: number }[]>().notNull(),
+}, t => [
+  primaryKey({ name: 'comment_mentions_pkey', columns: [t.commentId, t.targetKey] }),
+  index('comment_mentions_user_idx').on(t.userId),
+  check('comment_mentions_occurrences_valid', sql`jsonb_typeof(${t.occurrences}) = 'array' AND jsonb_array_length(${t.occurrences}) > 0`),
+]);
 
 export const cardCommentsRelations = relations(cardComments, ({ one }) => ({
   card: one(cards, { fields: [cardComments.cardId], references: [cards.id] }),
