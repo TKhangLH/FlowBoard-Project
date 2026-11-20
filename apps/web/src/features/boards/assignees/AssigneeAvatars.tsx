@@ -2,9 +2,11 @@ import { useState } from 'react'
 import type { CardAssignee } from '../types/board.types'
 import { getInitials } from '../comments/comment'
 
+const SAFE_AVATAR_REGEX = /^(https?:\/\/|data:image\/(jpeg|png|webp|gif);base64,)/i
+
 export function MemberAvatar({ member }: { member: CardAssignee }) {
   const [failed, setFailed] = useState(false)
-  const safeUrl = member.avatarUrl && /^https?:\/\//i.test(member.avatarUrl) ? member.avatarUrl : null
+  const safeUrl = member.avatarUrl && SAFE_AVATAR_REGEX.test(member.avatarUrl.trim()) ? member.avatarUrl.trim() : null
   return <span role="img" aria-label={member.fullName || member.email} title={member.fullName || member.email}
     className="inline-flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border text-xs font-semibold"
     style={{ backgroundColor: 'var(--clr-avatar-bg)', color: 'var(--clr-avatar-text)', borderColor: 'var(--clr-avatar-border)' }}>

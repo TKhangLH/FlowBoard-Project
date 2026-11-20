@@ -134,7 +134,7 @@ function TableSession({ boardId }: { boardId: string }) {
       }}>
       <td><span className="table-card-title" title={card.title} tabIndex={0}>{card.title}</span></td>
       <td>{card.listTitle || '—'}</td>
-      {!hiddenColumns.includes('assignees') && <td>{card.assignees.length ? <div className="flex flex-wrap items-center gap-2">{card.assignees.map(person => <span key={person.userId} className="inline-flex items-center gap-1.5"><MemberAvatar member={{ id: person.userId, fullName: person.fullName, email: '', avatarUrl: null, initials: person.fullName.split(/\s+/).map(part => part[0]).join('').slice(-2).toUpperCase() }} /><span>{person.fullName}</span></span>)}</div> : '—'}</td>}
+      {!hiddenColumns.includes('assignees') && <td>{card.assignees.length ? <div className="flex flex-wrap items-center gap-2">{card.assignees.map(person => <span key={person.userId} className="inline-flex items-center gap-1.5"><MemberAvatar member={{ id: person.userId, fullName: person.fullName, email: '', avatarUrl: person.avatarUrl ?? null, initials: person.fullName.split(/\s+/).map(part => part[0]).join('').slice(-2).toUpperCase() }} /><span>{person.fullName}</span></span>)}</div> : '—'}</td>}
       {!hiddenColumns.includes('dueDate') && <td>{card.dueDate ? <DueDateBadge value={card.dueDate} overdue={overdue} isDone={done} /> : '—'}</td>}
       <td>{displayLabels.length ? <div className="table-labels">{displayLabels.map(label => {
         const palette = Object.hasOwn(LABEL_COLORS, label.color) ? LABEL_COLORS[label.color as keyof typeof LABEL_COLORS] : null

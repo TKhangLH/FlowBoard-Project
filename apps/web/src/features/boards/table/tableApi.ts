@@ -9,7 +9,11 @@ export const tableCardSchema = z.object({
   listTitle: z.string(),
   position: z.string(),
   dueDate: z.iso.datetime({ offset: true }).nullable(),
-  assignees: z.array(z.object({ userId: z.string().uuid(), fullName: z.string() })),
+  assignees: z.array(z.object({
+    userId: z.string().uuid(),
+    fullName: z.string(),
+    avatarUrl: z.string().nullable().optional(),
+  })),
   labels: z.array(z.object({ id: z.string().uuid(), name: z.string(), color: z.string() })),
   labelIds: z.array(z.string()).optional(),
 })

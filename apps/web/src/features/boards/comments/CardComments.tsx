@@ -13,6 +13,48 @@ import {
 } from './comment'
 import { commentApi } from './commentApi'
 
+const SAFE_AVATAR_REGEX = /^(https?:\/\/|data:image\/(jpeg|png|webp|gif);base64,)/i
+
+function CommentAvatar({
+  name,
+  avatarUrl,
+  commentId,
+  fallbackInitials,
+  size = 'h-7 w-7',
+}: {
+  name: string
+  avatarUrl?: string | null
+  commentId?: string
+  fallbackInitials?: string
+  size?: string
+}) {
+  const [failed, setFailed] = useState(false)
+  const safeUrl = avatarUrl && SAFE_AVATAR_REGEX.test(avatarUrl.trim()) ? avatarUrl.trim() : null
+  const initials = fallbackInitials || getInitials(name)
+
+  if (safeUrl && !failed) {
+    return (
+      <img
+        src={safeUrl}
+        alt={`Avatar ${name}`}
+        data-comment-avatar={commentId}
+        className={`${size} shrink-0 rounded-full object-cover`}
+        onError={() => setFailed(true)}
+      />
+    )
+  }
+
+  return (
+    <span
+      data-comment-avatar={commentId}
+      aria-label={`Avatar ${name || 'người dùng'}`}
+      className={`inline-flex ${size} shrink-0 items-center justify-center rounded-full bg-indigo-500/20 text-xs font-semibold text-indigo-300`}
+    >
+      {initials}
+    </span>
+  )
+}
+
 export function CardComments({ board, card }: { board: Board; card: BoardCardItem }) {
   const currentUserId = useAuthStore(state => state.user?.id ?? null)
   if (!currentUserId) return null
@@ -247,14 +289,11 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
             void handleCreateComment()
           }}
         >
-          {currentUser?.avatarUrl ? (
-            <img src={currentUser.avatarUrl} alt={`Avatar ${currentUser.name}`} className="h-8 w-8 rounded-full object-cover" />
-          ) : (
-            <span aria-label={`Avatar ${currentUser?.name ?? 'người dùng'}`}
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-500/20 text-xs font-semibold text-indigo-300">
-              {getInitials(currentUser?.name || currentUser?.email || '')}
-            </span>
-          )}
+          <CommentAvatar
+            name={currentUser?.name || currentUser?.email || ''}
+            avatarUrl={currentUser?.avatarUrl}
+            size="h-8 w-8"
+          />
           <div className="min-w-0 flex-1 space-y-2">
             <textarea
               rows={composerExpanded ? 3 : 1}
@@ -338,22 +377,13 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    {comment.author.avatarUrl ? (
-                      <img
-                        src={comment.author.avatarUrl}
-                        alt={`Avatar ${comment.author.fullName}`}
-                        data-comment-avatar={comment.id}
-                        className="h-7 w-7 rounded-full object-cover"
-                      />
-                    ) : (
-                      <span
-                        data-comment-avatar={comment.id}
-                        aria-label={`Avatar ${comment.author.fullName}`}
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-indigo-500/20 text-xs font-semibold text-indigo-300"
-                      >
-                        {initials}
-                      </span>
-                    )}
+                    <CommentAvatar
+                      name={comment.author.fullName}
+                      avatarUrl={comment.author.avatarUrl}
+                      commentId={comment.id}
+                      fallbackInitials={initials}
+                      size="h-7 w-7"
+                    />
                     <span className="text-sm font-medium">{comment.author.fullName}</span>
                   </div>
                   <time

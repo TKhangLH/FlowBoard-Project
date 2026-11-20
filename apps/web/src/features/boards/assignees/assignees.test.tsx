@@ -6,6 +6,7 @@ import { useBoardStore } from '../stores/useBoardStore'
 import { useAuthStore } from '../../auth/stores/useAuthStore'
 import type { Board } from '../types/board.types'
 import { CardAssignees } from './CardAssignees'
+import { MemberAvatar } from './AssigneeAvatars'
 import { assigneeApi } from './assigneeApi'
 import { toggleAssignee } from './assigneeData'
 import { mockAssignableMembers } from '../../../mock/assignees'
@@ -154,5 +155,24 @@ describe('PBI-016 assignees', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Đóng cửa sổ' })) })
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(document.activeElement).toBe(button)
+  })
+
+  it('[PBI-043] MemberAvatar renders base64 data URL and falls back to initials on null', () => {
+    const memberWithBase64 = {
+      id: 'user-base64',
+      fullName: 'John Doe',
+      email: 'john@example.com',
+      avatarUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      initials: 'JD',
+      role: 'Member' as const,
+    }
+    const { rerender } = render(<MemberAvatar member={memberWithBase64} />)
+    const img = screen.getByRole('img', { name: 'John Doe' }).querySelector('img')
+    expect(img).toBeTruthy()
+    expect(img?.getAttribute('src')).toContain('data:image/png;base64')
+
+    const memberNull = { ...memberWithBase64, avatarUrl: null }
+    rerender(<MemberAvatar member={memberNull} />)
+    expect(screen.getByRole('img', { name: 'John Doe' }).textContent).toBe('JD')
   })
 })

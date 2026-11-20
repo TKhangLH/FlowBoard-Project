@@ -9,6 +9,7 @@ export const activitySchema = z.object({
   cardId: z.string().uuid(),
   actorId: z.string().uuid(),
   actorName: z.string(),
+  actorAvatarUrl: z.string().nullable().optional(),
   type: z.enum(['CARD_CREATED', 'CARD_RENAMED', 'CARD_MOVED', 'CARD_DESCRIPTION_UPDATED', 'CARD_DUE_DATE_UPDATED']),
   content: z.string(),
   metadata: z.record(z.string(), z.unknown()).optional(),
