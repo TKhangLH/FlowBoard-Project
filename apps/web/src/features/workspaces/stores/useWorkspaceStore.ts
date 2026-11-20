@@ -1,11 +1,12 @@
 import { create } from 'zustand'
-import type { CreateWorkspaceInput, Workspace, WorkspaceState } from '../types/workspace.types'
+import type { CreateWorkspaceInput, GuestWorkspace, Workspace, WorkspaceState } from '../types/workspace.types'
 import { generateSlug } from '../utils/slugify'
 import { apiRequest, ApiError } from '../../../api'
 import { useAuthStore } from '../../auth/stores/useAuthStore'
 
 interface WorkspaceResponse {
-  data: Array<{
+  data: {
+    memberWorkspaces: Array<{
     id: string
     name: string
     slug: string
@@ -14,7 +15,10 @@ interface WorkspaceResponse {
     createdAt: string
     role: 'OWNER' | 'ADMIN' | 'MEMBER'
     memberCount: number
-  }>
+    guestCount?: number
+    }>
+    guestWorkspaces: GuestWorkspace[]
+  }
 }
 
 interface CreateWorkspaceResponse {
@@ -28,16 +32,17 @@ interface CreateWorkspaceResponse {
   }
 }
 
-function mapWorkspace(workspace: WorkspaceResponse['data'][number]): Workspace {
+function mapWorkspace(workspace: WorkspaceResponse['data']['memberWorkspaces'][number]): Workspace {
   return {
     id: workspace.id,
     name: workspace.name,
     slug: workspace.slug,
     description: workspace.description ?? '',
-    role: workspace.role === 'MEMBER' ? 'Member' : 'Admin',
+    role: workspace.role === 'OWNER' ? 'Owner' : workspace.role === 'ADMIN' ? 'Admin' : 'Member',
     createdBy: workspace.ownerId,
     createdAt: workspace.createdAt,
     memberCount: workspace.memberCount,
+    guestCount: workspace.guestCount ?? 0,
   }
 }
 
@@ -50,6 +55,7 @@ function getApiErrorMessage(error: unknown, fallback: string): string {
 export const useWorkspaceStore = create<WorkspaceState>()(
   (set) => ({
     workspaces: [],
+    guestWorkspaces: [],
     currentWorkspace: null,
     isLoading: false,
     errorMessage: null,
@@ -71,9 +77,10 @@ export const useWorkspaceStore = create<WorkspaceState>()(
               }),
             },
           )
-          const workspaces = response.data.map(mapWorkspace)
+          const workspaces = response.data.memberWorkspaces.map(mapWorkspace)
           set((state) => ({
             workspaces,
+            guestWorkspaces: response.data.guestWorkspaces ?? [],
             currentWorkspace: workspaces.find((workspace) =>
               workspace.id === state.currentWorkspace?.id,
             ) ?? workspaces[0] ?? null,
@@ -121,10 +128,11 @@ export const useWorkspaceStore = create<WorkspaceState>()(
             name: response.data.name,
             slug: response.data.slug,
             description: response.data.description ?? '',
-            role: 'Admin',
+            role: 'Owner',
             createdBy: response.data.ownerId,
             createdAt: response.data.createdAt,
             memberCount: 1,
+            guestCount: 0,
           }
 
           set((state) => ({

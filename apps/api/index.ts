@@ -25,6 +25,7 @@ import { attachEmailRuntime } from './src/email/runtime.js';
 import { createInvitationService } from './src/invitations/service.js';
 import { createPasswordResetRepository } from './src/password-reset/repository.js';
 import { startPasswordResetCleanup } from './src/password-reset/cleanup.js';
+import { createEmailVerificationRepository } from './src/email-verification/repository.js';
 
 loadEnv({ path: resolve(process.cwd(), '.env') });
 loadEnv({ path: resolve(process.cwd(), '../../.env') });
@@ -55,6 +56,7 @@ async function start() {
       repo,
       invitationService: createInvitationService(pool, emailConfig),
       passwordResetRepo: createPasswordResetRepository(pool, emailConfig),
+      emailVerificationRepo: createEmailVerificationRepository(pool, emailConfig),
       workspaceRepo,
       boardRepo,
       boardOperationsRepo,

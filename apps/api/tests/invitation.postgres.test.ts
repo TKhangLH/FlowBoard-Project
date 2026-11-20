@@ -124,7 +124,9 @@ describe.skipIf(process.env.PBI045_ALLOW_DISPOSABLE !== 'true')('PBI-045 disposa
     expect((await accept(token, 'owner')).statusCode).toBe(403);
     const login = await call('POST', '/api/auth/login', { email: 'guest@example.invalid', password: 'ValidPass1!' }, '');
     expect(login.statusCode).toBe(200); access.guest = login.json().data.accessToken;
-    expect((await accept(token)).statusCode).toBe(200); expect((await accept(token)).statusCode).toBe(410);
+    const acceptedOnce = await accept(token); expect(acceptedOnce.statusCode).toBe(200);
+    const acceptedAgain = await accept(token); expect(acceptedAgain.statusCode).toBe(200);
+    expect(acceptedAgain.json().data).toEqual(acceptedOnce.json().data);
     expect((await pool.query('SELECT role FROM board_members WHERE user_id=$1', [ids.guest])).rows[0].role).toBe('Member');
   });
   it('BDD 5/9: role update, revoke and safe invalid/expired token errors', async () => {
@@ -163,7 +165,7 @@ describe.skipIf(process.env.PBI045_ALLOW_DISPOSABLE !== 'true')('PBI-045 disposa
   it('serializes duplicate creation, acceptance, and permits re-invitation after expiry', async () => {
     const r = await Promise.all([emails(), emails()]); expect(r.map(x => x.statusCode).sort()).toEqual([201, 409]);
     expect(await counts()).toEqual({ invites: 1, jobs: 1 }); const token = await emailToken();
-    expect((await Promise.all([accept(token), accept(token)])).map(x => x.statusCode).sort()).toEqual([200, 410]);
+    expect((await Promise.all([accept(token), accept(token)])).map(x => x.statusCode).sort()).toEqual([200, 200]);
     await emails(['new@example.invalid']);
     await pool.query("UPDATE invitations SET expires_at=clock_timestamp(),created_at=clock_timestamp()-interval '1 day' WHERE status='pending'");
     expect((await emails(['new@example.invalid'])).statusCode).toBe(201);
@@ -215,6 +217,31 @@ describe.skipIf(process.env.PBI045_ALLOW_DISPOSABLE !== 'true')('PBI-045 disposa
     const a = await link(); await pool.query('DELETE FROM board_members WHERE user_id=$1', [ids.admin]);
     expect((await call('POST', `${base}/links`, { role: 'Member' })).statusCode).toBe(403);
     expect((await call('DELETE', `${base}/${a.id}`)).statusCode).toBe(403);
+  });
+  it('home lists Board-only guests without granting Workspace membership', async () => {
+    await pool.query('INSERT INTO board_members(board_id,user_id,role) VALUES($1,$2,$3)', [boardId, ids.guest, 'Observer']);
+    const response = await call('GET', '/api/workspaces', undefined, 'guest');
+    expect(response.statusCode).toBe(200);
+    expect(response.json().data).toMatchObject({ memberWorkspaces: [], guestWorkspaces: [{ id: workspaceId, name: 'Synthetic Workspace', boards: [{ id: boardId, name: 'Synthetic Board', role: 'Observer' }] }] });
+    expect((await pool.query('SELECT 1 FROM workspace_members WHERE workspace_id=$1 AND user_id=$2', [workspaceId, ids.guest])).rows).toHaveLength(0);
+  });
+  it('home keeps member Workspaces separate from guest Workspaces for users with both', async () => {
+    const guestWorkspaceId = randomUUID(); const guestBoardId = randomUUID();
+    await pool.query('INSERT INTO workspace_members(workspace_id,user_id,role) VALUES($1,$2,$3)', [workspaceId, ids.guest, 'MEMBER']);
+    await pool.query('INSERT INTO workspaces(id,name,slug,owner_id) VALUES($1,$2,$3,$4)', [guestWorkspaceId, 'Guest Scope', `guest-${guestWorkspaceId}`, ids.owner]);
+    await pool.query('INSERT INTO boards(id,workspace_id,name) VALUES($1,$2,$3)', [guestBoardId, guestWorkspaceId, 'Shared Board']);
+    await pool.query('INSERT INTO board_members(board_id,user_id,role) VALUES($1,$2,$3)', [guestBoardId, ids.guest, 'Member']);
+    const response = await call('GET', '/api/workspaces', undefined, 'guest');
+    expect(response.json().data.memberWorkspaces.map((item: { id: string }) => item.id)).toContain(workspaceId);
+    expect(response.json().data.guestWorkspaces).toEqual([{ id: guestWorkspaceId, name: 'Guest Scope', boards: [{ id: guestBoardId, name: 'Shared Board', role: 'Member' }] }]);
+  });
+  it('workspace guest details are returned only to Owner/Admin', async () => {
+    await pool.query('INSERT INTO board_members(board_id,user_id,role) VALUES($1,$2,$3)', [boardId, ids.guest, 'Observer']);
+    await pool.query('INSERT INTO workspace_members(workspace_id,user_id,role) VALUES($1,$2,$3)', [workspaceId, ids.member, 'MEMBER']);
+    const adminResponse = await call('GET', `/api/workspaces/${workspaceId}/members`, undefined, 'admin');
+    expect(adminResponse.json().data.guests).toEqual([{ id: ids.guest, fullName: 'guest', boards: [{ id: boardId, name: 'Synthetic Board', role: 'Observer' }] }]);
+    const memberResponse = await call('GET', `/api/workspaces/${workspaceId}/members`, undefined, 'member');
+    expect(memberResponse.json().data.guests).toEqual([]);
   });
   it('validates input, requires auth, hides tokens on DB failures and responses', async () => {
     for (const data of [{ emails: [], role: 'Member' }, { emails: ['bad'], role: 'Member' }, { emails: ['x@example.invalid'], role: 'Admin' },

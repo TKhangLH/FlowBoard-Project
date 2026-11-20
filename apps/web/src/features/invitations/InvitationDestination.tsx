@@ -1,18 +1,23 @@
 import { useEffect, useState } from 'react'
+import { LogOut } from 'lucide-react'
 import { useAuthStore } from '../auth/stores/useAuthStore'
 import { KanbanBoard } from '../boards/components/KanbanBoard'
 import { useBoardStore } from '../boards/stores/useBoardStore'
 import type { Board } from '../boards/types/board.types'
 import { invitationApi, invitationError, type InvitationScope } from './invitationApi'
 import { WorkspacePage } from '../workspaces/pages/WorkspacePage'
+import { AppHeader } from '../../shared'
 
 /** A Board invitation grants no Workspace membership: read the Board directly. */
 export function InvitationDestination({ scope }: { scope: InvitationScope }) {
   const userId = useAuthStore(state => state.user?.id)
+  const user = useAuthStore(state => state.user)
+  const logout = useAuthStore(state => state.logout)
   const boards = useBoardStore(state => state.boards)
   const [ready, setReady] = useState(false)
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
+  const [notice, setNotice] = useState(() => sessionStorage.getItem('flowboard.invitation.notice') ?? '')
   const scopeId = scope.id
   useEffect(() => {
     if (scope.type === 'workspace') return
@@ -32,12 +37,24 @@ export function InvitationDestination({ scope }: { scope: InvitationScope }) {
     }).catch(err => { if (active) setError(invitationError(err)) })
     return () => { active = false }
   }, [scope.type, scopeId, userId, attempt])
+  useEffect(() => {
+    if (!notice || scope.type === 'workspace') return
+    sessionStorage.removeItem('flowboard.invitation.notice')
+    const timer = window.setTimeout(() => setNotice(''), 5000)
+    return () => window.clearTimeout(timer)
+  }, [notice, scope.type])
   if (scope.type === 'workspace') return <WorkspacePage initialWorkspaceId={scope.id} />
   const board = ready ? boards.find(item => item.id === scope.id) : null
-  return <main className="min-h-screen p-4" style={{ background: 'var(--clr-bg)', color: 'var(--clr-text)' }}>
+  return <div className="min-h-screen" style={{ background: 'var(--clr-bg)', color: 'var(--clr-text)' }}>
+    <AppHeader badge="Bảng Kanban"><div className="flex items-center gap-3">
+      <span className="hidden text-sm text-[var(--clr-text-muted)] sm:inline">{user?.name || user?.email || 'Người dùng'}</span>
+      <button type="button" onClick={logout} className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium text-[var(--clr-text-muted)]" style={{ borderColor: 'var(--clr-border)', backgroundColor: 'var(--clr-surface-page)' }}><LogOut className="h-3.5 w-3.5" aria-hidden="true" /><span className="hidden sm:inline">Đăng xuất</span></button>
+    </div></AppHeader>
+    <main className="p-4">
+    {notice && <p role="status" className="mx-auto mb-3 max-w-7xl rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-300">{notice}</p>}
     {board ? <KanbanBoard board={board} onBack={() => window.location.assign('/')} /> : error
       ? <div><p role="alert">{error}</p><button onClick={() => { setReady(false); setError(''); setAttempt(value => value + 1) }}>Thử lại</button></div>
       : <p role="status">Đang mở Board…</p>}
-    <a href="/">Về trang chính</a>
-  </main>
+    </main>
+  </div>
 }

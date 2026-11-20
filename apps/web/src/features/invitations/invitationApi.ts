@@ -12,12 +12,13 @@ const invitationSchema = z.object({
 })
 export type Invitation = z.infer<typeof invitationSchema>
 const previewSchema = z.object({ scopeType: z.enum(['board', 'workspace']), name: z.string(),
-  role: roleSchema, expiresAt: z.string().datetime(), requiresAuth: z.literal(true) })
+  role: roleSchema, expiresAt: z.string().datetime(), requiresAuth: z.literal(true), alreadyAccepted: z.boolean().optional() })
 export type InvitationPreview = z.infer<typeof previewSchema>
 const acceptedSchema = z.object({ scopeType: z.enum(['board', 'workspace']), scopeId: z.string().uuid(),
-  role: z.enum(['Admin', 'Member', 'Observer', 'OWNER', 'ADMIN', 'MEMBER']) })
+  name: z.string(), role: z.enum(['Admin', 'Member', 'Observer', 'OWNER', 'ADMIN', 'MEMBER']) })
 export type AcceptedInvitation = z.infer<typeof acceptedSchema>
 export type ScopeMember = { id: string; fullName: string; email: string; role: string }
+export type WorkspaceGuest = { id: string; fullName: string; boards: { id: string; name: string; role: string }[] }
 
 let revision = 0
 let refreshing = false
@@ -83,6 +84,22 @@ export const invitationApi = {
     const rows = await request(`${base(scope)}/members`, {}, z.array(z.object({ userId: z.string().uuid(),
       role: z.enum(['OWNER', 'ADMIN', 'MEMBER']), user: z.object({ fullName: z.string(), email: z.string() }) })))
     return rows.map(row => ({ id: row.userId, role: row.role, ...row.user }))
+  },
+  async workspaceMembers(id: string): Promise<{ members: ScopeMember[]; guests: WorkspaceGuest[] }> {
+    const session = useAuthStore.getState()
+    const response = await apiRequest<unknown>(`/api/workspaces/${encodeURIComponent(id)}/members`, {
+      cache: 'no-store', referrerPolicy: 'no-referrer',
+    }, { accessToken: session.token,
+      onAccessToken: token => useAuthStore.setState({ token }),
+      onUnauthorized: () => useAuthStore.setState({ user: null, token: null, isAuthenticated: false }),
+    })
+    const schema = z.object({ data: z.object({
+      members: z.array(z.object({ userId: z.string().uuid(), role: z.enum(['OWNER', 'ADMIN', 'MEMBER']), user: z.object({ fullName: z.string(), email: z.string() }) })),
+      guests: z.array(z.object({ id: z.string().uuid(), fullName: z.string(), boards: z.array(z.object({ id: z.string().uuid(), name: z.string(), role: z.string() })) })),
+    }) })
+    const parsed = schema.safeParse(response)
+    if (!parsed.success) throw new ApiError('Phản hồi thành viên từ máy chủ không hợp lệ.', 502, 'INVALID_RESPONSE')
+    return { members: parsed.data.data.members.map(row => ({ id: row.userId, role: row.role, ...row.user })), guests: parsed.data.data.guests }
   },
   memberRole: (scope: InvitationScope, id: string, role: string) => request(`${base(scope)}/members/${encodeURIComponent(id)}`, json('PATCH', { role }), z.unknown()),
   removeMember: (scope: InvitationScope, id: string) => request(`${base(scope)}/members/${encodeURIComponent(id)}`, { method: 'DELETE' }, z.unknown()),

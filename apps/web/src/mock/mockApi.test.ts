@@ -17,10 +17,13 @@ describe('mockApiRequest', () => {
 
     const initialWorkspaces = await mockApiRequest('/api/workspaces', {})
     expect(await initialWorkspaces.json()).toMatchObject({
-      data: [
-        { createdAt: expect.any(String), updatedAt: expect.any(String) },
-        { createdAt: expect.any(String), updatedAt: expect.any(String) },
-      ],
+      data: {
+        memberWorkspaces: [
+          { createdAt: expect.any(String), updatedAt: expect.any(String) },
+          { createdAt: expect.any(String), updatedAt: expect.any(String) },
+        ],
+        guestWorkspaces: [],
+      },
     })
 
     const createdWorkspace = await mockApiRequest('/api/workspaces', {

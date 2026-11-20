@@ -2,12 +2,14 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useBoardStore } from '../stores/useBoardStore'
-import type { Board } from '../types/board.types'
+import { useArchiveStore } from '../archive/archiveStore'
+import type { Board, BoardLabel } from '../types/board.types'
 import { KanbanBoard } from '../components/KanbanBoard'
 import { labelData, labelsForCard, LABELS_UNSAVED } from './labelData'
 import { intentAt } from '../dnd/model'
 import { boardMoveController } from '../dnd/storePort'
 import { CardLabels } from './CardLabels'
+import { syncBoardLabels } from './labelApi'
 import * as api from '../../../api'
 import * as dataMode from '../../../dataMode'
 
@@ -41,6 +43,24 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
 describe('local Labels data boundary', () => {
+  it.each(['Admin', 'Member'] as const)('replaces cached labels with the shared server catalog for %s', async role => {
+    const assignedId = 'server-label-123'
+    useBoardStore.setState({ boards: [{ ...initial('labels', role), labels: [
+      { id: 'bug', name: 'Bug', color: 'red' },
+      { id: 'feature', name: 'Feature', color: 'green' },
+      { id: 'urgent', name: 'Urgent', color: 'purple' },
+      { id: 'design', name: 'Design', color: 'blue' },
+    ], lists: [{ id: 'todo', title: 'Todo', cards: [{ id: 'card-1', title: 'Task', labelIds: [assignedId] }] }] }] })
+    vi.spyOn(dataMode, 'isMockMode').mockReturnValue(false)
+    vi.spyOn(api, 'apiRequest').mockResolvedValue({ data: [
+      { id: assignedId, boardId: 'labels', name: '123', color: 'red' },
+      { id: 'feature', boardId: 'labels', name: 'Feature', color: 'green' },
+    ] })
+    await act(async () => { await syncBoardLabels('labels') })
+    expect(board().labels).toHaveLength(2)
+    expect(labelsForCard(board(), card())).toContainEqual({ id: assignedId, name: '123', color: 'red' })
+  })
+
   it('trims names, rejects blank/unknown color, permits duplicate names and controlled colors', () => {
     for (const name of ['', '   ', '\t\n']) expect(labelData.save('labels', { name, color: 'red' }).success).toBe(false)
     expect(labelData.save('labels', { name: 'Bug', color: '#fff' }).success).toBe(false)
@@ -98,6 +118,51 @@ describe('local Labels data boundary', () => {
 })
 
 describe('Labels UI on the existing Board', () => {
+  it.each(['Admin', 'Member'] as const)('renders a newly assigned server label on Board open for %s', async role => {
+    const assignedId = 'server-label-123'
+    const serverLabels: (BoardLabel & { boardId: string })[] = [
+      { id: 'bug', boardId: 'labels', name: 'Bug', color: 'red' },
+      { id: 'feature', boardId: 'labels', name: 'Feature', color: 'green' },
+      { id: 'urgent', boardId: 'labels', name: 'Urgent', color: 'purple' },
+      { id: 'design', boardId: 'labels', name: 'Design', color: 'blue' },
+      { id: assignedId, boardId: 'labels', name: '123', color: 'red' },
+    ]
+    const stale = initial('labels', role)
+    useBoardStore.setState({ boards: [{ ...stale, labels: serverLabels.slice(0, 4), lists: [
+      { ...stale.lists[0], cards: [{ ...stale.lists[0].cards[0], labelIds: [assignedId] }] },
+      stale.lists[1],
+    ] }] })
+    vi.spyOn(dataMode, 'isMockMode').mockReturnValue(false)
+    vi.spyOn(useArchiveStore.getState(), 'refresh').mockResolvedValue(undefined)
+    vi.spyOn(api, 'apiRequest').mockResolvedValue({ data: serverLabels })
+
+    render(<LiveBoard />)
+
+    expect(await screen.findByText('123')).toBeTruthy()
+    expect(board().labels).toHaveLength(5)
+    expect(screen.getByRole('button', { name: /Quản lý nhãn/ }).textContent).toContain('5')
+  })
+
+  it('loads the complete persisted label list when opening Label Manager', async () => {
+    vi.spyOn(dataMode, 'isMockMode').mockReturnValue(false)
+    const request = vi.spyOn(api, 'apiRequest').mockResolvedValue({ data: [
+      { id: 'bug', boardId: 'labels', name: 'Bug', color: 'red' },
+      { id: 'feature', boardId: 'labels', name: 'Feature', color: 'green' },
+      { id: 'urgent', boardId: 'labels', name: 'Urgent', color: 'purple' },
+      { id: 'design', boardId: 'labels', name: 'Design', color: 'blue' },
+      { id: '123', boardId: 'labels', name: '123', color: 'red' },
+    ] })
+    render(<LiveBoard />)
+    fireEvent.click(screen.getByRole('button', { name: /Quản lý nhãn/ }))
+    const list = await screen.findByRole('list', { name: 'Nhãn của Board' })
+    await within(list).findByText('Bug')
+    for (const name of ['Bug', 'Feature', 'Urgent', 'Design', '123']) {
+      expect(within(list).getByText(name)).toBeTruthy()
+    }
+    expect(board().labels).toHaveLength(5)
+    expect(request).toHaveBeenCalledWith('/api/boards/labels/labels', { method: 'GET' }, expect.any(Object))
+  })
+
   it('optimistically assigns a label and rolls back when the existing API fails', async () => {
     labelData.save('labels', { name: 'Bug', color: 'red' })
     const labelId = label().id

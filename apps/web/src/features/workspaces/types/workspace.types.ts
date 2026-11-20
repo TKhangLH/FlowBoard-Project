@@ -1,4 +1,5 @@
-export type WorkspaceRole = 'Admin' | 'Member'
+export type WorkspaceRole = 'Owner' | 'Admin' | 'Member'
+export interface GuestWorkspace { id: string; name: string; boards: { id: string; name: string; role: string }[] }
 
 export interface Workspace {
   id: string
@@ -9,6 +10,7 @@ export interface Workspace {
   createdBy?: string
   createdAt: string
   memberCount?: number
+  guestCount?: number
 }
 
 export interface CreateWorkspaceInput {
@@ -19,6 +21,7 @@ export interface CreateWorkspaceInput {
 
 export interface WorkspaceState {
   workspaces: Workspace[]
+  guestWorkspaces: GuestWorkspace[]
   currentWorkspace: Workspace | null
   isLoading: boolean
   errorMessage: string | null

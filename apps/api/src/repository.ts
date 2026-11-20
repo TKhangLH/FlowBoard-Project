@@ -6,6 +6,8 @@ import {
   users,
   workspaces,
   workspaceMembers,
+  boardMembers,
+  boards,
   type WorkspaceMember,
   type Workspace,
   type User,
@@ -14,10 +16,12 @@ import {
 export type { User };
 
 export type Role = 'OWNER' | 'ADMIN' | 'MEMBER';
+export type GuestWorkspace = { id: string; name: string; boards: { id: string; name: string; role: string }[] };
+export type WorkspaceListing = { memberWorkspaces: (Workspace & { role: Role; memberCount: number; guestCount: number })[]; guestWorkspaces: GuestWorkspace[] };
 
 export interface WorkspaceRepository {
   createWorkspace(input: { name: string; slug: string; description?: string }, ownerId: string): Promise<Workspace>;
-  listWorkspacesByUser(userId: string): Promise<(Workspace & { role: Role; memberCount: number })[]>;
+  listWorkspacesByUser(userId: string): Promise<WorkspaceListing>;
   getWorkspaceById(workspaceId: string, userId: string): Promise<(Workspace & { role: Role }) | null>;
   updateWorkspace(
     workspaceId: string,
@@ -30,7 +34,7 @@ export interface WorkspaceRepository {
   addMember(workspaceId: string, userId: string, role: Role, invokerId: string): Promise<void>;
   updateMemberRole(workspaceId: string, userId: string, role: Role, invokerId: string): Promise<boolean>;
   removeMember(workspaceId: string, userId: string, invokerId: string): Promise<boolean>;
-  listMembers(workspaceId: string, invokerId: string): Promise<(WorkspaceMember & { user: Pick<User, 'id' | 'fullName' | 'email'> })[]>;
+  listMembers(workspaceId: string, invokerId: string): Promise<{ members: (WorkspaceMember & { user: Pick<User, 'id' | 'fullName' | 'email'> })[]; guests: { id: string; fullName: string; boards: { id: string; name: string; role: string }[] }[] }>;
 }
 
 export function createWorkspaceRepository(db: Database): WorkspaceRepository {
@@ -49,7 +53,7 @@ export function createWorkspaceRepository(db: Database): WorkspaceRepository {
     },
 
     async listWorkspacesByUser(userId) {
-      return db
+      const memberWorkspaces = await db
         .select({
           id: workspaces.id,
           name: workspaces.name,
@@ -63,11 +67,32 @@ export function createWorkspaceRepository(db: Database): WorkspaceRepository {
             select count(*)::int from ${workspaceMembers} as members
             where members.workspace_id = ${workspaces.id}
           )`,
+          guestCount: sql<number>`case when ${workspaceMembers.role} in ('OWNER', 'ADMIN') then (
+            select count(distinct guest_members.user_id)::int
+            from ${boards} guest_boards
+            inner join ${boardMembers} guest_members on guest_members.board_id = guest_boards.id
+            where guest_boards.workspace_id = ${workspaces.id}
+              and guest_boards.is_archived = false
+              and not exists (select 1 from ${workspaceMembers} wm where wm.workspace_id = ${workspaces.id} and wm.user_id = guest_members.user_id)
+          ) else 0 end`,
         })
         .from(workspaces)
         .innerJoin(workspaceMembers, eq(workspaceMembers.workspaceId, workspaces.id))
         .where(eq(workspaceMembers.userId, userId))
         .then(rows => rows.map(row => ({ ...row, role: row.role as Role })));
+      const guestRows = await db.select({ workspaceId: workspaces.id, workspaceName: workspaces.name,
+        boardId: boards.id, boardName: boards.name, role: boardMembers.role })
+        .from(boardMembers).innerJoin(boards, eq(boards.id, boardMembers.boardId))
+        .innerJoin(workspaces, eq(workspaces.id, boards.workspaceId))
+        .leftJoin(workspaceMembers, and(eq(workspaceMembers.workspaceId, workspaces.id), eq(workspaceMembers.userId, userId)))
+        .where(and(eq(boardMembers.userId, userId), sql`${workspaceMembers.userId} IS NULL`, eq(boards.isArchived, false)));
+      const guestMap = new Map<string, { id: string; name: string; boards: { id: string; name: string; role: string }[] }>();
+      for (const row of guestRows) {
+        const group = guestMap.get(row.workspaceId) ?? { id: row.workspaceId, name: row.workspaceName, boards: [] };
+        group.boards.push({ id: row.boardId, name: row.boardName, role: row.role });
+        guestMap.set(row.workspaceId, group);
+      }
+      return { memberWorkspaces, guestWorkspaces: [...guestMap.values()] };
     },
 
     async getWorkspaceById(workspaceId, userId) {
@@ -146,7 +171,7 @@ export function createWorkspaceRepository(db: Database): WorkspaceRepository {
     async listMembers(workspaceId, invokerId) {
       const invokerRole = await this.getMemberRole(workspaceId, invokerId);
       if (!invokerRole) throw new Error('Forbidden');
-      return db
+      const members = await db
         .select({
           id: workspaceMembers.id,
           workspaceId: workspaceMembers.workspaceId,
@@ -162,6 +187,20 @@ export function createWorkspaceRepository(db: Database): WorkspaceRepository {
         .from(workspaceMembers)
         .innerJoin(users, eq(users.id, workspaceMembers.userId))
         .where(eq(workspaceMembers.workspaceId, workspaceId));
+      if (invokerRole !== 'OWNER' && invokerRole !== 'ADMIN') return { members, guests: [] };
+      const rows = await db.select({ id: users.id, fullName: users.fullName, boardId: boards.id,
+        boardName: boards.name, role: boardMembers.role })
+        .from(boardMembers).innerJoin(boards, eq(boards.id, boardMembers.boardId))
+        .innerJoin(users, eq(users.id, boardMembers.userId))
+        .leftJoin(workspaceMembers, and(eq(workspaceMembers.workspaceId, workspaceId), eq(workspaceMembers.userId, users.id)))
+        .where(and(eq(boards.workspaceId, workspaceId), sql`${workspaceMembers.userId} IS NULL`, eq(boards.isArchived, false)));
+      const guests = new Map<string, { id: string; fullName: string; boards: { id: string; name: string; role: string }[] }>();
+      for (const row of rows) {
+        const guest = guests.get(row.id) ?? { id: row.id, fullName: row.fullName, boards: [] };
+        guest.boards.push({ id: row.boardId, name: row.boardName, role: row.role });
+        guests.set(row.id, guest);
+      }
+      return { members, guests: [...guests.values()] };
     },
   };
 }

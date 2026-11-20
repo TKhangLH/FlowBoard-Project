@@ -1,5 +1,6 @@
 import { Briefcase, Shield, Users, ArrowRight } from 'lucide-react'
 import type { Workspace } from '../types/workspace.types'
+import { formatRoleLabel } from '../../../shared'
 
 export interface WorkspaceCardProps {
   workspace: Workspace
@@ -7,7 +8,7 @@ export interface WorkspaceCardProps {
 }
 
 export function WorkspaceCard({ workspace, onSelect }: WorkspaceCardProps) {
-  const isAdmin = workspace.role === 'Admin'
+  const isAdmin = workspace.role === 'Admin' || workspace.role === 'Owner'
 
   return (
     <div
@@ -45,7 +46,7 @@ export function WorkspaceCard({ workspace, onSelect }: WorkspaceCardProps) {
             ) : (
               <Users className="h-3 w-3" aria-hidden="true" />
             )}
-            <span>{isAdmin ? 'Admin' : 'Thành viên'}</span>
+            <span>{formatRoleLabel(workspace.role)}</span>
           </span>
         </div>
 
@@ -67,7 +68,7 @@ export function WorkspaceCard({ workspace, onSelect }: WorkspaceCardProps) {
       >
         <span className="flex items-center gap-1.5">
           <Users className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>{workspace.memberCount || 1} thành viên</span>
+          <span>{workspace.memberCount ?? 0} thành viên{(workspace.guestCount ?? 0) > 0 ? ` · ${workspace.guestCount} khách` : ''}</span>
         </span>
 
         <span className="inline-flex items-center gap-1 font-medium text-indigo-400 group-hover:translate-x-0.5 transition-transform">

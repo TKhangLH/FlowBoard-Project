@@ -10,6 +10,7 @@ import { CardDetailsContext } from '../labels/CardDetailsContext'
 import { LabelManagerModal } from '../labels/LabelManagerModal'
 import { CardDetailsModal } from './CardDetailsModal'
 import { LABELS_UNSAVED } from '../labels/labelData'
+import { syncBoardLabels } from '../labels/labelApi'
 import { BoardViews } from '../table/BoardViews'
 import { BoardHeader } from './BoardHeader'
 import { useArchiveStore } from '../archive/archiveStore'
@@ -29,6 +30,16 @@ function KanbanBoardSession({ board, onBack }: KanbanBoardProps) {
   useEffect(() => {
     if (!isMockMode()) void useArchiveStore.getState().refresh(board.id)
   }, [board.id])
+  const [labelSyncError, setLabelSyncError] = useState('')
+  const [labelSyncAttempt, setLabelSyncAttempt] = useState(0)
+  useEffect(() => {
+    if (isMockMode()) return
+    let active = true
+    void syncBoardLabels(board.id).catch(() => {
+      if (active) setLabelSyncError('Không thể đồng bộ danh sách nhãn. Hãy thử tải lại.')
+    })
+    return () => { active = false }
+  }, [board.id, labelSyncAttempt])
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null)
   const [managingLabels, setManagingLabels] = useState(false)
   const [openMenuListId, setOpenMenuListId] = useState<string | null>(null)
@@ -46,11 +57,12 @@ function KanbanBoardSession({ board, onBack }: KanbanBoardProps) {
     <div className="min-w-0">
       <BoardHeader board={board} onBack={onBack} />
       <BoardViews boardId={board.id}>
-      <div className="mb-4 flex flex-wrap items-center gap-3">
+      <div className="sticky top-[7.5rem] z-20 mb-4 flex flex-wrap items-center gap-3 bg-[var(--clr-bg)] py-2">
         <button type="button" className="board-tool-button" onClick={() => setManagingLabels(true)}>
           <Tags size={15} aria-hidden="true" /><span>Quản lý nhãn</span>
           {!!board.labels?.length && <span className="board-tool-count">{board.labels.length}</span>}
         </button>
+        {labelSyncError && <p role="alert" className="text-xs text-red-400">{labelSyncError} <button type="button" className="underline" onClick={() => { setLabelSyncError(''); setLabelSyncAttempt(value => value + 1) }}>Tải lại nhãn</button></p>}
         {board.labelsUnsaved && <p role="status" className="text-xs">{LABELS_UNSAVED}</p>}
       </div>
 

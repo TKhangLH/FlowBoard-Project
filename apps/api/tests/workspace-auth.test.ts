@@ -21,12 +21,12 @@ it('shares login/refresh tokens with all workspace routes, retaining membership 
     ownerId: user.id, createdAt: new Date(), updatedAt: new Date() };
   const workspaceRepo: WorkspaceRepository = {
     createWorkspace: vi.fn(async () => workspace),
-    listWorkspacesByUser: vi.fn(async () => [{ ...workspace, role: 'OWNER' as const, memberCount: 1 }]),
+    listWorkspacesByUser: vi.fn(async () => ({ memberWorkspaces: [{ ...workspace, role: 'OWNER' as const, memberCount: 1, guestCount: 0 }], guestWorkspaces: [] })),
     getWorkspaceById: vi.fn(async () => ({ ...workspace, role: 'OWNER' as const })),
     updateWorkspace: vi.fn(async () => workspace), deleteWorkspace: vi.fn(async () => true),
     getMemberRole: vi.fn(async () => 'OWNER' as const), addMember: vi.fn(async () => {}),
     updateMemberRole: vi.fn(async () => true), removeMember: vi.fn(async () => true),
-    listMembers: vi.fn(async () => []),
+    listMembers: vi.fn(async () => ({ members: [], guests: [] })),
   };
   app = await buildApp({ config: settings, repo, passwords, workspaceRepo });
   await app.ready(); // Duplicate route/plugin registration fails here.
@@ -49,7 +49,10 @@ it('shares login/refresh tokens with all workspace routes, retaining membership 
   const headers = { authorization: `Bearer ${login.json().data.accessToken}` };
   const list = await app.inject({ url: '/api/workspaces', headers });
   expect(list.statusCode).toBe(200);
-  expect(list.json().data[0]).toMatchObject({ role: 'OWNER', memberCount: 1 });
+  expect(list.json().data.memberWorkspaces[0]).toMatchObject({ role: 'OWNER', memberCount: 1 });
+  expect(list.json().data.guestWorkspaces).toEqual([]);
+  const listedMembers = await app.inject({ url: `/api/workspaces/${workspaceId}/members`, headers });
+  expect(listedMembers.json().data).toEqual({ members: [], guests: [] });
   expect(workspaceRepo.listWorkspacesByUser).toHaveBeenCalledExactlyOnceWith(user.id);
   expect((await app.inject({ url: `/api/workspaces/${workspaceId}`, headers })).statusCode).toBe(200);
   expect(workspaceRepo.getMemberRole).toHaveBeenCalledWith(workspaceId, user.id);

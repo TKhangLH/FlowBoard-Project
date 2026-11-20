@@ -57,12 +57,12 @@ export function InvitationPage({ token, invalid, onAccepted, onCancel }: { token
       <section className="invitation-accept-summary" aria-label="Nhận lời mời">
         <div className="invitation-accept-title"><span className="invitation-accept-mark" aria-hidden="true"><MailOpen /></span><h1>Lời mời tham gia FlowBoard</h1></div>
         {preview && <dl className="invitation-accept-details">
-          <div className="invitation-accept-destination"><dt>{preview.scopeType === 'board' ? 'Board' : 'Workspace'}:</dt><dd><strong>{preview.name}</strong></dd></div>
+        <div className="invitation-accept-destination"><dt>{preview.scopeType === 'board' ? 'Board' : 'Workspace'}:</dt><dd><strong>{preview.name}</strong></dd></div>
           <div className="invitation-accept-role"><dt>Vai trò</dt><dd><ShieldCheck aria-hidden="true" />{preview.role === 'Observer' ? 'Người quan sát' : 'Thành viên'}</dd></div>
         </dl>}
         {error ? <p role="alert" className="invitation-accept-feedback invitation-accept-feedback--error"><CircleAlert aria-hidden="true" /><span>{error}</span></p>
           : <p role="status" className={`invitation-accept-feedback${!preview || authenticated ? ' invitation-accept-feedback--loading' : ''}`}>
-            {(!preview || authenticated) && <LoaderCircle aria-hidden="true" />}<span>{!preview ? 'Đang kiểm tra lời mời…' : authenticated ? 'Đang nhận lời mời…' : 'Đăng nhập hoặc đăng ký để nhận lời mời.'}</span>
+            {(!preview || authenticated) && <LoaderCircle aria-hidden="true" />}<span>{!preview ? 'Đang kiểm tra lời mời…' : authenticated ? 'Đang nhận lời mời…' : preview.alreadyAccepted ? 'Đăng nhập đúng tài khoản đã nhận lời mời để mở đích đến.' : 'Đăng nhập hoặc đăng ký để nhận lời mời.'}</span>
           </p>}
         {error && !terminal && <div className="invitation-accept-actions">
         <button type="button" className="invitation-accept-button" onClick={() => { setPreview(null); setError(''); setAcceptFailure(null); setAttempt(value => value + 1) }}>Thử lại</button>

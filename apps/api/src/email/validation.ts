@@ -8,6 +8,14 @@ const common = {
 };
 export const emailCommandSchema = z.discriminatedUnion('type', [
   z.object({ ...common, type: z.literal('reset_password') }).strict(),
-  z.object({ ...common, type: z.literal('invitation'), boardName: z.string().trim().min(1).max(255).refine(hasNoControls),
-    scopeType: z.enum(['board', 'workspace']).optional(), role: z.enum(['Member', 'Observer', 'MEMBER']).optional() }).strict(),
+  z.object({ ...common, type: z.literal('verify_email') }).strict(),
+  z
+    .object({
+      ...common,
+      type: z.literal('invitation'),
+      boardName: z.string().trim().min(1).max(255).refine(hasNoControls),
+      scopeType: z.enum(['board', 'workspace']).optional(),
+      role: z.enum(['Member', 'Observer', 'MEMBER']).optional(),
+    })
+    .strict(),
 ]);

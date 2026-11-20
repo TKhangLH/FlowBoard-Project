@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, CheckCircle2, ChevronDown, CircleAlert, Copy, Link2, LoaderCircle, Mail, RefreshCw, Send, ShieldCheck, Trash2, X } from 'lucide-react'
 import { ApiError } from '../../api'
 import { Modal } from '../../shared/components/Modal'
+import { formatRoleLabel } from '../../shared'
 import { useAuthStore } from '../auth/stores/useAuthStore'
 import { canBoard, normalizeBoardRole } from '../board-permissions'
 import { InviteMembersTrigger } from './InviteMembersTrigger'
@@ -12,7 +13,7 @@ import './invitations.css'
 export function InviteMembersButton({ scope, name, role }: { scope: InvitationScope; name: string; role?: string }) {
   const userId = useAuthStore(state => state.user?.id)
   const [open, setOpen] = useState(false)
-  const canInvite = scope.type === 'board' ? canBoard(normalizeBoardRole(role), 'member:add') : role === 'Admin' || role === 'OWNER' || role === 'ADMIN'
+  const canInvite = scope.type === 'board' ? canBoard(normalizeBoardRole(role), 'member:add') : role === 'Owner' || role === 'Admin' || role === 'OWNER' || role === 'ADMIN'
   return <>
     <InviteMembersTrigger canInvite={canInvite} compact={scope.type === 'board'} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)} />
     {open && <InviteMembersModal key={`${scope.type}:${scope.id}:${userId}`} scope={scope} name={name} onClose={() => setOpen(false)} />}
@@ -22,6 +23,7 @@ export function InviteMembersButton({ scope, name, role }: { scope: InvitationSc
 export function InviteMembersModal({ scope, name, onClose }: { scope: InvitationScope; name: string; onClose: () => void }) {
   const user = useAuthStore(state => state.user)
   const [members, setMembers] = useState<ScopeMember[]>([])
+  const [guests, setGuests] = useState<Awaited<ReturnType<typeof invitationApi.workspaceMembers>>['guests']>([])
   const [pending, setPending] = useState<Invitation[]>([])
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -56,11 +58,13 @@ export function InviteMembersModal({ scope, name, onClose }: { scope: Invitation
   const load = useCallback(async () => {
     const version = ++loadVersion.current
     const target = { type: scopeType, id: scopeId }
-    const rows = await invitationApi.members(target)
+    const memberData = scopeType === 'workspace' ? await invitationApi.workspaceMembers(scopeId) : null
+    const rows = memberData?.members ?? await invitationApi.members(target)
     const mine = rows.find(member => member.id === useAuthStore.getState().user?.id)?.role
     const allowed = scopeType === 'board' ? canBoard(normalizeBoardRole(mine), 'member:add') : mine === 'OWNER' || mine === 'ADMIN'
     if (!mounted.current || version !== loadVersion.current) return
     setMembers(rows)
+    setGuests(memberData?.guests ?? [])
     if (allowed) {
       const invites = await invitationApi.list(target)
       if (mounted.current && version === loadVersion.current) setPending(invites)
@@ -100,7 +104,7 @@ export function InviteMembersModal({ scope, name, onClose }: { scope: Invitation
   const roleSelect = (value: string, label: string, onChange: (next: string) => void, options = roles) =>
     <span className="invitation-role-field">
       <select aria-label={label} value={value} onChange={event => onChange(event.target.value)} disabled={busy || loading}>
-        {options.map(option => <option key={option}>{option}</option>)}
+        {options.map(option => <option key={option} value={option}>{formatRoleLabel(option)}</option>)}
       </select>
       <ChevronDown aria-hidden="true" />
     </span>
@@ -116,7 +120,7 @@ export function InviteMembersModal({ scope, name, onClose }: { scope: Invitation
 
   return <Modal title={`Thành viên: ${name}`} onClose={onClose} initialFocusRef={emailRef} className="invitation-modal" hideHeader>
     <header className="invitation-header">
-      <div className="invitation-heading"><h2>Thành viên: {name}</h2></div>
+      <div className="invitation-heading"><h2>Thành viên: {name}{scope.type === 'workspace' && !loading ? ` · ${members.length} thành viên${guests.length ? ` · ${guests.length} khách` : ''}` : ''}</h2></div>
       <div className="invitation-header-actions">
         <button type="button" className="invitation-icon-button" aria-label="Tải lại" title="Tải lại" disabled={busy || loading}
           onClick={() => void run(async () => { await load(); setDenied(false) })}><RefreshCw aria-hidden="true" /></button>
@@ -138,7 +142,7 @@ export function InviteMembersModal({ scope, name, onClose }: { scope: Invitation
           setEmails(''); setNotice('Đã tiếp nhận lời mời và đưa email vào hàng đợi gửi.'); await refresh()
         }) }}>
           <label className="invitation-field-label" htmlFor="invitation-emails">Email (tối đa 50)</label>
-          <textarea id="invitation-emails" ref={emailRef} value={emails} onChange={event => setEmails(event.target.value)} disabled={busy} rows={3} placeholder="one@example.invalid, two@example.invalid" />
+          <textarea id="invitation-emails" ref={emailRef} value={emails} onChange={event => setEmails(event.target.value)} disabled={busy} rows={3} placeholder="ten@congty.com, ban@congty.com" />
           <div className="invitation-compose-actions">
             <div className="invitation-role-choice"><span className="invitation-field-label invitation-role-label">Vai trò</span>{roleSelect(role, 'Vai trò lời mời', next => setRole(next as InviteRole))}</div>
             <button type="submit" className="invitation-button invitation-button--primary" disabled={busy || loading}><Send aria-hidden="true" />Gửi lời mời</button>
@@ -181,9 +185,16 @@ export function InviteMembersModal({ scope, name, onClose }: { scope: Invitation
               <button type="button" className="invitation-icon-button invitation-icon-button--danger invitation-icon-button--text-label" title={`Xóa khỏi ${scope.type === 'board' ? 'Board' : 'Workspace'}`} aria-label={`Xóa khỏi ${scope.type === 'board' ? 'Board' : 'Workspace'}`} disabled={busy} onClick={event => { confirmationOrigin.current = event.currentTarget; setConfirmation({ kind: 'member', id: member.id, name: member.email }) }}>
                 <Trash2 aria-hidden="true" />Xóa khỏi {scope.type === 'board' ? 'Board' : 'Workspace'}
               </button>
-            </div> : <span className="invitation-role-badge"><ShieldCheck aria-hidden="true" />{member.role}{member.id === user?.id && <span className="invitation-self">Bạn</span>}</span>}
+            </div> : <span className="invitation-role-badge"><ShieldCheck aria-hidden="true" />{formatRoleLabel(member.role)}{member.id === user?.id && <span className="invitation-self">Bạn</span>}</span>}
         </li>)}</ul>
       </section>
+      {scope.type === 'workspace' && canInvite && guests.length > 0 && <section aria-label="Khách"><h3>Khách <span className="invitation-count">({guests.length})</span></h3>
+        <ul className="invitation-list">{guests.map(guest => <li key={guest.id} className="invitation-list-row">
+          <div className="invitation-person"><span className="invitation-avatar" aria-hidden="true">{guest.fullName.charAt(0).toUpperCase()}</span>
+            <div className="invitation-identity"><strong>{guest.fullName}</strong><p>{guest.boards.map(board => `${board.name} (${formatRoleLabel(board.role)})`).join(' · ')}</p></div>
+          </div>
+        </li>)}</ul>
+      </section>}
       {canInvite && <section aria-label="Lời mời đang chờ"><h3>Lời mời đang chờ {!loading && !error && <span className="invitation-count">({pending.length})</span>}</h3>
         {!loading && !error && !pending.length && <p className="invitation-empty">Không có lời mời đang chờ.</p>}
         <ul className="invitation-list">{pending.map(invite => <li key={invite.id} className="invitation-list-row">

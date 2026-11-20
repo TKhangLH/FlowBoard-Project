@@ -25,8 +25,8 @@ vi.mock('./features/invitations/InvitationDestination', () => ({
 }))
 vi.mock('./features/invitations/InvitationPage', () => ({
   InvitationPage: ({ onAccepted, onCancel }: { onAccepted: (accepted: AcceptedInvitation) => void; onCancel: () => void }) => <>
-    <button onClick={() => onAccepted({ scopeType: 'board', scopeId: fixture.scopeId, role: 'Member' })}>Accept board fixture</button>
-    <button onClick={() => onAccepted({ scopeType: 'workspace', scopeId: fixture.scopeId, role: 'MEMBER' })}>Accept workspace fixture</button>
+    <button onClick={() => onAccepted({ scopeType: 'board', scopeId: fixture.scopeId, name: 'Fixture Board', role: 'Member' })}>Accept board fixture</button>
+    <button onClick={() => onAccepted({ scopeType: 'workspace', scopeId: fixture.scopeId, name: 'Fixture Workspace', role: 'MEMBER' })}>Accept workspace fixture</button>
     <button onClick={onCancel}>Cancel invite fixture</button>
   </>,
 }))

@@ -62,6 +62,9 @@ export function createInvitationService(pool: Pick<Pool, 'connect'>, config: Ema
     if (!idSchema.safeParse(inviteId).success) throw missing();
     const row = (await client.query<Invitation>(`SELECT ${columns} FROM invitations WHERE id=$1 AND ${tables(scope).key}=$2 FOR UPDATE`, [inviteId, scope.id])).rows[0];
     if (!row) throw missing();
+    if (row.status === 'revoked') throw new InvitationError(410, 'Lời mời đã bị thu hồi. Hãy liên hệ người mời để nhận liên kết mới.', 'INVITATION_REVOKED');
+    if (row.status === 'accepted') throw new InvitationError(410, 'Lời mời đã được sử dụng.', 'INVITATION_ALREADY_USED');
+    if (row.expiresAt.getTime() <= now().getTime()) throw new InvitationError(410, 'Lời mời đã hết hạn. Hãy liên hệ người mời để gửi lại lời mời.', 'INVITATION_EXPIRED');
     if (!validInvitation(row, now())) throw invalidInvitation();
     return row;
   }
@@ -130,23 +133,35 @@ export function createInvitationService(pool: Pick<Pool, 'connect'>, config: Ema
     async preview(token: string) {
       return transaction(async client => {
         const invite = await findToken(client, token);
-        if (!validInvitation(invite, now())) throw invalidInvitation();
+        if (invite.status === 'revoked') throw new InvitationError(410, 'Lời mời đã bị thu hồi. Hãy liên hệ người mời để nhận liên kết mới.', 'INVITATION_REVOKED');
+        if (invite.status !== 'accepted' && invite.expiresAt.getTime() <= now().getTime()) throw new InvitationError(410, 'Lời mời đã hết hạn. Hãy liên hệ người mời để gửi lại lời mời.', 'INVITATION_EXPIRED');
+        if (invite.status !== 'pending' && invite.status !== 'accepted') throw invalidInvitation();
         const scope = scopeOf(invite);
         const resource = (await client.query(`SELECT name FROM ${tables(scope).resource} WHERE id=$1`, [scope.id])).rows[0];
         if (!resource) throw invalidInvitation();
-        return { scopeType: scope.type, name: resource.name, role: invite.role, expiresAt: invite.expiresAt, requiresAuth: true };
+        return { scopeType: scope.type, name: resource.name, role: invite.role, expiresAt: invite.expiresAt, requiresAuth: true, alreadyAccepted: invite.status === 'accepted' };
       });
     },
     async accept(token: string, actor: string) {
       return transaction(async client => {
         const found = await findToken(client, token); const scope = scopeOf(found);
-        await lockScope(client, scope);
-        const invite = await lockInvitation(client, scope, found.id);
+        const resource = await lockScope(client, scope);
+        const inviteRow = (await client.query<Invitation>(`SELECT ${columns} FROM invitations WHERE id=$1 AND ${tables(scope).key}=$2 FOR UPDATE`, [found.id, scope.id])).rows[0];
+        if (!inviteRow) throw missing();
+        const invite = inviteRow;
         const user = (await client.query('SELECT email FROM users WHERE id=$1', [actor])).rows[0];
         if (!user) throw new InvitationError(401, 'Unauthorized');
-        if (invite.kind === 'email' && user.email.trim().toLowerCase() !== invite.email) throw forbidden();
+        if (invite.kind === 'email' && user.email.trim().toLowerCase() !== invite.email) throw new InvitationError(403,
+          'Lời mời được gửi đến email khác. Hãy đăng nhập đúng tài khoản nhận lời mời hoặc liên hệ người mời.', 'INVITATION_ACCOUNT_MISMATCH');
         if (!linkInviteSchema(scope.type).safeParse({ role: invite.role }).success) throw invalidInvitation();
         const t = tables(scope);
+        const previousAcceptance = (await client.query('SELECT 1 FROM invitation_acceptances WHERE invitation_id=$1 AND accepted_by_user_id=$2', [invite.id, actor])).rows.length > 0;
+        if (previousAcceptance) {
+          const membership = (await client.query(`SELECT role FROM ${t.members} WHERE ${t.key}=$1 AND user_id=$2`, [scope.id, actor])).rows[0];
+          if (!membership) throw invalidInvitation();
+          return { scopeType: scope.type, scopeId: scope.id, name: resource.name, role: membership.role };
+        }
+        if (!validInvitation(invite, now())) throw invalidInvitation();
         await client.query(`INSERT INTO ${t.members} (${t.key},user_id,role) VALUES ($1,$2,$3)
           ON CONFLICT (${t.key},user_id) DO NOTHING`, [scope.id, actor, invite.role]);
         const membership = (await client.query(`SELECT role FROM ${t.members} WHERE ${t.key}=$1 AND user_id=$2`, [scope.id, actor])).rows[0];
@@ -154,7 +169,7 @@ export function createInvitationService(pool: Pick<Pool, 'connect'>, config: Ema
         await client.query(`INSERT INTO invitation_acceptances (invitation_id,accepted_by_user_id,accepted_at)
           VALUES ($1,$2,$3) ON CONFLICT (invitation_id,accepted_by_user_id) DO NOTHING`, [invite.id, actor, current]);
         if (invite.kind === 'email') await client.query("UPDATE invitations SET status='accepted',accepted_at=$2,updated_at=$2 WHERE id=$1", [invite.id, current]);
-        return { scopeType: scope.type, scopeId: scope.id, role: membership.role };
+        return { scopeType: scope.type, scopeId: scope.id, name: resource.name, role: membership.role };
       });
     },
   };

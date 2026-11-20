@@ -14,6 +14,7 @@ interface MockWorkspace {
   updatedAt: string
   role: 'OWNER' | 'ADMIN' | 'MEMBER'
   memberCount: number
+  guestCount?: number
 }
 
 interface MockChecklistItem {
@@ -84,6 +85,7 @@ const mockWorkspaces: MockWorkspace[] = [
     updatedAt: '2026-10-25T08:00:00.000Z',
     role: 'OWNER',
     memberCount: 3,
+    guestCount: 1,
   },
   {
     id: 'ws-default-2',
@@ -95,6 +97,7 @@ const mockWorkspaces: MockWorkspace[] = [
     updatedAt: '2026-10-27T10:00:00.000Z',
     role: 'MEMBER',
     memberCount: 2,
+    guestCount: 0,
   },
 ]
 
@@ -296,6 +299,38 @@ export async function mockApiRequest(path: string, init: RequestInit): Promise<R
     return successResponse(null, 200, 'Đăng xuất thành công.')
   }
 
+  // [PBI-044] Email Verification Mock Endpoints
+  if (
+    (url.pathname === '/api/auth/verify-email' || url.pathname === '/auth/verify-email') &&
+    method === 'POST'
+  ) {
+    const body = parseBody(init.body)
+    const token = isRecord(body) && typeof body.token === 'string' ? body.token.trim() : ''
+    if (!token || token === 'invalid-token' || token === 'expired-token') {
+      return errorResponse(
+        'VALIDATION_ERROR',
+        'Token xác minh email không hợp lệ hoặc đã hết hạn.',
+        400
+      )
+    }
+    const { useAuthStore } = await import('../features/auth/stores/useAuthStore')
+    const currentUser = useAuthStore.getState().user ?? mockUser
+    useAuthStore.setState({ user: { ...currentUser, isEmailVerified: true } })
+    return successResponse({ verified: true }, 200, 'Xác minh email thành công.')
+  }
+
+  if (
+    (url.pathname === '/api/auth/resend-verification' ||
+      url.pathname === '/auth/resend-verification') &&
+    method === 'POST'
+  ) {
+    return successResponse(
+      null,
+      200,
+      'Nếu tài khoản chưa xác minh, chúng tôi đã gửi lại liên kết xác minh đến email của bạn.'
+    )
+  }
+
   // [PBI-043] User Profile Mock Endpoints
   if (url.pathname === '/api/users/me' && method === 'GET') {
     const { useAuthStore } = await import('../features/auth/stores/useAuthStore')
@@ -403,7 +438,7 @@ export async function mockApiRequest(path: string, init: RequestInit): Promise<R
   }
 
   if (url.pathname === '/api/workspaces' && method === 'GET') {
-    return successResponse(mockWorkspaces, 200, 'Lấy danh sách Workspace thành công')
+    return successResponse({ memberWorkspaces: mockWorkspaces, guestWorkspaces: [] }, 200, 'Lấy danh sách Workspace thành công')
   }
 
   if (url.pathname === '/api/workspaces' && method === 'POST') {
@@ -427,6 +462,7 @@ export async function mockApiRequest(path: string, init: RequestInit): Promise<R
       updatedAt: now,
       role: 'OWNER',
       memberCount: 1,
+      guestCount: 0,
     }
     mockWorkspaces.unshift(workspace)
     return successResponse(workspace, 201, 'Tạo Workspace thành công')

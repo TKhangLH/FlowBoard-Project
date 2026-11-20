@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from 'react'
 import { Plus, Briefcase, LogOut, CheckCircle2, ArrowLeft, Layout } from 'lucide-react'
-import { useAuthStore } from '../../auth'
-import { AppHeader, PageContainer, PageHeading } from '../../../shared'
+import { useAuthStore, EmailVerificationBanner } from '../../auth'
+import { AppHeader, PageContainer, PageHeading, formatRoleLabel } from '../../../shared'
 import { useWorkspaceStore } from '../stores/useWorkspaceStore'
 import { WorkspaceCard } from '../components/WorkspaceCard'
 import { CreateWorkspaceModal } from '../components/CreateWorkspaceModal'
@@ -25,6 +25,7 @@ export function WorkspacePage({ initialWorkspaceId }: { initialWorkspaceId?: str
   const logout = useAuthStore((state) => state.logout)
 
   const workspaces = useWorkspaceStore((state) => state.workspaces)
+  const guestWorkspaces = useWorkspaceStore((state) => state.guestWorkspaces)
   const fetchWorkspaces = useWorkspaceStore((state) => state.fetchWorkspaces)
   const isWorkspaceLoading = useWorkspaceStore((state) => state.isLoading)
   const workspaceError = useWorkspaceStore((state) => state.errorMessage)
@@ -40,7 +41,11 @@ export function WorkspacePage({ initialWorkspaceId }: { initialWorkspaceId?: str
 
   const [isWorkspaceModalOpen, setIsWorkspaceModalOpen] = useState(false)
   const [isBoardModalOpen, setIsBoardModalOpen] = useState(false)
-  const [successBanner, setSuccessBanner] = useState<string | null>(null)
+  const [successBanner, setSuccessBanner] = useState<string | null>(() => {
+    const notice = sessionStorage.getItem('flowboard.invitation.notice')
+    if (notice) sessionStorage.removeItem('flowboard.invitation.notice')
+    return notice
+  })
 
   const [archivedBoards, setArchivedBoards] = useState<ArchivedBoard[]>([])
   const [isArchivedLoading, setIsArchivedLoading] = useState(false)
@@ -80,6 +85,12 @@ export function WorkspacePage({ initialWorkspaceId }: { initialWorkspaceId?: str
   useEffect(() => {
     void fetchWorkspaces()
   }, [fetchWorkspaces])
+
+  useEffect(() => {
+    if (!successBanner) return
+    const timer = window.setTimeout(() => setSuccessBanner(null), 5000)
+    return () => window.clearTimeout(timer)
+  }, [successBanner])
 
   useEffect(() => {
     if (selectedWorkspace) {
@@ -156,7 +167,7 @@ export function WorkspacePage({ initialWorkspaceId }: { initialWorkspaceId?: str
 
   const handleWorkspaceCreated = (newWorkspace: Workspace) => {
     setSuccessBanner(
-      `Đã tạo thành công Không gian làm việc "${newWorkspace.name}"! Bạn đã được cấp quyền Admin.`
+      `Đã tạo thành công Không gian làm việc "${newWorkspace.name}"! Bạn là Owner.`
     )
     setTimeout(() => setSuccessBanner(null), 5000)
   }
@@ -237,6 +248,8 @@ export function WorkspacePage({ initialWorkspaceId }: { initialWorkspaceId?: str
           </button>
         </div>
       </AppHeader>
+
+      <EmailVerificationBanner />
 
       <PageContainer width={containerWidth} className="flex-1">
         {successBanner && (
@@ -435,7 +448,7 @@ export function WorkspacePage({ initialWorkspaceId }: { initialWorkspaceId?: str
                 </p>
               )}
 
-              {isWorkspaceLoading && workspaces.length === 0 ? (
+              {isWorkspaceLoading && workspaces.length === 0 && guestWorkspaces.length === 0 ? (
                 <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
                   {[1, 2, 3].map((index) => (
                     <div
@@ -448,7 +461,7 @@ export function WorkspacePage({ initialWorkspaceId }: { initialWorkspaceId?: str
                     />
                   ))}
                 </div>
-              ) : workspaces.length === 0 ? (
+              ) : workspaces.length === 0 && guestWorkspaces.length === 0 ? (
                 <div
                   className="flex flex-col items-center justify-center rounded-2xl border border-dashed px-4 py-16 text-center"
                   style={{ borderColor: 'var(--clr-border)' }}
@@ -477,17 +490,23 @@ export function WorkspacePage({ initialWorkspaceId }: { initialWorkspaceId?: str
                     <span>Tạo Workspace đầu tiên</span>
                   </button>
                 </div>
-              ) : (
-                <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-                  {workspaces.map((workspace) => (
-                    <WorkspaceCard
-                      key={workspace.id}
-                      workspace={workspace}
-                      onSelect={selectWorkspace}
-                    />
-                  ))}
-                </div>
-              )}
+              ) : <>
+                {workspaces.length > 0 && <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+                  {workspaces.map((workspace) => <WorkspaceCard key={workspace.id} workspace={workspace} onSelect={selectWorkspace} />)}
+                </div>}
+                {guestWorkspaces.length > 0 && <section className="mt-10" aria-label="Không gian làm việc của khách">
+                  <h2 className="mb-4 text-sm font-semibold uppercase tracking-wider" style={{ color: 'var(--clr-text-muted)' }}>Không gian làm việc của khách</h2>
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+                    {guestWorkspaces.map(workspace => <section key={workspace.id} className="rounded-xl border p-4" style={{ backgroundColor: 'var(--clr-surface-page)', borderColor: 'var(--clr-border)' }}>
+                      <h3 className="mb-3 font-semibold" style={{ color: 'var(--clr-text)' }}>{workspace.name}</h3>
+                      <ul className="space-y-2">{workspace.boards.map(board => <li key={board.id} className="flex items-center justify-between gap-3 text-sm">
+                        <button type="button" className="truncate text-left text-indigo-400 hover:underline" onClick={() => { window.history.pushState(null, '', `/boards/${board.id}`); window.dispatchEvent(new PopStateEvent('popstate')) }}>{board.name}</button>
+                        <span className="shrink-0 rounded-full border px-2 py-0.5 text-xs" style={{ borderColor: 'var(--clr-border)', color: 'var(--clr-text-muted)' }}>{formatRoleLabel(board.role)}</span>
+                      </li>)}</ul>
+                    </section>)}
+                  </div>
+                </section>}
+              </>}
             </div>
 
             <CreateWorkspaceModal

@@ -1,4 +1,4 @@
-import { useAuthStore, LoginPage, PasswordRecoveryPage } from './features/auth'
+import { useAuthStore, LoginPage, PasswordRecoveryPage, VerifyEmailPage } from './features/auth'
 import { WorkspacePage } from './features/workspaces'
 import { BoardLayoutPreview } from './features/boards'
 import { ProfilePage } from './features/profile'
@@ -8,6 +8,7 @@ import { InvitationPage } from './features/invitations/InvitationPage'
 import { InvitationDestination } from './features/invitations/InvitationDestination'
 import { captureInvitation, clearInvitation } from './features/invitations/invitationNavigation'
 import type { AcceptedInvitation } from './features/invitations/invitationApi'
+import { useWorkspaceStore } from './features/workspaces/stores/useWorkspaceStore'
 
 const showBoardPreview =
   import.meta.env.DEV && new URLSearchParams(window.location.search).get('preview') === 'boards'
@@ -42,6 +43,8 @@ function App() {
   const destination = path.match(/^\/(boards|workspaces)\/([0-9a-f-]{36})$/i)
   const acceptInvitation = (accepted: AcceptedInvitation) => {
     const destinationPath = `/${accepted.scopeType === 'board' ? 'boards' : 'workspaces'}/${accepted.scopeId}`
+    sessionStorage.setItem('flowboard.invitation.notice', `Bạn đã tham gia ${accepted.name}`)
+    void useWorkspaceStore.getState().fetchWorkspaces()
     window.history.replaceState(null, '', destinationPath)
     setLocationPath(destinationPath)
     setInvitation(null)
@@ -55,6 +58,8 @@ function App() {
             onCancel={() => { clearInvitation(); window.history.replaceState(null, '', '/'); setLocationPath('/'); setInvitation(null) }} />
       : isAuthenticated && destination
         ? <InvitationDestination key={`${destination[1]}:${destination[2]}`} scope={{ type: destination[1].toLowerCase() === 'boards' ? 'board' : 'workspace', id: destination[2] }} />
+      : path === '/verify-email'
+        ? <VerifyEmailPage />
       : path === '/profile'
         ? isAuthenticated
           ? <ProfilePage onBack={() => navigateTo('/')} />
