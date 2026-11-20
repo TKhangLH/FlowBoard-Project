@@ -27,9 +27,9 @@ export function createEmailService(queue: EmailQueue, config: EmailConfig,
           maxAttempts: config.maxAttempts });
         log({ event: 'email_accepted', jobId, type: command.type });
         return { jobId, status: 'accepted' };
-      } catch {
+      } catch (error) {
         log({ event: 'email_enqueue_failed', code: 'QUEUE_UNAVAILABLE' });
-        throw new Error('Email enqueue failed');
+        throw new Error('Email enqueue failed', { cause: error });
       }
     },
   };

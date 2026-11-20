@@ -296,7 +296,14 @@ export async function buildApp(options: {
   }
   const emailVerification = options.emailVerificationRepo
     ? createEmailVerification(options.emailVerificationRepo, now,
-      event => app.log.error({ event }, 'Email verification issue failed'))
+      (event, failure) => {
+        const details = { event, ...failure };
+        if (event === 'email_verification_verify_rejected') {
+          app.log.warn(details, 'Email verification token rejected');
+        } else {
+          app.log.error(details, 'Email verification operation failed');
+        }
+      })
     : undefined;
   if (emailVerification) {
     for (const prefix of ['/api/auth', '/auth']) {

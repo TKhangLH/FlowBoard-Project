@@ -1,4 +1,4 @@
-import { useAuthStore, LoginPage, PasswordRecoveryPage } from './features/auth'
+import { useAuthStore, LoginPage, PasswordRecoveryPage, VerifyEmailPage } from './features/auth'
 import { WorkspacePage } from './features/workspaces'
 import { BoardLayoutPreview } from './features/boards'
 import { ProfilePage } from './features/profile'
@@ -39,6 +39,8 @@ function App() {
     ? <PasswordRecoveryPage key="forgot" mode="forgot" />
     : path === '/reset-password'
       ? <PasswordRecoveryPage key="reset" mode="reset" onResetSuccess={handlePasswordReset} />
+      : path === '/verify-email'
+        ? <VerifyEmailPage />
       : path === '/profile'
         ? isAuthenticated
           ? <ProfilePage onBack={() => navigateTo('/')} />
