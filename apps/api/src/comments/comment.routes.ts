@@ -12,6 +12,7 @@ import {
 } from './comment.schema.js';
 
 import type { EmailNotificationService } from '../email-notifications/contracts.js';
+import { notificationRecipients } from './mention.js';
 
 export interface CommentRoutesOptions {
   service: CommentService;
@@ -111,6 +112,17 @@ export async function commentRoutes(
         result.content,
         request.userId!,
       );
+
+      const mentionedUserIds = notificationRecipients(result.mentions ?? [], request.userId!);
+      if (mentionedUserIds.length > 0) {
+        await emailNotificationService.notifyCommentMention(
+          paramsParsed.data.cardId,
+          result.id,
+          result.content,
+          mentionedUserIds,
+          request.userId!,
+        );
+      }
     }
 
     return reply.code(201).send({ data: result });

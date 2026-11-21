@@ -40,7 +40,7 @@ export function resolveMentions(content: string, members: MentionMember[], selec
   return mentions;
 }
 
-/** Future PBI-050 can consume this policy; PBI-049 does not send notifications. */
+/** PBI-050 uses this policy to target active mentioned members other than the actor. */
 export function notificationRecipients(mentions: MentionDto[], actorId: string): string[] {
   return [...new Set(mentions.filter(mention => mention.isActive && mention.userId && mention.userId !== actorId)
     .map(mention => mention.userId!))];

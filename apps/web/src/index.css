@@ -118,6 +118,8 @@
 .light .profile-page .text-gray-300 { color: var(--clr-text-secondary); }
 .light .profile-page :is(.text-gray-400, .text-gray-500) { color: var(--clr-text-muted); }
 .light .profile-page :is(.border-gray-800, .border-gray-800\/80) { border-color: var(--clr-border); }
+.light .profile-page .profile-notification__list { background-color: #e5e7eb; }
+.light .profile-page .profile-notification__option:hover { background-color: #dbe1e8; }
 .light .profile-page [role='alert'] { border-color: #fecaca; background-color: #fef2f2; color: #991b1b; }
 .light .profile-page [role='alert'] :is(.text-red-400, .text-red-200) { color: #b91c1c; }
 

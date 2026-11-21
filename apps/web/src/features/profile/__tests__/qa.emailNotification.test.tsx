@@ -91,9 +91,9 @@ describe('[QA Independent Acceptance Test Suite] [PBI-050] Cài đặt thông b�
       const saveBtn = screen.getByRole('button', { name: 'Lưu thay đổi' }) as HTMLButtonElement
       const switchAssigned = screen.getByRole('switch', { name: 'Khi tôi được gán vào thẻ' })
 
-      // Bước 1: Ban đầu chưa thay đổi -> nút Lưu disabled, thông báo đã đồng bộ
+      // Bước 1: Ban đầu chưa thay đổi -> nút Lưu disabled, không hiện trạng thái đồng bộ
       expect(saveBtn.disabled).toBe(true)
-      expect(screen.getByText('Cài đặt đã được đồng bộ')).toBeDefined()
+      expect(screen.queryByText('Cài đặt đã được đồng bộ')).toBeNull()
 
       // Bước 2: Người dùng gạt tắt -> nút Lưu được kích hoạt (enabled)
       fireEvent.click(switchAssigned)
@@ -105,7 +105,7 @@ describe('[QA Independent Acceptance Test Suite] [PBI-050] Cài đặt thông b�
       fireEvent.click(switchAssigned)
       expect(switchAssigned.getAttribute('aria-checked')).toBe('true')
       expect(saveBtn.disabled).toBe(true)
-      expect(screen.getByText('Cài đặt đã được đồng bộ')).toBeDefined()
+      expect(screen.queryByText('Cài đặt đã được đồng bộ')).toBeNull()
     })
   })
 

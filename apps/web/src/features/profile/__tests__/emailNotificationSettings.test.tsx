@@ -44,7 +44,7 @@ describe('[PBI-050] FE: Cài đặt thông báo qua Email (email_notification.fe
     // Ban đầu chưa thay đổi gì nên nút lưu bị disabled
     const saveButton = screen.getByRole('button', { name: 'Lưu thay đổi' })
     expect((saveButton as HTMLButtonElement).disabled).toBe(true)
-    expect(screen.getByText('Cài đặt đã được đồng bộ')).toBeDefined()
+    expect(screen.queryByText('Cài đặt đã được đồng bộ')).toBeNull()
   })
 
   it('Scenario 2: Người dùng có thể tắt thông báo khi được gán vào thẻ và lưu thành công', async () => {

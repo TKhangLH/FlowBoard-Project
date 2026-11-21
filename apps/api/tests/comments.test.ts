@@ -8,6 +8,8 @@ import {
   type CommentRepository,
 } from '../src/comments/comment.contracts.js';
 import { createTokens } from '../src/tokens.js';
+import type { EmailNotificationService } from '../src/email-notifications/contracts.js';
+import type { MentionSelection } from '../src/comments/mention.js';
 import { config, fixtureUser, MemoryRepository } from './helpers.js';
 
 const apps: FastifyInstance[] = [];
@@ -17,6 +19,7 @@ afterEach(async () => {
 
 interface FixtureOptions {
   callerRole?: 'Admin' | 'Member' | 'Observer' | null;
+  emailNotificationService?: EmailNotificationService;
 }
 
 async function createFixture(options: FixtureOptions = { callerRole: 'Member' }) {
@@ -108,7 +111,7 @@ async function createFixture(options: FixtureOptions = { callerRole: 'Member' })
       });
     }),
 
-    createComment: vi.fn(async (targetCardId, content, callerId) => {
+    createComment: vi.fn(async (targetCardId, content, callerId, selections?: MentionSelection[]) => {
       if (targetCardId !== cardId) {
         throw new CommentError(404, 'CARD_NOT_FOUND', 'Không tìm thấy thẻ.');
       }
@@ -148,6 +151,11 @@ async function createFixture(options: FixtureOptions = { callerRole: 'Member' })
           avatarUrl: null,
           initials: getInitials(u.fullName || u.email),
         },
+        mentions: (selections ?? []).map(selection => ({
+          ...selection,
+          displayName: content.slice(selection.start + 1, selection.end),
+          isActive: selection.userId !== null,
+        })),
       };
     }),
 
@@ -218,6 +226,7 @@ async function createFixture(options: FixtureOptions = { callerRole: 'Member' })
     config: settings,
     repo: authRepo,
     commentRepo: repo,
+    emailNotificationService: options.emailNotificationService,
     now,
     passwords: { hash: async () => 'unused', verify: async () => false },
   });
@@ -275,6 +284,45 @@ describe('[PBI-018] Tính năng Bình luận (Comments) trong thẻ', () => {
       expect(json.data.author.initials).toBe('MU');
       expect(json.data.createdAt).toBeDefined();
       expect(json.data.updatedAt).toBeDefined();
+    });
+
+    it('gửi email mention cho thành viên được nhắc, không gửi mention cho người thực hiện', async () => {
+      const notifyCardComment = vi.fn(async () => {});
+      const notifyCommentMention = vi.fn(async () => {});
+      const emailNotificationService = {
+        notifyCardComment,
+        notifyCommentMention,
+      } as unknown as EmailNotificationService;
+      const fixture = await createFixture({ emailNotificationService });
+      const content = '@Other Member @Member User';
+
+      const res = await fixture.app.inject({
+        method: 'POST',
+        url: `/api/cards/${fixture.cardId}/comments`,
+        headers: { authorization: `Bearer ${fixture.users.caller.token}` },
+        payload: {
+          content,
+          mentions: [
+            { userId: fixture.users.otherMember.id, start: 0, end: 13 },
+            { userId: fixture.users.caller.id, start: 14, end: 26 },
+          ],
+        },
+      });
+
+      expect(res.statusCode).toBe(201);
+      expect(notifyCardComment).toHaveBeenCalledWith(
+        fixture.cardId,
+        res.json().data.id,
+        content,
+        fixture.users.caller.id,
+      );
+      expect(notifyCommentMention).toHaveBeenCalledWith(
+        fixture.cardId,
+        res.json().data.id,
+        content,
+        [fixture.users.otherMember.id],
+        fixture.users.caller.id,
+      );
     });
   });
 

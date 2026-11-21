@@ -197,21 +197,23 @@ export function EmailNotificationSettingsSection({
         </div>
       ) : (
         <form onSubmit={handleSave} className="space-y-4">
-          <div className="divide-y divide-gray-800/60 rounded-xl border border-gray-800 bg-gray-900/40">
+          <div className="profile-notification__list divide-y divide-gray-800/60 rounded-xl border border-gray-800 bg-gray-900/40">
             {NOTIFICATION_OPTIONS.map((opt) => {
               const checked = draftSettings[opt.key]
               return (
                 <div
                   key={opt.key}
-                  className="flex items-center justify-between p-4 transition-colors hover:bg-gray-800/30"
+                  className="profile-notification__option flex items-center justify-between p-4 transition-colors hover:bg-gray-800/30"
                 >
                   <div className="pr-4">
-                    <label
-                      htmlFor={`notification-switch-${opt.key}`}
-                      className="block text-sm font-medium text-gray-200 cursor-pointer"
+                    <button
+                      type="button"
+                      disabled={isSaving || isLoading}
+                      onClick={() => handleToggle(opt.key)}
+                      className="block text-left text-sm font-medium text-gray-200 cursor-pointer disabled:cursor-not-allowed"
                     >
                       {opt.title}
-                    </label>
+                    </button>
                     <p className="text-xs text-gray-400 mt-0.5">{opt.description}</p>
                   </div>
 
@@ -239,11 +241,8 @@ export function EmailNotificationSettingsSection({
             })}
           </div>
 
-          <div className="flex items-center justify-between pt-2">
-            <span className="text-xs text-gray-500">
-              {isDirty ? 'Có thay đổi chưa lưu' : 'Cài đặt đã được đồng bộ'}
-            </span>
-
+          <div className={`flex items-center pt-2 ${isDirty ? 'justify-between' : 'justify-end'}`}>
+            {isDirty && <span className="text-xs text-gray-500">Có thay đổi chưa lưu</span>}
             <button
               type="submit"
               disabled={!isDirty || isSaving || isLoading}
