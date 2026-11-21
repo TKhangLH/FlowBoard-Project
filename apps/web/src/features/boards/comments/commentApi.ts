@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { apiRequest, ApiError } from '../../../api'
 import { useAuthStore } from '../../auth/stores/useAuthStore'
-import { cardCommentSchema, commentRequestSchema, type CardCommentDto, type CommentDeleteResponseDto } from './comment'
+import { cardCommentSchema, commentRequestSchema, mentionSuggestionSchema, type MentionSelection, type MentionSuggestion, type CardCommentDto, type CommentDeleteResponseDto } from './comment'
+import { trimMentionDraft } from './mention'
 
 function readData<T>(schema: z.ZodType<T>, response: unknown): T {
   const parsed = z.object({ data: schema }).safeParse(response)
@@ -14,6 +15,7 @@ function readData<T>(schema: z.ZodType<T>, response: unknown): T {
 // A logout/login cycle must invalidate old requests even for the same user/token.
 // Refreshing this session's access token does not start a new session.
 let sessionRevision = 0
+export const getCommentSessionRevision = () => sessionRevision
 let refreshingToken = false
 useAuthStore.subscribe((state, previous) => {
   if (state.user !== previous.user || state.isAuthenticated !== previous.isAuthenticated
@@ -56,6 +58,13 @@ async function requestComments(path: string, init: RequestInit): Promise<unknown
 }
 
 export const commentApi = {
+  async getMentionSuggestions(cardId: string, query: string, signal?: AbortSignal): Promise<MentionSuggestion[]> {
+    const response = await requestComments(
+      `/api/cards/${encodeURIComponent(cardId)}/mention-suggestions?q=${encodeURIComponent(query)}`,
+      { method: 'GET', signal },
+    )
+    return readData(z.array(mentionSuggestionSchema), response)
+  },
   async getCardComments(cardId: string): Promise<CardCommentDto[]> {
     const response = await requestComments(
       `/api/cards/${encodeURIComponent(cardId)}/comments`,
@@ -64,8 +73,8 @@ export const commentApi = {
     return readData(z.array(cardCommentSchema), response)
   },
 
-  async createComment(cardId: string, content: string): Promise<CardCommentDto> {
-    const body = commentRequestSchema.parse({ content })
+  async createComment(cardId: string, content: string, mentions?: MentionSelection[]): Promise<CardCommentDto> {
+    const body = commentRequestSchema.parse(mentions ? trimMentionDraft({ content, mentions }) : { content })
     const response = await requestComments(
       `/api/cards/${encodeURIComponent(cardId)}/comments`,
       {
@@ -77,8 +86,8 @@ export const commentApi = {
     return readData(cardCommentSchema, response)
   },
 
-  async updateComment(commentId: string, content: string): Promise<CardCommentDto> {
-    const body = commentRequestSchema.parse({ content })
+  async updateComment(commentId: string, content: string, mentions?: MentionSelection[]): Promise<CardCommentDto> {
+    const body = commentRequestSchema.parse(mentions ? trimMentionDraft({ content, mentions }) : { content })
     const response = await requestComments(
       `/api/comments/${encodeURIComponent(commentId)}`,
       {

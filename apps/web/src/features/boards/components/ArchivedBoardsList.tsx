@@ -20,13 +20,16 @@ export function ArchivedBoardsList({
   const [isExpanded, setIsExpanded] = useState(true)
 
   return (
-    <section className="mt-10 rounded-2xl border border-gray-800 bg-[#0d131f] p-5">
+    <section
+      className="mt-10 rounded-2xl border border-gray-800 bg-[var(--clr-surface-page)] p-5"
+      style={{ borderColor: 'var(--clr-border)' }}
+    >
       {/* Header / Toggle */}
       <div className="flex items-center justify-between">
         <button
           type="button"
           onClick={() => setIsExpanded(!isExpanded)}
-          className="flex items-center gap-2.5 text-left text-sm font-semibold uppercase tracking-wider text-gray-300 hover:text-white transition-colors"
+          className="flex items-center gap-2.5 text-left text-sm font-semibold uppercase tracking-wider text-[var(--clr-text-secondary)] hover:text-[var(--clr-text)] transition-colors"
           aria-expanded={isExpanded}
         >
           {isExpanded ? (
@@ -56,7 +59,7 @@ export function ArchivedBoardsList({
               Đang tải danh sách Board đã lưu trữ...
             </div>
           ) : archivedBoards.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-gray-800/80 px-4 py-8 text-center text-sm text-gray-400">
+            <div className="rounded-xl border border-dashed border-[var(--clr-border-subtle)] px-4 py-8 text-center text-sm text-[var(--clr-text-muted)]">
               Chưa có Board nào được lưu trữ.
             </div>
           ) : (
@@ -67,11 +70,11 @@ export function ArchivedBoardsList({
                 return (
                   <li
                     key={board.id}
-                    className="flex flex-col gap-3 rounded-xl border border-gray-800 bg-[#121824] p-4 sm:flex-row sm:items-center sm:justify-between transition-colors hover:border-gray-700"
+                    className="flex flex-col gap-3 rounded-xl border border-[var(--clr-border)] bg-[var(--clr-surface-card)] p-4 sm:flex-row sm:items-center sm:justify-between transition-colors hover:border-[var(--clr-border-input-hover)]"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        <span className="font-semibold text-gray-100 truncate">
+                        <span className="font-semibold text-[var(--clr-text)] truncate">
                           {board.name}
                         </span>
                         <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-300">
@@ -85,7 +88,7 @@ export function ArchivedBoardsList({
                         )}
                       </div>
                       {board.description && (
-                        <p className="mt-1 text-xs text-gray-400 line-clamp-1">
+                        <p className="mt-1 text-xs text-[var(--clr-text-muted)] line-clamp-1">
                           {board.description}
                         </p>
                       )}

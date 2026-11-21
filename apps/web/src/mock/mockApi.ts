@@ -1,5 +1,5 @@
 import { mockAssigneeRequest } from './assignees'
-import { canWriteComments, commentRequestSchema, getInitials, type CardCommentDto } from '../features/boards/comments/comment'
+import { canWriteComments, commentRequestSchema, getInitials, type CardCommentDto, type MentionSelection } from '../features/boards/comments/comment'
 import { canEditDueDate, isDoneList, isOverdue } from '../features/boards/due-date/dueDate'
 import { mockDueDateId } from './dueDateIds'
 import { activityFixture } from './activityFixture'
@@ -48,6 +48,21 @@ const mockAccessToken = 'flowboard-local-mock-token'
 let nextWorkspaceId = 1
 let nextChecklistId = 1
 let nextChecklistItemId = 1
+// Dedicated synthetic Board membership for mention demos, including an Observer and duplicate names.
+const mockMentionMembers = (boardId: string) => [
+  { id: boardId + '-mention-admin', fullName: 'Admin User' },
+  { id: boardId + '-mention-member', fullName: 'Member User' },
+  { id: boardId + '-mention-b', fullName: 'Trần Thị B' },
+  { id: boardId + '-mention-b2', fullName: 'Trần Thị B' },
+  { id: boardId + '-mention-observer', fullName: 'Observer User' },
+]
+function mockMentions(boardId: string, content: string, selections: MentionSelection[] = []) {
+  return selections.map(selection => {
+    const member = mockMentionMembers(boardId).find(item => item.id === selection.userId)
+    return { ...selection, userId: member?.id ?? null, displayName: content.slice(selection.start + 1, selection.end), isActive: Boolean(member) }
+  })
+}
+
 let nextCommentId = 1
 const mockChecklistsByCard = new Map<string, MockChecklist[]>()
 const mockCommentsByCard = new Map<string, CardCommentDto[]>()
@@ -579,13 +594,23 @@ export async function mockApiRequest(path: string, init: RequestInit): Promise<R
     return errorResponse('CHECKLIST_ITEM_NOT_FOUND', 'Không tìm thấy mục kiểm tra.', 404)
   }
 
+  const suggestionsMatch = url.pathname.match(/^\/api\/cards\/([^/]+)\/mention-suggestions$/)
   const cardCommentsMatch = url.pathname.match(/^\/api\/cards\/([^/]+)\/comments$/)
   const commentItemMatch = url.pathname.match(/^\/api\/comments\/([^/]+)$/)
-  if (cardCommentsMatch || commentItemMatch) {
+  if (cardCommentsMatch || commentItemMatch || suggestionsMatch) {
     const { useAuthStore } = await import('../features/auth/stores/useAuthStore')
     if (!useAuthStore.getState().user || !new Headers(init.headers).get('Authorization')) {
       return errorResponse('UNAUTHENTICATED', 'Bạn cần đăng nhập.', 401)
     }
+  }
+
+  if (suggestionsMatch && method === 'GET') {
+    const board = await findCommentBoard(decodeURIComponent(suggestionsMatch[1]))
+    if (!board) return errorResponse('CARD_NOT_FOUND', 'Không tìm thấy thẻ.', 404)
+    if (!canWriteComments(board)) return errorResponse('FORBIDDEN', 'Bạn không có quyền gợi ý mention.', 403)
+    const query = (url.searchParams.get('q') ?? '').trim()
+    if (query.length > 100) return errorResponse('VALIDATION_ERROR', 'Từ khóa quá dài.', 400)
+    return successResponse(mockMentionMembers(board.id).filter(member => member.fullName.toLocaleLowerCase().includes(query.toLocaleLowerCase())))
   }
 
   if (cardCommentsMatch && method === 'GET') {
@@ -616,6 +641,7 @@ export async function mockApiRequest(path: string, init: RequestInit): Promise<R
       id: `cmt-mock-${nextCommentId++}`,
       cardId,
       content: body.data.content,
+      mentions: mockMentions(board.id, body.data.content, body.data.mentions),
       isEdited: false,
       createdAt: now,
       updatedAt: now,
@@ -649,6 +675,7 @@ export async function mockApiRequest(path: string, init: RequestInit): Promise<R
         if (target.author.id !== activeUserId) {
           return errorResponse('FORBIDDEN', 'Bạn không có quyền chỉnh sửa bình luận này.', 403)
         }
+        target.mentions = mockMentions(board.id, body.data.content, body.data.mentions)
         target.content = body.data.content
         target.isEdited = true
         target.updatedAt = new Date().toISOString()
