@@ -21,11 +21,15 @@ import { createActivityRepository } from './src/activities/activity.repository.j
 import { createCommentPostgresRepository } from './src/comments/comment.repository.js';
 import { startAttemptCleanup } from './src/attempt-cleanup.js';
 import { readEmailConfig } from './src/email/config.js';
+import { createEmailQueue } from './src/email/queue.js';
+import { createEmailService } from './src/email/service.js';
 import { attachEmailRuntime } from './src/email/runtime.js';
 import { createInvitationService } from './src/invitations/service.js';
 import { createPasswordResetRepository } from './src/password-reset/repository.js';
 import { startPasswordResetCleanup } from './src/password-reset/cleanup.js';
 import { createEmailVerificationRepository } from './src/email-verification/repository.js';
+import { createEmailNotificationRepository } from './src/email-notifications/repository.js';
+import { createEmailNotificationService } from './src/email-notifications/service.js';
 
 loadEnv({ path: resolve(process.cwd(), '.env') });
 loadEnv({ path: resolve(process.cwd(), '../../.env') });
@@ -51,12 +55,19 @@ async function start() {
     const checklistRepo = createChecklistPostgresRepository(pool);
     const activityRepo = createActivityRepository(pool);
     const commentRepo = createCommentPostgresRepository(pool);
+    const emailNotificationRepo = createEmailNotificationRepository(pool);
+    const notificationEmailService = createEmailService(createEmailQueue(pool, emailConfig), emailConfig);
+    const emailNotificationService = createEmailNotificationService({
+      repo: emailNotificationRepo,
+      emailService: notificationEmailService,
+    });
     const app = await buildApp({
       config,
       repo,
       invitationService: createInvitationService(pool, emailConfig),
       passwordResetRepo: createPasswordResetRepository(pool, emailConfig),
       emailVerificationRepo: createEmailVerificationRepository(pool, emailConfig),
+      emailNotificationService,
       workspaceRepo,
       boardRepo,
       boardOperationsRepo,
@@ -85,7 +96,7 @@ async function start() {
     });
     app.addHook('onClose', async () => { await cleanup?.stop(); await resetCleanup?.stop(); await pool.end(); });
     // Fastify onClose hooks run in reverse registration order: drain email before Pool.end().
-    attachEmailRuntime(app, pool, emailConfig);
+    attachEmailRuntime(app, pool, emailConfig, emailNotificationRepo.canDeliverNotification);
     for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => { void app.close(); });
     await app.listen({ port: config.port, host: '0.0.0.0' });
   } catch (err) {

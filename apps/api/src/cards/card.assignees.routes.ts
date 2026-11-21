@@ -10,13 +10,16 @@ import {
   cardUnassignParamsSchema,
 } from './card.assignees.schema.js';
 
+import type { EmailNotificationService } from '../email-notifications/contracts.js';
+
 export interface CardAssigneeRoutesOptions {
   service: CardAssigneeService;
+  emailNotificationService?: EmailNotificationService;
 }
 
 export async function cardAssigneeRoutes(
   app: FastifyInstance,
-  { service }: CardAssigneeRoutesOptions,
+  { service, emailNotificationService }: CardAssigneeRoutesOptions,
 ) {
   if (!app.hasDecorator('authenticate')) {
     throw new Error('CardAssignee routes require existing authentication decorator');
@@ -88,6 +91,14 @@ export async function cardAssigneeRoutes(
       paramsParsed.data.id,
       bodyParsed.data.userIds,
     );
+
+    if (emailNotificationService) {
+      await emailNotificationService.notifyCardAssigned(
+        paramsParsed.data.id,
+        bodyParsed.data.userIds,
+        request.userId!,
+      );
+    }
 
     return reply.code(200).send({ data: result });
   });
