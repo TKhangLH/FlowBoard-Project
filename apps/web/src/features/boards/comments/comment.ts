@@ -15,6 +15,8 @@ export interface CardCommentDto {
   id: string
   cardId: string
   content: string
+  contentHtml?: string
+  mentions?: CommentMention[]
   isEdited: boolean
   createdAt: string
   updatedAt: string
@@ -33,13 +35,42 @@ export const commentContentSchema = z
   .min(1, 'Nội dung bình luận không được để trống.')
   .max(COMMENT_CONTENT_MAX_LENGTH, `Nội dung bình luận không vượt quá ${COMMENT_CONTENT_MAX_LENGTH} ký tự.`)
 
-export const commentRequestSchema = z.object({ content: commentContentSchema }).strict()
+export const mentionSelectionSchema = z.object({
+  userId: z.string().min(1).nullable(),
+  start: z.number().int().nonnegative(),
+  end: z.number().int().positive(),
+}).strict()
+export type MentionSelection = z.infer<typeof mentionSelectionSchema>
+export const commentMentionSchema = mentionSelectionSchema.extend({
+  displayName: z.string(),
+  isActive: z.boolean(),
+})
+export type CommentMention = z.infer<typeof commentMentionSchema>
+export const mentionSuggestionSchema = z.object({ id: z.string().min(1), fullName: z.string().min(1) })
+export type MentionSuggestion = z.infer<typeof mentionSuggestionSchema>
+
+export const commentRequestSchema = z.object({
+  content: commentContentSchema,
+  mentions: z.array(mentionSelectionSchema).max(100).optional(),
+}).strict().superRefine(({ content, mentions }, ctx) => {
+  let end = 0
+  for (const mention of [...(mentions ?? [])].sort((a, b) => a.start - b.start)) {
+    const token = content.slice(mention.start, mention.end)
+    if (mention.start < end || mention.end <= mention.start || mention.end > content.length
+      || !token.startsWith('@') || !token.slice(1).trim() || /[\n\r<>]/.test(token)) {
+      ctx.addIssue({ code: 'custom', message: 'Vị trí mention không hợp lệ.', path: ['mentions'] })
+    }
+    end = mention.end
+  }
+})
 
 // Demo cards use local IDs; the server remains responsible for validating UUIDs.
 export const cardCommentSchema: z.ZodType<CardCommentDto> = z.object({
   id: z.string().min(1),
   cardId: z.string().min(1),
   content: z.string(),
+  contentHtml: z.string().optional(),
+  mentions: z.array(commentMentionSchema).optional(),
   isEdited: z.boolean(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
