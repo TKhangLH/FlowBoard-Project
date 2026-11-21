@@ -59,31 +59,31 @@
 .light {
   color-scheme: light;
 
-  --clr-bg: #f1f5f9;
+  --clr-bg: #e8eef8;
   --clr-surface-header: rgba(255, 255, 255, 0.92);
   --clr-surface-page: #ffffff;
   --clr-surface-modal: #ffffff;
-  --clr-surface-column: #f1f5f9;
+  --clr-surface-column: #e4ebf5;
   --clr-surface-card: #ffffff;
   --clr-surface-hover: #e2e8f0;
   --clr-surface-input: #ffffff;
   --clr-surface-badge: #e2e8f0;
 
-  --clr-border: #e2e8f0;
-  --clr-border-medium: #e2e8f0;
-  --clr-border-subtle: #cbd5e1;
-  --clr-border-input: #d1d5db;
+  --clr-border: #cbd5e1;
+  --clr-border-medium: #cbd5e1;
+  --clr-border-subtle: #94a3b8;
+  --clr-border-input: #94a3b8;
   --clr-border-input-hover: #94a3b8;
 
   --clr-text: #0f172a;
   --clr-text-secondary: #1e293b;
-  --clr-text-muted: #64748b;
+  --clr-text-muted: #475569;
   --clr-text-placeholder: #94a3b8;
   --clr-text-faint: #94a3b8;
 
-  --clr-accent-soft-bg: #eef2ff;
-  --clr-accent-soft-text: #3730a3;
-  --clr-accent-soft-border: #c7d2fe;
+  --clr-accent-soft-bg: #e0e7ff;
+  --clr-accent-soft-text: #312e81;
+  --clr-accent-soft-border: #818cf8;
   --clr-avatar-bg: #e0e7ff;
   --clr-avatar-text: #3730a3;
   --clr-avatar-border: #a5b4fc;
@@ -107,6 +107,42 @@
 
   --clr-kbd-bg: #e2e8f0;
 }
+
+.light .profile-page__panel { background-color: #fff; border-color: #cbd5e1; }
+.light .profile-page__avatar { background: linear-gradient(135deg, #e0e7ff, #ede9fe); }
+.light .profile-page__input { background-color: #f8fafc; border-color: #94a3b8; color: #0f172a; }
+.light .profile-page__input::placeholder { color: #64748b; }
+.light .profile-page__secondary-button { background-color: #e0e7ff; border-color: #a5b4fc; color: #312e81; }
+.light .profile-page__secondary-button:hover { background-color: #c7d2fe; color: #1e1b4b; }
+.light .profile-page :is(.text-gray-100, .text-gray-200) { color: var(--clr-text); }
+.light .profile-page .text-gray-300 { color: var(--clr-text-secondary); }
+.light .profile-page :is(.text-gray-400, .text-gray-500) { color: var(--clr-text-muted); }
+.light .profile-page :is(.border-gray-800, .border-gray-800\/80) { border-color: var(--clr-border); }
+.light .profile-page [role='alert'] { border-color: #fecaca; background-color: #fef2f2; color: #991b1b; }
+.light .profile-page [role='alert'] :is(.text-red-400, .text-red-200) { color: #b91c1c; }
+
+.email-verification-banner {
+  --email-banner-text: #fef3c7;
+  --email-banner-icon: #fcd34d;
+  --email-banner-success: #6ee7b7;
+  --email-banner-error: #fca5a5;
+  --email-banner-button-text: #fef3c7;
+}
+
+.light .email-verification-banner {
+  --email-banner-text: #78350f;
+  --email-banner-icon: #b45309;
+  --email-banner-success: #047857;
+  --email-banner-error: #b91c1c;
+  --email-banner-button-text: #78350f;
+}
+
+.email-verification-banner__message { color: var(--email-banner-text); }
+.email-verification-banner__icon { color: var(--email-banner-icon); }
+.email-verification-banner__success { color: var(--email-banner-success); }
+.email-verification-banner__error { color: var(--email-banner-error); }
+.email-verification-banner__button { color: var(--email-banner-button-text); }
+.email-verification-banner__button:hover { color: var(--email-banner-button-text); }
 
 .due-date-badge[data-due-status='normal'] { background: var(--clr-due-normal-bg); color: var(--clr-due-normal-text); border-color: var(--clr-due-normal-border); }
 .due-date-badge[data-due-status='overdue'] { background: var(--clr-due-overdue-bg); color: var(--clr-due-overdue-text); border-color: var(--clr-due-overdue-border); }
