@@ -12,6 +12,9 @@ import {
   type CardCommentDto,
 } from './comment'
 import { commentApi } from './commentApi'
+import { MentionInput } from './MentionInput'
+import { MentionText } from './MentionText'
+import { emptyMentionDraft, type MentionDraft } from './mention'
 
 const SAFE_AVATAR_REGEX = /^(https?:\/\/|data:image\/(jpeg|png|webp|gif);base64,)/i
 
@@ -70,14 +73,14 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
 
-  const [newContentDraft, setNewContentDraft] = useState('')
+  const [newContentDraft, setNewContentDraft] = useState<MentionDraft>(emptyMentionDraft)
   const [composerExpanded, setComposerExpanded] = useState(false)
   const [createError, setCreateError] = useState('')
   const [creating, setCreating] = useState(false)
   const creatingRef = useRef(false)
 
   const [editingCommentId, setEditingCommentId] = useState<string | null>(null)
-  const [editDrafts, setEditDrafts] = useState<Record<string, string>>({})
+  const [editDrafts, setEditDrafts] = useState<Record<string, MentionDraft>>({})
   const [editErrors, setEditErrors] = useState<Record<string, string>>({})
 
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
@@ -146,7 +149,7 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
 
   const handleCreateComment = async () => {
     if (!writable || loading || loadError || creatingRef.current) return
-    const parsed = commentContentSchema.safeParse(newContentDraft)
+    const parsed = commentContentSchema.safeParse(newContentDraft.content)
     if (!parsed.success) {
       setCreateError(parsed.error.issues[0]?.message ?? 'Nội dung bình luận không hợp lệ.')
       return
@@ -158,10 +161,10 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
     setCreateError('')
 
     try {
-      const created = await commentApi.createComment(requestCardId, parsed.data)
+      const created = await commentApi.createComment(requestCardId, newContentDraft.content, newContentDraft.mentions)
       if (!isCurrentCard(requestCardId)) return
       setComments(prev => [...prev, created])
-      setNewContentDraft('')
+      setNewContentDraft(emptyMentionDraft())
       setComposerExpanded(false)
     } catch (error) {
       if (!isCurrentCard(requestCardId)) return
@@ -181,7 +184,7 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
     setConfirmDeleteId(prev => (prev === comment.id ? null : prev))
     setDeleteErrors(prev => ({ ...prev, [comment.id]: '' }))
     setEditErrors(prev => ({ ...prev, [comment.id]: '' }))
-    setEditDrafts(prev => ({ ...prev, [comment.id]: comment.content }))
+    setEditDrafts(prev => ({ ...prev, [comment.id]: { content: comment.content, mentions: comment.mentions ?? [] } }))
     setEditingCommentId(comment.id)
   }
 
@@ -195,8 +198,8 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
     if (!canManageOwnComment(board, comment, currentUserId) || mutatingCommentRef.current[comment.id]) {
       return
     }
-    const rawDraft = editDrafts[comment.id] ?? ''
-    const parsed = commentContentSchema.safeParse(rawDraft)
+    const rawDraft = editDrafts[comment.id] ?? emptyMentionDraft()
+    const parsed = commentContentSchema.safeParse(rawDraft.content)
     if (!parsed.success) {
       setEditErrors(prev => ({
         ...prev,
@@ -211,7 +214,7 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
     setEditErrors(prev => ({ ...prev, [comment.id]: '' }))
 
     try {
-      const updated = await commentApi.updateComment(comment.id, parsed.data)
+      const updated = await commentApi.updateComment(comment.id, rawDraft.content, rawDraft.mentions)
       if (!isCurrentCard(requestCardId)) return
       setComments(prev => prev.map(item => (item.id === comment.id ? updated : item)))
       setEditingCommentId(prev => (prev === comment.id ? null : prev))
@@ -295,17 +298,17 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
             size="h-8 w-8"
           />
           <div className="min-w-0 flex-1 space-y-2">
-            <textarea
+            <MentionInput
+              cardId={cardId}
               rows={composerExpanded ? 3 : 1}
-              className="label-input resize-none"
               placeholder="Viết bình luận..."
               disabled={creating || loading || Boolean(loadError)}
-              value={newContentDraft}
-              aria-label="Viết bình luận"
+              draft={newContentDraft}
+              label="Viết bình luận"
               onFocus={() => setComposerExpanded(true)}
-              onChange={event => {
+              onChange={draft => {
                 setComposerExpanded(true)
-                setNewContentDraft(event.target.value)
+                setNewContentDraft(draft)
               }}
             />
             {createError && (
@@ -315,11 +318,11 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
             )}
             {composerExpanded && (
               <div className="flex flex-wrap gap-2">
-                <button type="submit" className="label-button" disabled={creating || loading || Boolean(loadError) || !newContentDraft.trim()}>
+                <button type="submit" className="label-button" disabled={creating || loading || Boolean(loadError) || !newContentDraft.content.trim()}>
                   {creating ? 'Đang lưu...' : 'Lưu'}
                 </button>
                 <button type="button" className="label-button" disabled={creating} onClick={() => {
-                  setNewContentDraft('')
+                  setNewContentDraft(emptyMentionDraft())
                   setCreateError('')
                   setComposerExpanded(false)
                 }}>
@@ -361,7 +364,7 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
             const isConfirmingDelete = canManage && confirmDeleteId === comment.id
             const mutatingMode = mutatingCommentIds[comment.id]
             const isMutating = Boolean(mutatingMode)
-            const editDraft = editDrafts[comment.id] ?? comment.content
+            const editDraft = editDrafts[comment.id] ?? { content: comment.content, mentions: comment.mentions ?? [] }
             const editError = editErrors[comment.id] ?? ''
             const deleteError = deleteErrors[comment.id] ?? ''
             const initials =
@@ -396,7 +399,7 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
                 </div>
 
                 {!isEditing ? (
-                  <p className="whitespace-pre-wrap text-sm">{comment.content}</p>
+                  <p className="whitespace-pre-wrap text-sm"><MentionText content={comment.content} mentions={comment.mentions} /></p>
                 ) : (
                   <form
                     noValidate
@@ -406,19 +409,18 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
                       void handleSaveEdit(comment)
                     }}
                   >
-                    <label className="block text-sm">
-                      Nội dung chỉnh sửa bình luận
-                      <textarea
+                    <div className="block text-sm">
+                      <span>Nội dung chỉnh sửa bình luận</span>
+                      <MentionInput
+                        cardId={cardId}
                         rows={2}
-                        className="label-input"
                         autoFocus
+                        label="Nội dung chỉnh sửa bình luận"
                         disabled={isMutating}
-                        value={editDraft}
-                        onChange={event =>
-                          setEditDrafts(prev => ({ ...prev, [comment.id]: event.target.value }))
-                        }
+                        draft={editDraft}
+                        onChange={draft => setEditDrafts(prev => ({ ...prev, [comment.id]: draft }))}
                       />
-                    </label>
+                    </div>
                     {editError && (
                       <p role="alert" className="text-sm text-rose-400">
                         {editError}

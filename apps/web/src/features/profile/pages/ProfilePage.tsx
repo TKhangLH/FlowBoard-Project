@@ -244,7 +244,7 @@ export function ProfilePage({ onBack }: ProfilePageProps) {
 
   return (
     <div
-      className="min-h-screen pb-16"
+      className="profile-page min-h-screen pb-16"
       style={{ backgroundColor: 'var(--clr-bg)', color: 'var(--clr-text)' }}
     >
       <PageContainer width="contained" className="pt-8">
@@ -284,11 +284,11 @@ export function ProfilePage({ onBack }: ProfilePageProps) {
           {/* CỘT TRÁI: Ảnh đại diện & Thông tin tổng quan */}
           <div className="space-y-6 lg:col-span-1">
             <section
-              className="flex flex-col items-center rounded-2xl border border-gray-800 bg-[#121824] p-6 text-center shadow-xl"
+              className="profile-page__panel flex flex-col items-center rounded-2xl border border-gray-800 bg-[#121824] p-6 text-center shadow-xl"
               aria-label="Ảnh đại diện"
             >
               <div className="relative mb-4 group">
-                <div className="flex h-32 w-32 items-center justify-center overflow-hidden rounded-full border-2 border-indigo-500/40 bg-gradient-to-tr from-indigo-900/60 to-purple-900/60 shadow-inner">
+                <div className="profile-page__avatar flex h-32 w-32 items-center justify-center overflow-hidden rounded-full border-2 border-indigo-500/40 bg-gradient-to-tr from-indigo-900/60 to-purple-900/60 shadow-inner">
                   {avatarPreview ? (
                     <img
                       src={avatarPreview}
@@ -346,7 +346,7 @@ export function ProfilePage({ onBack }: ProfilePageProps) {
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   disabled={isAvatarUploading}
-                  className="w-full rounded-xl border border-gray-700 bg-gray-800/60 px-4 py-2 text-xs font-semibold text-gray-200 transition-colors hover:bg-gray-700 hover:text-white disabled:opacity-50"
+                  className="profile-page__secondary-button w-full rounded-xl border border-gray-700 bg-gray-800/60 px-4 py-2 text-xs font-semibold text-gray-200 transition-colors hover:bg-gray-700 hover:text-white disabled:opacity-50"
                 >
                   {isAvatarUploading ? 'Đang tải lên...' : 'Tải lên ảnh mới'}
                 </button>
@@ -372,7 +372,7 @@ export function ProfilePage({ onBack }: ProfilePageProps) {
           <div className="space-y-8 lg:col-span-2">
             {/* 1. Form Thông tin cơ bản */}
             <section
-              className="rounded-2xl border border-gray-800 bg-[#121824] p-6 shadow-xl"
+              className="profile-page__panel rounded-2xl border border-gray-800 bg-[#121824] p-6 shadow-xl"
               aria-label="Thông tin cơ bản"
             >
               <div className="flex items-center gap-3 border-b border-gray-800/80 pb-4 mb-5">
@@ -414,7 +414,7 @@ export function ProfilePage({ onBack }: ProfilePageProps) {
                       type="email"
                       disabled
                       value={user?.email ?? ''}
-                      className="w-full rounded-xl border border-gray-800 bg-gray-900/60 py-2.5 pl-9 pr-4 text-sm text-gray-400 cursor-not-allowed opacity-80"
+                      className="profile-page__input w-full rounded-xl border border-gray-800 bg-gray-900/60 py-2.5 pl-9 pr-4 text-sm text-gray-400 cursor-not-allowed opacity-80"
                     />
                   </div>
                 </div>
@@ -439,7 +439,7 @@ export function ProfilePage({ onBack }: ProfilePageProps) {
                         if (nameError) setNameError(null)
                       }}
                       placeholder="Nhập tên hiển thị của bạn"
-                      className="w-full rounded-xl border border-gray-700 bg-gray-950/70 py-2.5 pl-9 pr-4 text-sm text-gray-100 placeholder-gray-500 transition-colors focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                      className="profile-page__input w-full rounded-xl border border-gray-700 bg-gray-950/70 py-2.5 pl-9 pr-4 text-sm text-gray-100 placeholder-gray-500 transition-colors focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                     />
                   </div>
                 </div>
@@ -459,7 +459,7 @@ export function ProfilePage({ onBack }: ProfilePageProps) {
 
             {/* 2. Form Đổi mật khẩu */}
             <section
-              className="rounded-2xl border border-gray-800 bg-[#121824] p-6 shadow-xl"
+              className="profile-page__panel rounded-2xl border border-gray-800 bg-[#121824] p-6 shadow-xl"
               aria-label="Thay đổi mật khẩu"
             >
               <div className="flex items-center gap-3 border-b border-gray-800/80 pb-4 mb-5">
@@ -503,7 +503,7 @@ export function ProfilePage({ onBack }: ProfilePageProps) {
                         if (passwordError) setPasswordError(null)
                       }}
                       placeholder="Nhập mật khẩu hiện tại"
-                      className="w-full rounded-xl border border-gray-700 bg-gray-950/70 py-2.5 pl-4 pr-10 text-sm text-gray-100 placeholder-gray-500 transition-colors focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                      className="profile-page__input w-full rounded-xl border border-gray-700 bg-gray-950/70 py-2.5 pl-4 pr-10 text-sm text-gray-100 placeholder-gray-500 transition-colors focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                     />
                     <button
                       type="button"
@@ -534,7 +534,7 @@ export function ProfilePage({ onBack }: ProfilePageProps) {
                         if (passwordError) setPasswordError(null)
                       }}
                       placeholder="Tối thiểu 8 ký tự (hoa, thường, số, ký tự đặc biệt)"
-                      className="w-full rounded-xl border border-gray-700 bg-gray-950/70 py-2.5 pl-4 pr-10 text-sm text-gray-100 placeholder-gray-500 transition-colors focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                      className="profile-page__input w-full rounded-xl border border-gray-700 bg-gray-950/70 py-2.5 pl-4 pr-10 text-sm text-gray-100 placeholder-gray-500 transition-colors focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                     />
                     <button
                       type="button"
@@ -565,7 +565,7 @@ export function ProfilePage({ onBack }: ProfilePageProps) {
                         if (passwordError) setPasswordError(null)
                       }}
                       placeholder="Nhập lại mật khẩu mới"
-                      className="w-full rounded-xl border border-gray-700 bg-gray-950/70 py-2.5 pl-4 pr-10 text-sm text-gray-100 placeholder-gray-500 transition-colors focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                      className="profile-page__input w-full rounded-xl border border-gray-700 bg-gray-950/70 py-2.5 pl-4 pr-10 text-sm text-gray-100 placeholder-gray-500 transition-colors focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                     />
                     <button
                       type="button"
