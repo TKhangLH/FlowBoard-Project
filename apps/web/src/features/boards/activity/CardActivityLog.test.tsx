@@ -98,6 +98,31 @@ describe('activity log contract and UI (simulated transport)', () => {
     expect(screen.getByRole('button', { name: 'Thử lại' })).toBeTruthy()
   })
 
+  it('renders actor avatar image when actorAvatarUrl is provided, and fallback initials when null', async () => {
+    const customEntries = [
+      {
+        ...activityFixture(cardId)[0],
+        actorName: 'Nguyen Van A',
+        actorAvatarUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      },
+      {
+        ...activityFixture(cardId)[1],
+        actorName: 'Tran Thi B',
+        actorAvatarUrl: null,
+      },
+    ]
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ data: customEntries })))
+    render(<CardActivityLog cardId={cardId} />)
+    await screen.findByText(customEntries[0].content)
+
+    const img = screen.getByRole('img', { name: /Avatar Nguyen Van A/i }).querySelector('img')
+    expect(img).toBeTruthy()
+    expect(img?.getAttribute('src')).toContain('data:image/png;base64')
+
+    const fallback = screen.getByRole('img', { name: /Avatar Tran Thi B/i })
+    expect(fallback.textContent).toContain('TB')
+  })
+
   it('serves the fixed BDD fixture only in mock mode through the shared client', async () => {
     vi.mocked(dataMode.isMockMode).mockReturnValue(true)
     useBoardStore.setState({ boards: structuredClone(MOCK_BOARDS) })

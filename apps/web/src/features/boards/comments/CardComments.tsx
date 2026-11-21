@@ -15,6 +15,7 @@ import { commentApi } from './commentApi'
 import { MentionInput } from './MentionInput'
 import { MentionText } from './MentionText'
 import { emptyMentionDraft, type MentionDraft } from './mention'
+import { UserAvatar } from '../components/UserAvatar'
 
 export function CardComments({ board, card }: { board: Board; card: BoardCardItem }) {
   const currentUserId = useAuthStore(state => state.user?.id ?? null)
@@ -250,14 +251,11 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
             void handleCreateComment()
           }}
         >
-          {currentUser?.avatarUrl ? (
-            <img src={currentUser.avatarUrl} alt={`Avatar ${currentUser.name}`} className="h-8 w-8 rounded-full object-cover" />
-          ) : (
-            <span aria-label={`Avatar ${currentUser?.name ?? 'người dùng'}`}
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-500/20 text-xs font-semibold text-indigo-300">
-              {getInitials(currentUser?.name || currentUser?.email || '')}
-            </span>
-          )}
+          <UserAvatar
+            name={currentUser?.name || currentUser?.email || ''}
+            avatarUrl={currentUser?.avatarUrl}
+            sizeClassName="h-8 w-8"
+          />
           <div className="min-w-0 flex-1 space-y-2">
             <MentionInput
               cardId={cardId}
@@ -341,22 +339,13 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    {comment.author.avatarUrl ? (
-                      <img
-                        src={comment.author.avatarUrl}
-                        alt={`Avatar ${comment.author.fullName}`}
-                        data-comment-avatar={comment.id}
-                        className="h-7 w-7 rounded-full object-cover"
-                      />
-                    ) : (
-                      <span
-                        data-comment-avatar={comment.id}
-                        aria-label={`Avatar ${comment.author.fullName}`}
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-indigo-500/20 text-xs font-semibold text-indigo-300"
-                      >
-                        {initials}
-                      </span>
-                    )}
+                    <UserAvatar
+                      name={comment.author.fullName}
+                      avatarUrl={comment.author.avatarUrl}
+                      data-comment-avatar={comment.id}
+                      initials={initials}
+                      sizeClassName="h-7 w-7"
+                    />
                     <span className="text-sm font-medium">{comment.author.fullName}</span>
                   </div>
                   <time

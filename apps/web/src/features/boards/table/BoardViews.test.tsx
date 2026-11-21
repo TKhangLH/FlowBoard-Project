@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BoardViews } from './BoardViews'
 import { useBoardStore } from '../stores/useBoardStore'
 import type { Board } from '../types/board.types'
+import { AssigneeAvatars } from '../assignees/AssigneeAvatars'
+import * as tableApi from './tableApi'
+import * as dataMode from '../../../dataMode'
 
 const mockBoard: Board = {
   id: 'board-123',
@@ -17,6 +20,15 @@ afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
 })
+
+beforeEach(() => {
+  vi.spyOn(tableApi, 'getTableCards').mockResolvedValue({ cards: [], nextOffset: null })
+})
+
+function BoardAssigneePreview() {
+  const card = useBoardStore(state => state.boards.find(board => board.id === 'board-avatar-sync')?.lists[0]?.cards[0])
+  return <AssigneeAvatars members={card?.assignees} className="" />
+}
 
 describe('BoardViews (View Switcher Framework)', () => {
   it('renders all four view tabs and defaults to Kanban view', () => {
@@ -113,5 +125,35 @@ describe('BoardViews (View Switcher Framework)', () => {
     // Home: Calendar View -> Kanban
     fireEvent.keyDown(calendarTab, { key: 'Home' })
     expect(kanbanTab.getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('hydrates existing card assignee avatars from paginated card data', async () => {
+    vi.spyOn(dataMode, 'isMockMode').mockReturnValue(false)
+    const card = {
+      id: 'card-1',
+      title: 'Task',
+      assignees: [{ id: 'member-1', fullName: 'Test User', email: 'test@example.test', avatarUrl: null, initials: 'TU' }],
+    }
+    useBoardStore.setState({ boards: [{ ...mockBoard, id: 'board-avatar-sync', lists: [{ id: 'list-1', title: 'Todo', cards: [card] }] }] })
+    vi.mocked(tableApi.getTableCards)
+      .mockResolvedValueOnce({ cards: [], nextOffset: 50 })
+      .mockResolvedValueOnce({
+      cards: [{
+        id: 'card-1', title: 'Task', listId: 'list-1', listTitle: 'Todo', position: 'a0', dueDate: null,
+        assignees: [{ userId: 'member-1', fullName: 'Test User', avatarUrl: 'data:image/png;base64,Zm9v' }], labels: [],
+      }],
+      nextOffset: null,
+      })
+
+    render(<BoardViews boardId="board-avatar-sync"><BoardAssigneePreview /></BoardViews>)
+
+    await waitFor(() => {
+      expect(useBoardStore.getState().boards[0].lists[0].cards[0].assignees?.[0].avatarUrl)
+        .toBe('data:image/png;base64,Zm9v')
+    })
+    expect(screen.getByRole('img', { name: 'Test User' }).querySelector('img')?.getAttribute('src'))
+      .toBe('data:image/png;base64,Zm9v')
+    expect(tableApi.getTableCards).toHaveBeenNthCalledWith(1, 'board-avatar-sync', 0)
+    expect(tableApi.getTableCards).toHaveBeenNthCalledWith(2, 'board-avatar-sync', 50)
   })
 })
