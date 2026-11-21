@@ -21,6 +21,7 @@ import {
   validateAvatarFile,
   readFileAsDataUrl,
 } from '../schemas/profileSchema'
+import { EmailNotificationSettingsSection } from '../components/EmailNotificationSettingsSection'
 
 interface ProfilePageProps {
   onBack?: () => void
@@ -592,6 +593,9 @@ export function ProfilePage({ onBack }: ProfilePageProps) {
                 </div>
               </form>
             </section>
+
+            {/* 3. Cài đặt thông báo email (PBI-050) */}
+            <EmailNotificationSettingsSection onSuccess={(msg) => setSuccessToast(msg)} />
           </div>
         </div>
       </PageContainer>

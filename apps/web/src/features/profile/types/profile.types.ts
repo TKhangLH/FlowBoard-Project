@@ -24,3 +24,17 @@ export interface ChangePasswordResponse {
     accessToken: string
   }
 }
+
+export interface EmailNotificationSettings {
+  cardAssigned: boolean
+  cardComment: boolean
+  commentMention: boolean
+  updatedAt: string | null
+}
+
+export interface UpdateEmailNotificationSettingsInput {
+  cardAssigned?: boolean
+  cardComment?: boolean
+  commentMention?: boolean
+}
+

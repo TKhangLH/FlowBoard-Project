@@ -4,6 +4,8 @@ import type {
   UserProfile,
   ChangePasswordPayload,
   ChangePasswordResponse,
+  EmailNotificationSettings,
+  UpdateEmailNotificationSettingsInput,
 } from '../types/profile.types'
 
 function getAuthOptions() {
@@ -69,6 +71,30 @@ export const userProfileApi = {
       '/api/users/me/avatar',
       {
         method: 'DELETE',
+      },
+      getAuthOptions()
+    )
+    return res.data
+  },
+
+  async getNotificationSettings(): Promise<EmailNotificationSettings> {
+    const res = await apiRequest<{ data: EmailNotificationSettings }>(
+      '/api/users/me/notification-settings',
+      { method: 'GET' },
+      getAuthOptions()
+    )
+    return res.data
+  },
+
+  async updateNotificationSettings(
+    payload: UpdateEmailNotificationSettingsInput
+  ): Promise<EmailNotificationSettings> {
+    const res = await apiRequest<{ data: EmailNotificationSettings; message?: string }>(
+      '/api/users/me/notification-settings',
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
       },
       getAuthOptions()
     )
