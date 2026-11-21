@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { getCardActivities, type ActivityLogDto } from './activityApi'
+import { UserAvatar } from '../components/UserAvatar'
 
 export function CardActivityLog({ cardId }: { cardId: string }) {
   return <ActivityLogContent key={cardId} cardId={cardId} />
@@ -34,13 +35,18 @@ function ActivityLogContent({ cardId }: { cardId: string }) {
     </p>}
     {!loading && !error && !activities.length && <p>Chưa có hoạt động.</p>}
     {!!activities.length && <ol className="space-y-3">
-      {activities.map(activity => <li key={activity.id} className="space-y-1 [overflow-wrap:anywhere]">
-        <p className="text-sm font-semibold">{activity.actorName}</p>
-        <p className="text-sm whitespace-pre-wrap">{activity.content}</p>
-        <time className="text-xs text-slate-500" dateTime={activity.createdAt}>
-          {new Date(activity.createdAt).toLocaleString('vi-VN')}
-        </time>
-      </li>)}
+      {activities.map(activity => (
+        <li key={activity.id} className="flex items-start gap-2.5 [overflow-wrap:anywhere]">
+          <UserAvatar name={activity.actorName} avatarUrl={activity.actorAvatarUrl} sizeClassName="h-7 w-7" className="text-[11px]" />
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <p className="text-sm font-semibold">{activity.actorName}</p>
+            <p className="text-sm whitespace-pre-wrap">{activity.content}</p>
+            <time className="text-xs text-slate-500" dateTime={activity.createdAt}>
+              {new Date(activity.createdAt).toLocaleString('vi-VN')}
+            </time>
+          </div>
+        </li>
+      ))}
     </ol>}
   </section>
 }

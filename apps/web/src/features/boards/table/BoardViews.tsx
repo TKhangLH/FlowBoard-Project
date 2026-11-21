@@ -1,8 +1,12 @@
-import { useId, type ReactNode } from 'react'
+import { useEffect, useId, type ReactNode } from 'react'
+import { isMockMode } from '../../../dataMode'
 import { TableView } from './TableView'
 import { ListView } from '../list/ListView'
 import { CalendarView } from '../calendar/CalendarView'
 import { useViewPreferenceStore } from '../stores/useViewPreferenceStore'
+import { useBoardStore } from '../stores/useBoardStore'
+import { syncBoardAssigneeAvatarUrls } from '../assignees/assigneeData'
+import { getTableCards } from './tableApi'
 
 export type ViewMode = 'kanban' | 'table' | 'list' | 'calendar'
 
@@ -24,6 +28,33 @@ export function BoardViews({ boardId, children }: { boardId: string; children: R
   const setViewMode = useViewPreferenceStore((state) => state.setViewMode)
   const setView = (mode: ViewMode) => setViewMode(boardId, mode)
   const baseId = useId()
+
+  useEffect(() => {
+    if (isMockMode()) return
+    const board = useBoardStore.getState().getBoardById(boardId)
+    if (!board?.lists.some(list => list.cards.some(card => card.assignees?.length))) return
+
+    let active = true
+    void (async () => {
+      let offset = 0
+      let nextOffset: number | null = 0
+      const avatars: { id: string; avatarUrl?: string | null }[] = []
+      while (nextOffset !== null) {
+        const page = await getTableCards(boardId, offset)
+        for (const card of page.cards) {
+          for (const assignee of card.assignees) {
+            avatars.push({ id: assignee.userId, avatarUrl: assignee.avatarUrl })
+          }
+        }
+        nextOffset = page.nextOffset
+        if (nextOffset !== null) offset = nextOffset
+      }
+      if (active) syncBoardAssigneeAvatarUrls(boardId, avatars)
+    })().catch(() => {
+      // The board can still render cached initials when member lookup is unavailable.
+    })
+    return () => { active = false }
+  }, [boardId])
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, currentIndex: number) => {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
