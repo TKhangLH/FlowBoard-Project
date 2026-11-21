@@ -6,6 +6,7 @@ import { useBoardStore } from '../stores/useBoardStore'
 import type { Board } from '../types/board.types'
 import { AssigneeAvatars } from '../assignees/AssigneeAvatars'
 import * as tableApi from './tableApi'
+import * as dataMode from '../../../dataMode'
 
 const mockBoard: Board = {
   id: 'board-123',
@@ -127,6 +128,7 @@ describe('BoardViews (View Switcher Framework)', () => {
   })
 
   it('hydrates existing card assignee avatars from paginated card data', async () => {
+    vi.spyOn(dataMode, 'isMockMode').mockReturnValue(false)
     const card = {
       id: 'card-1',
       title: 'Task',

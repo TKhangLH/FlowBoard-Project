@@ -1,8 +1,10 @@
 import { useEffect, useId, type ReactNode } from 'react'
+import { isMockMode } from '../../../dataMode'
 import { TableView } from './TableView'
 import { ListView } from '../list/ListView'
 import { CalendarView } from '../calendar/CalendarView'
 import { useViewPreferenceStore } from '../stores/useViewPreferenceStore'
+import { useBoardStore } from '../stores/useBoardStore'
 import { syncBoardAssigneeAvatarUrls } from '../assignees/assigneeData'
 import { getTableCards } from './tableApi'
 
@@ -28,6 +30,10 @@ export function BoardViews({ boardId, children }: { boardId: string; children: R
   const baseId = useId()
 
   useEffect(() => {
+    if (isMockMode()) return
+    const board = useBoardStore.getState().getBoardById(boardId)
+    if (!board?.lists.some(list => list.cards.some(card => card.assignees?.length))) return
+
     let active = true
     void (async () => {
       let offset = 0
