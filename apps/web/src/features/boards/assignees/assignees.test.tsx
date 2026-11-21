@@ -171,6 +171,12 @@ describe('PBI-016 assignees', () => {
     expect(img).toBeTruthy()
     expect(img?.getAttribute('src')).toContain('data:image/png;base64')
 
+    fireEvent.error(img!)
+    expect(screen.getByRole('img', { name: 'John Doe' }).textContent).toBe('JD')
+    rerender(<MemberAvatar member={{ ...memberWithBase64, avatarUrl: 'https://example.test/new-avatar.png' }} />)
+    expect(screen.getByRole('img', { name: 'John Doe' }).querySelector('img')?.getAttribute('src'))
+      .toBe('https://example.test/new-avatar.png')
+
     const memberNull = { ...memberWithBase64, avatarUrl: null }
     rerender(<MemberAvatar member={memberNull} />)
     expect(screen.getByRole('img', { name: 'John Doe' }).textContent).toBe('JD')

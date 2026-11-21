@@ -15,48 +15,7 @@ import { commentApi } from './commentApi'
 import { MentionInput } from './MentionInput'
 import { MentionText } from './MentionText'
 import { emptyMentionDraft, type MentionDraft } from './mention'
-
-const SAFE_AVATAR_REGEX = /^(https?:\/\/|data:image\/(jpeg|png|webp|gif);base64,)/i
-
-function CommentAvatar({
-  name,
-  avatarUrl,
-  commentId,
-  fallbackInitials,
-  size = 'h-7 w-7',
-}: {
-  name: string
-  avatarUrl?: string | null
-  commentId?: string
-  fallbackInitials?: string
-  size?: string
-}) {
-  const [failed, setFailed] = useState(false)
-  const safeUrl = avatarUrl && SAFE_AVATAR_REGEX.test(avatarUrl.trim()) ? avatarUrl.trim() : null
-  const initials = fallbackInitials || getInitials(name)
-
-  if (safeUrl && !failed) {
-    return (
-      <img
-        src={safeUrl}
-        alt={`Avatar ${name}`}
-        data-comment-avatar={commentId}
-        className={`${size} shrink-0 rounded-full object-cover`}
-        onError={() => setFailed(true)}
-      />
-    )
-  }
-
-  return (
-    <span
-      data-comment-avatar={commentId}
-      aria-label={`Avatar ${name || 'người dùng'}`}
-      className={`inline-flex ${size} shrink-0 items-center justify-center rounded-full bg-indigo-500/20 text-xs font-semibold text-indigo-300`}
-    >
-      {initials}
-    </span>
-  )
-}
+import { UserAvatar } from '../components/UserAvatar'
 
 export function CardComments({ board, card }: { board: Board; card: BoardCardItem }) {
   const currentUserId = useAuthStore(state => state.user?.id ?? null)
@@ -292,10 +251,10 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
             void handleCreateComment()
           }}
         >
-          <CommentAvatar
+          <UserAvatar
             name={currentUser?.name || currentUser?.email || ''}
             avatarUrl={currentUser?.avatarUrl}
-            size="h-8 w-8"
+            sizeClassName="h-8 w-8"
           />
           <div className="min-w-0 flex-1 space-y-2">
             <MentionInput
@@ -380,12 +339,12 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <CommentAvatar
+                    <UserAvatar
                       name={comment.author.fullName}
                       avatarUrl={comment.author.avatarUrl}
-                      commentId={comment.id}
-                      fallbackInitials={initials}
-                      size="h-7 w-7"
+                      data-comment-avatar={comment.id}
+                      initials={initials}
+                      sizeClassName="h-7 w-7"
                     />
                     <span className="text-sm font-medium">{comment.author.fullName}</span>
                   </div>

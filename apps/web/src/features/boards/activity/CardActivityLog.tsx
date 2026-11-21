@@ -1,39 +1,6 @@
 import { useEffect, useState } from 'react'
 import { getCardActivities, type ActivityLogDto } from './activityApi'
-import { getInitials } from '../comments/comment'
-
-const SAFE_AVATAR_REGEX = /^(https?:\/\/|data:image\/(jpeg|png|webp|gif);base64,)/i
-
-function ActorAvatar({ name, avatarUrl }: { name: string; avatarUrl?: string | null }) {
-  const [failed, setFailed] = useState(false)
-  const safeUrl = avatarUrl && SAFE_AVATAR_REGEX.test(avatarUrl.trim()) ? avatarUrl.trim() : null
-
-  return (
-    <span
-      role="img"
-      aria-label={`Avatar ${name}`}
-      title={name}
-      className="inline-flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full border text-[11px] font-semibold"
-      style={{
-        backgroundColor: 'var(--clr-avatar-bg)',
-        color: 'var(--clr-avatar-text)',
-        borderColor: 'var(--clr-avatar-border)',
-      }}
-    >
-      {safeUrl && !failed ? (
-        <img
-          src={safeUrl}
-          alt=""
-          referrerPolicy="no-referrer"
-          className="h-full w-full object-cover"
-          onError={() => setFailed(true)}
-        />
-      ) : (
-        getInitials(name)
-      )}
-    </span>
-  )
-}
+import { UserAvatar } from '../components/UserAvatar'
 
 export function CardActivityLog({ cardId }: { cardId: string }) {
   return <ActivityLogContent key={cardId} cardId={cardId} />
@@ -70,7 +37,7 @@ function ActivityLogContent({ cardId }: { cardId: string }) {
     {!!activities.length && <ol className="space-y-3">
       {activities.map(activity => (
         <li key={activity.id} className="flex items-start gap-2.5 [overflow-wrap:anywhere]">
-          <ActorAvatar name={activity.actorName} avatarUrl={activity.actorAvatarUrl} />
+          <UserAvatar name={activity.actorName} avatarUrl={activity.actorAvatarUrl} sizeClassName="h-7 w-7" className="text-[11px]" />
           <div className="min-w-0 flex-1 space-y-0.5">
             <p className="text-sm font-semibold">{activity.actorName}</p>
             <p className="text-sm whitespace-pre-wrap">{activity.content}</p>
