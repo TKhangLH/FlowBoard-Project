@@ -13,15 +13,17 @@ import {
 
 import type { EmailNotificationService } from '../email-notifications/contracts.js';
 import { notificationRecipients } from './mention.js';
+import { extractClientId, type BoardRealtimeHub } from '../realtime/board-realtime.js';
 
 export interface CommentRoutesOptions {
   service: CommentService;
   emailNotificationService?: EmailNotificationService;
+  boardRealtime?: BoardRealtimeHub;
 }
 
 export async function commentRoutes(
   app: FastifyInstance,
-  { service, emailNotificationService }: CommentRoutesOptions,
+  { service, emailNotificationService, boardRealtime }: CommentRoutesOptions,
 ) {
   if (!app.hasDecorator('authenticate')) {
     throw new Error('Comment routes require existing authentication decorator');
@@ -125,6 +127,19 @@ export async function commentRoutes(
       }
     }
 
+    if (boardRealtime) {
+      const boardId = await boardRealtime.findBoardIdByCardId(paramsParsed.data.cardId);
+      if (boardId) {
+        boardRealtime.publish({
+          type: 'comment:created',
+          boardId,
+          actorUserId: request.userId!,
+          clientId: extractClientId(request.headers),
+          payload: { cardId: paramsParsed.data.cardId, comment: result },
+        });
+      }
+    }
+
     return reply.code(201).send({ data: result });
   });
 
@@ -149,6 +164,19 @@ export async function commentRoutes(
       bodyParsed.data.mentions,
     );
 
+    if (boardRealtime) {
+      const boardId = await boardRealtime.findBoardIdByCardId(result.cardId);
+      if (boardId) {
+        boardRealtime.publish({
+          type: 'comment:updated',
+          boardId,
+          actorUserId: request.userId!,
+          clientId: extractClientId(request.headers),
+          payload: { cardId: result.cardId, comment: result },
+        });
+      }
+    }
+
     return reply.code(200).send({ data: result });
   });
 
@@ -160,10 +188,24 @@ export async function commentRoutes(
       throw new CommentError(400, 'VALIDATION_ERROR', issue?.message ?? 'ID bình luận không hợp lệ.');
     }
 
+    const commentBoardInfo = boardRealtime
+      ? await boardRealtime.findBoardIdByCommentId(paramsParsed.data.id)
+      : null;
+
     await service.deleteComment(
       { userId: request.userId! },
       paramsParsed.data.id,
     );
+
+    if (boardRealtime && commentBoardInfo) {
+      boardRealtime.publish({
+        type: 'comment:deleted',
+        boardId: commentBoardInfo.boardId,
+        actorUserId: request.userId!,
+        clientId: extractClientId(request.headers),
+        payload: { commentId: paramsParsed.data.id, cardId: commentBoardInfo.cardId },
+      });
+    }
 
     return reply.code(200).send({
       data: { success: true },

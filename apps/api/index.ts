@@ -30,6 +30,7 @@ import { startPasswordResetCleanup } from './src/password-reset/cleanup.js';
 import { createEmailVerificationRepository } from './src/email-verification/repository.js';
 import { createEmailNotificationRepository } from './src/email-notifications/repository.js';
 import { createEmailNotificationService } from './src/email-notifications/service.js';
+import { createDbBoardResourceLookup } from './src/realtime/board-realtime.js';
 
 loadEnv({ path: resolve(process.cwd(), '.env') });
 loadEnv({ path: resolve(process.cwd(), '../../.env') });
@@ -82,6 +83,7 @@ async function start() {
       activityRepo,
       commentRepo,
       boardRoleReader: dbReaders.roles,
+      boardResourceLookup: createDbBoardResourceLookup(pool),
       logger: true,
     });
     let cleanup: ReturnType<typeof startAttemptCleanup> | undefined;

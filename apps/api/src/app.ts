@@ -47,6 +47,12 @@ import { safeFailure } from './diagnostics.js';
 import { normalizeApiResponse } from './api-response.js';
 import { createCardEventHub, type CardEventHub } from './realtime/card-events.js';
 import { boardEventRoutes, BOARD_EVENTS_PATH } from './realtime/board-events.routes.js';
+import {
+  createBoardRealtimeHub,
+  type BoardRealtimeHub,
+  type BoardResourceLookup,
+} from './realtime/board-realtime.js';
+import { attachWebSocketGateway } from './realtime/ws-gateway.js';
 import { invitationRoutes } from './invitations/routes.js';
 import type { InvitationService } from './invitations/service.js';
 import { emailSchema, passwordSchema, PASSWORD_POLICY_MESSAGE } from './auth-validation.js';
@@ -59,6 +65,7 @@ declare module 'fastify' {
   interface FastifyInstance {
     authenticate: (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
     cardEvents: CardEventHub;
+    boardRealtime: BoardRealtimeHub;
   }
 }
 const loginSchema = z.object({
@@ -106,6 +113,9 @@ export async function buildApp(options: {
   labelRepo?: LabelRepository;
   labelService?: ReturnType<typeof createLabelService>;
   boardRoleReader?: BoardRoleReader;
+  boardResourceLookup?: BoardResourceLookup;
+  wsPingIntervalMs?: number;
+  wsRequireOrigin?: boolean;
   checklistRepo?: ChecklistRepository;
   checklistService?: ChecklistService;
   activityRepo?: ActivityRepository;
@@ -120,6 +130,7 @@ export async function buildApp(options: {
   const { config, repo } = options;
   const now = options.now ?? (() => new Date());
   const cardEvents = createCardEventHub();
+  const boardRealtime = createBoardRealtimeHub(now, options.boardResourceLookup);
   const app = Fastify({
     bodyLimit: 16384,
     logger: options.logger ? {
@@ -162,7 +173,7 @@ export async function buildApp(options: {
     origin: config.origins,
     credentials: true,
     methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Client-Id', 'X-Socket-Id'],
     exposedHeaders: ['Retry-After'],
   });
 
@@ -188,12 +199,16 @@ export async function buildApp(options: {
     maxAge: config.refreshTtl,
   });
 
-  async function verifySession(request: FastifyRequest) {
-    const raw = request.headers.authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
-    const claims = raw ? await tokens.verify(raw, 'access').catch(() => null) : null;
+  async function verifyAccessToken(raw: string) {
+    const claims = await tokens.verify(raw, 'access').catch(() => null);
     return claims && await repo.userExists(claims.sub, claims.auth_version) ? claims : null;
   }
+  async function verifySession(request: FastifyRequest) {
+    const raw = request.headers.authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
+    return raw ? verifyAccessToken(raw) : null;
+  }
   app.decorate('cardEvents', cardEvents);
+  app.decorate('boardRealtime', boardRealtime);
   app.decorate('authenticate', async (request: FastifyRequest, reply: FastifyReply) => {
     const claims = await verifySession(request);
     if (!claims) {
@@ -205,6 +220,15 @@ export async function buildApp(options: {
 
   if (options.boardRoleReader) {
     app.register(boardEventRoutes, { hub: cardEvents, roles: options.boardRoleReader, verifySession, now });
+    attachWebSocketGateway(app, {
+      hub: boardRealtime,
+      roles: options.boardRoleReader,
+      origins: config.origins,
+      verifyAccessToken,
+      now,
+      pingIntervalMs: options.wsPingIntervalMs,
+      requireOrigin: options.wsRequireOrigin,
+    });
   }
 
   if (options.workspaceRepo) {
@@ -224,8 +248,12 @@ export async function buildApp(options: {
   }
 
   if (options.boardOperationsRepo) {
-    app.register(registerMemberRoutes, { repo: options.boardOperationsRepo, listCardFixtures: options.boardListCardFixtures,
-      ...(options.boardRepo ? {} : { boardEndpoints: true }) });
+    app.register(registerMemberRoutes, {
+      repo: options.boardOperationsRepo,
+      listCardFixtures: options.boardListCardFixtures,
+      boardRealtime,
+      ...(options.boardRepo ? {} : { boardEndpoints: true }),
+    });
   }
 
   const activityService = options.activityService ?? (options.activityRepo ? createActivityService(options.activityRepo, options.boardRoleReader) : undefined);
@@ -238,6 +266,7 @@ export async function buildApp(options: {
     app.register(cardRoutes, {
       service: cardService,
       activityService,
+      boardRealtime,
       readCards: options.readCards,
       readArchivedItems: options.readArchivedItems,
     });
@@ -252,10 +281,10 @@ export async function buildApp(options: {
   }
 
   if (options.listService) {
-    app.register(listRoutes, { service: options.listService });
+    app.register(listRoutes, { service: options.listService, boardRealtime });
   } else if (options.listRepo && options.boardAuthorization) {
     const listService = createListService(options.listRepo, options.boardAuthorization);
-    app.register(listRoutes, { service: listService });
+    app.register(listRoutes, { service: listService, boardRealtime });
   }
 
   if (options.labelService) {
@@ -276,12 +305,14 @@ export async function buildApp(options: {
     app.register(commentRoutes, {
       service: options.commentService,
       emailNotificationService: options.emailNotificationService,
+      boardRealtime,
     });
   } else if (options.commentRepo) {
     const service = createCommentService(options.commentRepo);
     app.register(commentRoutes, {
       service,
       emailNotificationService: options.emailNotificationService,
+      boardRealtime,
     });
   }
 
