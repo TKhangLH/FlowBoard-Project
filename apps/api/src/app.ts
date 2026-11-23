@@ -1,4 +1,7 @@
 import Fastify from 'fastify';
+import { attachmentRoutes, localAttachmentRoutes } from './attachments/routes.js';
+import type { AttachmentService } from './attachments/service.js';
+import type { LocalStorageProvider } from './attachments/storage.js';
 import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
 import { z } from 'zod';
@@ -83,6 +86,8 @@ const registerSchema = z.object({
 });
 
 export async function buildApp(options: {
+  attachmentService?: AttachmentService;
+  localAttachmentStorage?: LocalStorageProvider;
   config: Config;
   repo: Repository;
   invitationService?: InvitationService;
@@ -121,6 +126,8 @@ export async function buildApp(options: {
   const now = options.now ?? (() => new Date());
   const cardEvents = createCardEventHub();
   const app = Fastify({
+    // Local signed capabilities include a bounded filename and signature in one path parameter.
+    routerOptions: { maxParamLength: 2048 },
     bodyLimit: 16384,
     logger: options.logger ? {
       ...(options.logStream ? { stream: options.logStream } : {}),
@@ -158,6 +165,8 @@ export async function buildApp(options: {
   });
 
   await app.register(cookie);
+  if (options.localAttachmentStorage) app.register(localAttachmentRoutes, { storage: options.localAttachmentStorage });
+  if (options.attachmentService) app.register(attachmentRoutes, { service: options.attachmentService });
   await app.register(cors, {
     origin: config.origins,
     credentials: true,
