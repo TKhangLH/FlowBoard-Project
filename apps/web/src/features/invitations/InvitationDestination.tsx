@@ -7,6 +7,7 @@ import type { Board } from '../boards/types/board.types'
 import { invitationApi, invitationError, type InvitationScope } from './invitationApi'
 import { WorkspacePage } from '../workspaces/pages/WorkspacePage'
 import { AppHeader } from '../../shared'
+import { NotificationBell } from '../notifications'
 
 /** A Board invitation grants no Workspace membership: read the Board directly. */
 export function InvitationDestination({ scope }: { scope: InvitationScope }) {
@@ -47,6 +48,7 @@ export function InvitationDestination({ scope }: { scope: InvitationScope }) {
   const board = ready ? boards.find(item => item.id === scope.id) : null
   return <div className="min-h-screen" style={{ background: 'var(--clr-bg)', color: 'var(--clr-text)' }}>
     <AppHeader badge="Bảng Kanban"><div className="flex items-center gap-3">
+      <NotificationBell />
       <span className="hidden text-sm text-[var(--clr-text-muted)] sm:inline">{user?.name || user?.email || 'Người dùng'}</span>
       <button type="button" onClick={logout} className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium text-[var(--clr-text-muted)]" style={{ borderColor: 'var(--clr-border)', backgroundColor: 'var(--clr-surface-page)' }}><LogOut className="h-3.5 w-3.5" aria-hidden="true" /><span className="hidden sm:inline">Đăng xuất</span></button>
     </div></AppHeader>

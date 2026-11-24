@@ -66,6 +66,20 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
         setComments(items)
         setLoadError('')
         setLoading(false)
+
+        const targetCommentId = new URLSearchParams(window.location.search).get('commentId')
+        if (targetCommentId) {
+          setTimeout(() => {
+            const el = document.querySelector(`[data-comment-id="${targetCommentId}"]`)
+            if (el) {
+              el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+              el.classList.add('ring-2', 'ring-indigo-500', 'bg-indigo-500/10')
+              setTimeout(() => {
+                el.classList.remove('ring-2', 'ring-indigo-500', 'bg-indigo-500/10')
+              }, 3000)
+            }
+          }, 150)
+        }
       })
       .catch(error => {
         if (!mountedRef.current || activeCardIdRef.current !== cardId || loadRequestIdRef.current !== requestId) {
@@ -98,6 +112,20 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
         setComments(items)
         setLoadError('')
         setLoading(false)
+
+        const targetCommentId = new URLSearchParams(window.location.search).get('commentId')
+        if (targetCommentId) {
+          setTimeout(() => {
+            const el = document.querySelector(`[data-comment-id="${targetCommentId}"]`)
+            if (el) {
+              el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+              el.classList.add('ring-2', 'ring-indigo-500', 'bg-indigo-500/10')
+              setTimeout(() => {
+                el.classList.remove('ring-2', 'ring-indigo-500', 'bg-indigo-500/10')
+              }, 3000)
+            }
+          }, 150)
+        }
       })
       .catch(error => {
         if (!isCurrentCard(requestCardId) || loadRequestIdRef.current !== requestId) return

@@ -2,6 +2,7 @@ import { useAuthStore, LoginPage, PasswordRecoveryPage, VerifyEmailPage } from '
 import { WorkspacePage } from './features/workspaces'
 import { BoardLayoutPreview } from './features/boards'
 import { ProfilePage } from './features/profile'
+import { NotificationsPage } from './features/notifications'
 import { isMockMode } from './dataMode'
 import { useState, useEffect } from 'react'
 import { InvitationPage } from './features/invitations/InvitationPage'
@@ -63,6 +64,10 @@ function App() {
       : path === '/profile'
         ? isAuthenticated
           ? <ProfilePage onBack={() => navigateTo('/')} />
+          : <LoginPage passwordResetComplete={passwordResetComplete} />
+      : path === '/notifications'
+        ? isAuthenticated
+          ? <NotificationsPage onBack={() => navigateTo('/')} />
           : <LoginPage passwordResetComplete={passwordResetComplete} />
         : showBoardPreview
           ? <BoardLayoutPreview />

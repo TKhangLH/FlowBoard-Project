@@ -43,7 +43,23 @@ function KanbanBoardSession({ board, onBack }: KanbanBoardProps) {
     })
     return () => { active = false }
   }, [board.id, labelSyncAttempt])
-  const [selectedCardId, setSelectedCardId] = useState<string | null>(null)
+  const [selectedCardId, setSelectedCardId] = useState<string | null>(() => {
+    if (typeof window !== 'undefined') {
+      return new URLSearchParams(window.location.search).get('cardId')
+    }
+    return null
+  })
+
+  useEffect(() => {
+    const handleUrlChange = () => {
+      const cardIdFromUrl = new URLSearchParams(window.location.search).get('cardId')
+      if (cardIdFromUrl) {
+        setSelectedCardId(cardIdFromUrl)
+      }
+    }
+    window.addEventListener('popstate', handleUrlChange)
+    return () => window.removeEventListener('popstate', handleUrlChange)
+  }, [])
   const [managingLabels, setManagingLabels] = useState(false)
   const [openMenuListId, setOpenMenuListId] = useState<string | null>(null)
   const selectedCard = board.lists.flatMap(list => list.cards).find(card => card.id === selectedCardId)
