@@ -4,12 +4,12 @@ import type { Attachment } from './attachment'
 import { getAttachmentUrl, invalidateAttachmentUrls, type AttachmentUrl } from './attachmentUrls'
 import { attachmentSessionRevision, subscribeAttachmentSession } from './attachmentSession'
 
-type ImageProps = { cardId: string; image: Attachment; alt: string; compact?: boolean; boardId: string }
+type ImageProps = { cardId: string; image: Attachment; alt: string; compact?: boolean; boardId: string; retryable?: boolean }
 export function AttachmentImage(props: ImageProps) {
   const session = useSyncExternalStore(subscribeAttachmentSession, attachmentSessionRevision)
   return <SignedImage key={`${props.cardId}:${props.image.id}:${session}`} {...props} />
 }
-function SignedImage({ cardId, image, alt, compact = false }: ImageProps) {
+function SignedImage({ cardId, image, alt, compact = false, retryable = true }: ImageProps) {
   const [source, setSource] = useState<AttachmentUrl | null>(null)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
@@ -33,9 +33,9 @@ function SignedImage({ cardId, image, alt, compact = false }: ImageProps) {
   }, [cardId, image.id, attempt])
   if (failed) return <span className="block rounded bg-[var(--clr-surface-badge)] p-2 text-xs text-[var(--clr-text-muted)]">
     <span role="img" aria-label={`${alt}: không tải được ảnh`}>Không tải được ảnh</span>{' '}
-    <button type="button" data-no-drag className="underline" onPointerDown={event => event.stopPropagation()}
+    {retryable && <button type="button" data-no-drag className="underline" onPointerDown={event => event.stopPropagation()}
       onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation() }}
-      onClick={event => { event.stopPropagation(); automaticRetry.current = false; setFailed(false); setSource(null); setAttempt(value => value + 1) }}>Thử tải ảnh lại</button>
+      onClick={event => { event.stopPropagation(); automaticRetry.current = false; setFailed(false); setSource(null); setAttempt(value => value + 1) }}>Thử tải ảnh lại</button>}
   </span>
   if (!source) return <span role="status" className="block text-xs text-[var(--clr-text-muted)]">Đang tải ảnh…</span>
   return <img src={source.url} alt={alt} draggable={false} referrerPolicy="no-referrer"

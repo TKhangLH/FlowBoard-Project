@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { AlertCircle, Check, ChevronDown, Download, FileText, ImagePlus, Paperclip, Trash2, UploadCloud, X } from 'lucide-react'
 import type { Board, BoardCardItem } from '../types/board.types'
 import { useBoardStore } from '../stores/useBoardStore'
 import { isMockMode } from '../../../dataMode'
@@ -10,20 +11,32 @@ import { useArchiveStore } from '../archive/archiveStore'
 import { attachmentSessionRevision, subscribeAttachmentSession } from './attachmentSession'
 import { initialAttachmentState, useAttachmentStore } from './attachmentStore'
 import { AttachmentImage } from './CardCover'
+import { CardCoverPicker } from './CardCoverPicker'
+import type { CoverPickerProps } from './CardCoverPicker'
+import './attachments.css'
+
+type AttachmentActions = CoverPickerProps & { filePickerRequest?: number; onFilePickerHandled?: () => void; uploadKind?: 'file' | 'image' }
 
 export function CardAttachments({ open = true, onOpenChange, ...props }: {
   board: Board; card: BoardCardItem; onSaved: () => void; open?: boolean; onOpenChange?: (open: boolean) => void
-}) {
+} & AttachmentActions) {
   const session = useSyncExternalStore(subscribeAttachmentSession, attachmentSessionRevision)
-  return <section id="card-attachments" tabIndex={-1} aria-label="Đính kèm và ảnh bìa" className="space-y-3 outline-none">
-    <header className="flex flex-wrap items-center justify-between gap-2">
-      <h3 className="font-semibold">Đính kèm và ảnh bìa</h3>
-      {onOpenChange && <button type="button" aria-expanded={open} aria-controls="card-attachment-content" className="rounded border px-2 py-1 text-sm" onClick={() => onOpenChange(!open)}>{open ? 'Thu gọn đính kèm' : 'Xem file đính kèm'}</button>}
+  return <section id="card-attachments" tabIndex={-1} aria-label="Đính kèm và ảnh bìa" className="card-attachments">
+    <header className="card-attachments__header">
+      <h3><Paperclip size={18} aria-hidden="true" />Đính kèm và ảnh bìa</h3>
+      {onOpenChange && <button type="button" aria-expanded={open} aria-controls="card-attachment-content"
+        aria-label={open ? 'Thu gọn đính kèm' : 'Xem file đính kèm'}
+        className="attachment-button attachment-button--quiet attachment-disclosure" onClick={() => onOpenChange(!open)}>
+        {open ? 'Thu gọn' : 'Xem file đính kèm'}<ChevronDown size={16} aria-hidden="true" />
+      </button>}
     </header>
-    {open && <AttachmentsContent key={`${props.board.id}:${props.card.id}:${session}`} {...props} />}
+    {(open || props.coverPickerOpen) && <AttachmentsContent key={`${props.board.id}:${props.card.id}:${session}`} {...props} showAttachments={open} />}
   </section>
 }
-function AttachmentsContent({ board, card, onSaved }: { board: Board; card: BoardCardItem; onSaved: () => void }) {
+function AttachmentsContent({ board, card, onSaved, showAttachments, filePickerRequest = 0, onFilePickerHandled,
+  coverPickerOpen, coverAnchorRef, onCoverPickerClose, onAddCoverImage, uploadKind = 'file' }: {
+  board: Board; card: BoardCardItem; onSaved: () => void; showAttachments: boolean
+} & AttachmentActions) {
   const state = useAttachmentStore(store => store.cards[card.id] ?? initialAttachmentState)
   const currentBoard = useBoardStore(store => store.getBoardById(board.id))
   const archive = useArchiveStore(store => store.boards[board.id])
@@ -31,6 +44,8 @@ function AttachmentsContent({ board, card, onSaved }: { board: Board; card: Boar
   const canEdit = !!currentBoard && !archive?.pending && canEditAttachments(board.id, card.id) && !state.forbidden
   const previousCanEdit = useRef(canEdit)
   const inputRef = useRef<HTMLInputElement>(null)
+  const chooseButtonRef = useRef<HTMLButtonElement>(null)
+  const handledPickerRequest = useRef(0)
   const active = useRef(true)
   const downloadController = useRef<AbortController | null>(null)
   const [validation, setValidation] = useState('')
@@ -38,6 +53,7 @@ function AttachmentsContent({ board, card, onSaved }: { board: Board; card: Boar
   const [downloading, setDownloading] = useState<string | null>(null)
   const downloadLock = useRef(false)
   const [downloadDenied, setDownloadDenied] = useState(false)
+  const [dragging, setDragging] = useState(false)
   useEffect(() => {
     active.current = true
     void useAttachmentStore.getState().load(board.id, card.id)
@@ -51,9 +67,26 @@ function AttachmentsContent({ board, card, onSaved }: { board: Board; card: Boar
     if (previousCanEdit.current && !canEdit) { useAttachmentStore.getState().cancel(card.id); setConfirmation(null) }
     previousCanEdit.current = canEdit
   }, [canEdit, card.id])
+  useEffect(() => {
+    const input = inputRef.current
+    if (!input) return
+    const stopCancel = (event: Event) => event.stopPropagation()
+    input.addEventListener('cancel', stopCancel)
+    return () => input.removeEventListener('cancel', stopCancel)
+  }, [showAttachments, canEdit])
+  useEffect(() => {
+    if (!filePickerRequest || handledPickerRequest.current === filePickerRequest || state.loading || (!state.data && !state.error)) return
+    handledPickerRequest.current = filePickerRequest
+    if (showAttachments && canEdit && !state.pending && !state.needsRefresh) {
+      chooseButtonRef.current?.focus()
+      chooseButtonRef.current?.click()
+    }
+    onFilePickerHandled?.()
+  }, [filePickerRequest, showAttachments, canEdit, state.loading, state.pending, state.needsRefresh, state.data, state.error, onFilePickerHandled])
   const upload = async (file: File) => {
     if (!canEdit || state.loading || state.pending || state.needsRefresh) return
-    const error = validateAttachment(file)
+    const error = uploadKind === 'image' && !isAttachmentImage(file.type)
+      ? 'Ảnh bìa chỉ hỗ trợ file PNG hoặc JPEG.' : validateAttachment(file)
     setValidation(error ?? '')
     if (error) return
     await useAttachmentStore.getState().mutate(board.id, card.id, { kind: 'upload', file }, () => { if (active.current) onSaved() })
@@ -88,55 +121,81 @@ function AttachmentsContent({ board, card, onSaved }: { board: Board; card: Boar
     } finally { downloadLock.current = false; if (active.current) setDownloading(null) }
   }
   const busy = state.pending || state.loading
-  const buttonClass = 'rounded border px-2 py-1 text-sm disabled:opacity-50 disabled:cursor-not-allowed'
-  return <div id="card-attachment-content" className="space-y-3" aria-busy={busy}>
-    {isMockMode() && <p className="text-xs text-[var(--clr-text-muted)]">Chế độ demo: file được lưu trong trình duyệt, chưa gửi đến máy chủ.</p>}
-    {canEdit && <div onDragOver={event => { event.preventDefault() }} onDrop={event => {
+  const buttonClass = 'attachment-button attachment-button--quiet'
+  return <>
+    {showAttachments && <div id="card-attachment-content" className="attachment-content" aria-busy={busy}>
+    {isMockMode() && <p className="attachment-note">Chế độ demo: file được lưu trong trình duyệt, chưa gửi đến máy chủ.</p>}
+    {canEdit && <div onDragOver={event => { event.preventDefault() }}
+      onDragEnter={() => setDragging(true)}
+      onDragLeave={event => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDragging(false) }}
+      onDropCapture={() => setDragging(false)}
+      onDrop={event => {
       event.preventDefault()
       if (event.dataTransfer.files.length !== 1) { setValidation('Vui lòng chọn một file mỗi lần.'); return }
       void upload(event.dataTransfer.files[0])
-    }} className="rounded-lg border border-dashed p-3" style={{ borderColor: 'var(--clr-border)' }}>
-      <label htmlFor={`attachment-file-${card.id}`} className="block text-sm">Chọn hoặc kéo thả một file (tối đa 10MB)</label>
-      <p id={`attachment-formats-${card.id}`} className="my-1 text-xs text-[var(--clr-text-muted)]">PDF, PNG, JPEG. Máy chủ sẽ kiểm tra định dạng và nội dung file.</p>
-      <input ref={inputRef} id={`attachment-file-${card.id}`} type="file" accept={ATTACHMENT_MIMES.join(',')} disabled={busy || state.needsRefresh}
-        aria-describedby={`attachment-formats-${card.id}`} className="block w-full text-sm" onChange={event => {
+    }} className="attachment-dropzone" data-dragging={dragging && !busy && !state.needsRefresh} data-disabled={busy || state.needsRefresh}>
+      <span className="attachment-dropzone__icon"><UploadCloud size={24} strokeWidth={1.6} aria-hidden="true" /></span>
+      <div className="attachment-dropzone__copy">
+        <p className="attachment-dropzone__title">{uploadKind === 'image' ? 'Kéo thả ảnh vào đây' : 'Kéo thả file vào đây'}</p>
+        <p id={`attachment-formats-${card.id}`} className="attachment-note">{uploadKind === 'image' ? 'PNG, JPEG. Tối đa 10MB mỗi ảnh.' : 'PDF, PNG, JPEG. Tối đa 10MB mỗi file.'}</p>
+        <label htmlFor={`attachment-file-${card.id}`} className="attachment-sr-only">{uploadKind === 'image' ? 'Chọn hoặc kéo thả một ảnh (tối đa 10MB)' : 'Chọn hoặc kéo thả một file (tối đa 10MB)'}</label>
+      </div>
+      <button ref={chooseButtonRef} type="button" className="attachment-button attachment-button--primary" disabled={busy || state.needsRefresh}
+        onClick={() => { setValidation(''); inputRef.current?.click() }}>{uploadKind === 'image' ? 'Chọn ảnh' : 'Chọn file'}</button>
+      <input ref={inputRef} id={`attachment-file-${card.id}`} type="file"
+        accept={(uploadKind === 'image' ? ATTACHMENT_MIMES.filter(isAttachmentImage) : ATTACHMENT_MIMES).join(',')} disabled={busy || state.needsRefresh}
+        aria-describedby={`attachment-formats-${card.id}`} className="attachment-sr-only" tabIndex={-1} onChange={event => {
           const file = event.currentTarget.files?.[0]
           event.currentTarget.value = ''
           if (file) void upload(file)
         }} />
     </div>}
-    {state.loading && <p role="status">Đang tải đính kèm…</p>}
-    {state.pending && <div role="status" aria-live="polite">
+    {state.loading && <div role="status" className="attachment-loading"><span className="attachment-loading__tile" aria-hidden="true" /><p>Đang tải đính kèm…</p></div>}
+    {state.pending && <div role="status" aria-live="polite" className="attachment-progress">
       <p>{state.progress === null ? 'Đang xử lý…' : state.progress < 100 ? `Đang tải lên ${state.progress}%` : 'Đã truyền file, đang chờ máy chủ xác nhận…'}</p>
       <progress aria-label="Tiến trình tải file" max={100} {...(state.progress === null ? {} : { value: state.progress })} />
     </div>}
-    {(validation || state.error) && <div role="alert" className="space-y-2 text-sm text-rose-400">
-      <p>{validation || state.error}</p>
+    {(validation || state.error) && <div role="alert" className="attachment-error">
+      <AlertCircle size={18} aria-hidden="true" /><p>{validation || state.error}</p>
       {state.error && !state.forbidden && <button type="button" className={buttonClass} disabled={busy} onClick={() => {
         setValidation('')
         void useAttachmentStore.getState().load(board.id, card.id)
       }}>Thử lại</button>}
     </div>}
-    {!state.loading && state.data?.attachments.length === 0 && <p className="text-sm text-[var(--clr-text-muted)]">Chưa có file đính kèm.</p>}
-    {state.data?.coverAttachment && <button type="button" className={buttonClass} disabled={!canEdit || busy || state.needsRefresh} onClick={() => void change('cover', null)}>Gỡ ảnh bìa</button>}
-    <ul className="space-y-3">
-      {state.data?.attachments.map(file => <li key={file.id} className="rounded-lg border p-3 space-y-2 [overflow-wrap:anywhere]" style={{ borderColor: 'var(--clr-border)' }}>
-        {file.isImage && <AttachmentImage boardId={board.id} cardId={card.id} image={file} alt={`Xem trước ${file.filename}`} />}
-        <p className="font-medium">{file.filename}{state.data?.coverAttachment?.id === file.id && <span className="ml-2 text-xs">Ảnh bìa</span>}</p>
-        <p className="text-xs text-[var(--clr-text-muted)]">{new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 }).format(file.sizeBytes / 1024)} KB · {file.uploadedBy.name} · <time dateTime={file.createdAt}>{new Date(file.createdAt).toLocaleString('vi-VN')}</time></p>
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className={buttonClass} disabled={!!downloading || state.forbidden || downloadDenied} onClick={() => void download(file.id, file.filename)}>{downloading === file.id ? 'Đang tải…' : 'Tải xuống'}</button>
+    {!state.loading && state.data?.attachments.length === 0 && <p className="attachment-empty"><Paperclip size={16} aria-hidden="true" />Chưa có file đính kèm.</p>}
+    <ul className="attachment-list">
+      {state.data?.attachments.map(file => <li key={file.id} className="attachment-row">
+        <div className="attachment-row__preview">
+          {file.isImage ? <AttachmentImage boardId={board.id} cardId={card.id} image={file} alt={`Xem trước ${file.filename}`} />
+            : <FileText size={30} strokeWidth={1.4} aria-hidden="true" />}
+        </div>
+        <div className="attachment-row__body">
+        <div className="attachment-row__heading"><p className="attachment-row__name">{file.filename}</p>{state.data?.coverAttachment?.id === file.id && <span className="attachment-cover-badge"><Check size={12} aria-hidden="true" />Ảnh bìa</span>}</div>
+        <div className="attachment-row__meta">
+          <span>{new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 }).format(file.sizeBytes / 1024)} KB</span>
+          <span>{file.uploadedBy.name}</span>
+          <time dateTime={file.createdAt}>{new Date(file.createdAt).toLocaleString('vi-VN')}</time>
+        </div>
+        <div className="attachment-row__actions">
+          <button type="button" className={buttonClass} disabled={!!downloading || state.forbidden || downloadDenied} onClick={() => void download(file.id, file.filename)}><Download size={15} aria-hidden="true" />{downloading === file.id ? 'Đang tải…' : 'Tải xuống'}</button>
+          {state.data?.coverAttachment?.id === file.id && <button type="button" className={buttonClass} disabled={!canEdit || busy || state.needsRefresh} onClick={() => void change('cover', null)}><X size={15} aria-hidden="true" />Gỡ ảnh bìa</button>}
           {canEdit && <>
-            {isAttachmentImage(file.mimeType) && state.data?.coverAttachment?.id !== file.id && <button type="button" className={buttonClass} disabled={busy || state.needsRefresh} onClick={() => void change('cover', file.id)}>Đặt làm ảnh bìa</button>}
-            <button type="button" className={buttonClass} disabled={busy || state.needsRefresh} onClick={() => setConfirmation(file.id)}>Xóa {file.filename}</button>
+            {isAttachmentImage(file.mimeType) && state.data?.coverAttachment?.id !== file.id && <button type="button" className={buttonClass} disabled={busy || state.needsRefresh} onClick={() => void change('cover', file.id)}><ImagePlus size={15} aria-hidden="true" />Đặt làm ảnh bìa</button>}
+            <button type="button" className={`${buttonClass} attachment-button--danger`} aria-label={`Xóa ${file.filename}`} disabled={busy || state.needsRefresh} onClick={() => setConfirmation(file.id)}><Trash2 size={15} aria-hidden="true" />Xóa</button>
           </>}
         </div>
-        {confirmation === file.id && canEdit && <div role="group" aria-label={`Xác nhận xóa ${file.filename}`} className="space-y-2">
+        </div>
+        {confirmation === file.id && canEdit && <div role="group" aria-label={`Xác nhận xóa ${file.filename}`} className="attachment-confirmation">
           <p>Xóa file này? {state.data?.coverAttachment?.id === file.id ? 'Ảnh bìa cũng sẽ được gỡ.' : ''}</p>
-          <button type="button" autoFocus className={buttonClass} disabled={busy} onClick={() => setConfirmation(null)}>Hủy</button>{' '}
-          <button type="button" className={buttonClass} disabled={busy || state.needsRefresh} onClick={() => void change('delete', file.id)}>Xác nhận xóa</button>
+          <div className="attachment-confirmation__actions"><button type="button" autoFocus className={buttonClass} disabled={busy} onClick={() => setConfirmation(null)}>Hủy</button>
+          <button type="button" className={`${buttonClass} attachment-button--danger`} disabled={busy || state.needsRefresh} onClick={() => void change('delete', file.id)}>Xác nhận xóa</button></div>
         </div>}
       </li>)}
     </ul>
-  </div>
+  </div>}
+  {coverPickerOpen && coverAnchorRef && onCoverPickerClose && <CardCoverPicker boardId={board.id} cardId={card.id}
+    anchorRef={coverAnchorRef} state={state} editable={canEdit} onClose={onCoverPickerClose}
+    onChoose={id => void change('cover', id)} onRetry={() => { void useAttachmentStore.getState().load(board.id, card.id) }}
+    onAddImage={onAddCoverImage} />}
+  </>
 }
