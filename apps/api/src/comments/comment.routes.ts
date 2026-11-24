@@ -108,13 +108,6 @@ export async function commentRoutes(
     );
 
     if (emailNotificationService) {
-      await emailNotificationService.notifyCardComment(
-        paramsParsed.data.cardId,
-        result.id,
-        result.content,
-        request.userId!,
-      );
-
       const mentionedUserIds = notificationRecipients(result.mentions ?? [], request.userId!);
       if (mentionedUserIds.length > 0) {
         await emailNotificationService.notifyCommentMention(
@@ -125,6 +118,13 @@ export async function commentRoutes(
           request.userId!,
         );
       }
+
+      await emailNotificationService.notifyCardComment(
+        paramsParsed.data.cardId,
+        result.id,
+        result.content,
+        request.userId!,
+      );
     }
 
     if (boardRealtime) {

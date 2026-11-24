@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { EmailCommand, EmailService } from '../email/contracts.js';
+import type { InAppNotificationService } from '../notifications/contracts.js';
 import type {
   EmailNotificationPreferencesDto,
   EmailNotificationRepository,
@@ -12,6 +13,7 @@ export const DEFAULT_NOTIFICATION_TTL_MS = 60 * 60 * 1000;
 export interface CreateEmailNotificationServiceOptions {
   repo: EmailNotificationRepository;
   emailService: EmailService;
+  inAppNotifications?: InAppNotificationService;
   now?: () => Date;
   ttlMs?: number;
   log?: (event: Record<string, unknown>) => void;
@@ -20,6 +22,7 @@ export interface CreateEmailNotificationServiceOptions {
 export function createEmailNotificationService({
   repo,
   emailService,
+  inAppNotifications,
   now = () => new Date(),
   ttlMs = DEFAULT_NOTIFICATION_TTL_MS,
   log = () => {},
@@ -57,9 +60,21 @@ export function createEmailNotificationService({
         const context = await repo.findCardAssignedContext(cardId, assignedUserIds, actorUserId);
         if (!context || context.recipients.length === 0) return;
 
+        if (inAppNotifications) {
+          await inAppNotifications.notifyCardAssigned({
+            cardId: context.cardId,
+            boardId: context.boardId,
+            cardTitle: context.cardTitle,
+            actorUserId,
+            actorName: context.actorName,
+            recipientUserIds: context.recipients.map(r => r.userId),
+          });
+        }
+
         const expiresAt = new Date(now().getTime() + ttlMs);
         const eventId = randomUUID();
         for (const recipient of context.recipients) {
+          if (recipient.emailEnabled === false) continue;
           await safeEnqueue({
             type: 'card_assigned',
             token: eventId,
@@ -94,8 +109,22 @@ export function createEmailNotificationService({
         const context = await repo.findCardCommentContext(cardId, actorUserId);
         if (!context || context.recipients.length === 0) return;
 
+        if (inAppNotifications) {
+          await inAppNotifications.notifyCardComment({
+            cardId: context.cardId,
+            boardId: context.boardId,
+            commentId,
+            cardTitle: context.cardTitle,
+            commentContent,
+            actorUserId,
+            actorName: context.actorName,
+            recipientUserIds: context.recipients.map(r => r.userId),
+          });
+        }
+
         const expiresAt = new Date(now().getTime() + ttlMs);
         for (const recipient of context.recipients) {
+          if (recipient.emailEnabled === false) continue;
           await safeEnqueue({
             type: 'card_comment',
             token: commentId,
@@ -133,8 +162,22 @@ export function createEmailNotificationService({
         const context = await repo.findCommentMentionContext(cardId, mentionedUserIds, actorUserId);
         if (!context || context.recipients.length === 0) return;
 
+        if (inAppNotifications) {
+          await inAppNotifications.notifyCommentMention({
+            cardId: context.cardId,
+            boardId: context.boardId,
+            commentId,
+            cardTitle: context.cardTitle,
+            commentContent,
+            actorUserId,
+            actorName: context.actorName,
+            recipientUserIds: context.recipients.map(r => r.userId),
+          });
+        }
+
         const expiresAt = new Date(now().getTime() + ttlMs);
         for (const recipient of context.recipients) {
+          if (recipient.emailEnabled === false) continue;
           await safeEnqueue({
             type: 'comment_mention',
             token: commentId,

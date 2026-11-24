@@ -26,7 +26,7 @@ export const emailJobs = pgTable('email_jobs', {
   index('email_jobs_lease_idx').on(t.lockedUntil, t.id).where(sql`${t.status} = 'processing'`),
   index('email_jobs_expiry_idx').on(t.expiresAt, t.id).where(sql`${t.status} IN ('pending', 'processing')`),
   index('email_jobs_cleanup_idx').on(t.updatedAt, t.id).where(sql`${t.status} IN ('sent', 'failed')`),
-  check('email_jobs_type_valid', sql`${t.jobType} IN ('reset_password', 'invitation', 'verify_email', 'card_assigned', 'card_comment', 'comment_mention')`),
+  check('email_jobs_type_valid', sql`${t.jobType} IN ('reset_password', 'invitation', 'verify_email', 'card_assigned', 'card_comment', 'comment_mention', 'card_due_soon')`),
   check('email_jobs_status_valid', sql`${t.status} IN ('pending', 'processing', 'sent', 'failed')`),
   check('email_jobs_attempts_valid', sql`${t.attempts} >= 0 AND ${t.maxAttempts} BETWEEN 1 AND 20 AND ${t.attempts} <= ${t.maxAttempts}`),
   check('email_jobs_lease_valid', sql`(${t.status} = 'processing' AND ${t.lockedUntil} IS NOT NULL AND ${t.lockedBy} IS NOT NULL) OR (${t.status} <> 'processing' AND ${t.lockedUntil} IS NULL AND ${t.lockedBy} IS NULL)`),
@@ -542,7 +542,32 @@ export const emailNotificationPreferences = pgTable('email_notification_preferen
   cardAssigned: boolean('card_assigned').notNull().default(true),
   cardComment: boolean('card_comment').notNull().default(true),
   commentMention: boolean('comment_mention').notNull().default(true),
+  dueSoon: boolean('due_soon').notNull().default(true),
   updatedAt: time('updated_at').notNull().defaultNow(),
 });
 
 export type EmailNotificationPreference = typeof emailNotificationPreferences.$inferSelect;
+
+// PBI-048: in-app realtime notification center.
+export const notifications = pgTable('notifications', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  actorUserId: uuid('actor_user_id').references(() => users.id, { onDelete: 'set null' }),
+  type: text('type').notNull(),
+  title: text('title').notNull(),
+  message: text('message').notNull(),
+  boardId: uuid('board_id').references(() => boards.id, { onDelete: 'set null' }),
+  cardId: uuid('card_id').references(() => cards.id, { onDelete: 'set null' }),
+  commentId: uuid('comment_id').references(() => cardComments.id, { onDelete: 'set null' }),
+  isRead: boolean('is_read').notNull().default(false),
+  readAt: time('read_at'),
+  dedupeKey: text('dedupe_key'),
+  createdAt: time('created_at').notNull().defaultNow(),
+}, t => [
+  index('idx_notifications_user_created').on(t.userId, t.createdAt, t.id),
+  index('idx_notifications_user_unread').on(t.userId).where(sql`${t.isRead} = false`),
+  uniqueIndex('notifications_dedupe_key_unique').on(t.dedupeKey).where(sql`${t.dedupeKey} IS NOT NULL`),
+  check('notifications_type_valid', sql`${t.type} IN ('card_assigned', 'card_comment', 'comment_mention', 'invitation', 'due_soon')`),
+]);
+
+export type NotificationRecord = typeof notifications.$inferSelect;

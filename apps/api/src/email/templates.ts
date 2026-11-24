@@ -47,6 +47,14 @@ export function renderEmail(command: EmailCommand, appUrl: string) {
     url.searchParams.set('cardId', command.cardId);
     url.searchParams.set('ref', 'email_notification');
     expiry = null;
+  } else if (command.type === 'card_due_soon') {
+    subject = `[FlowBoard] Thẻ '${command.cardTitle}' sắp đến hạn chót`;
+    action = 'Xem thẻ';
+    content = `Thẻ “${command.cardTitle}” trong Board “${command.boardName}” sắp đến hạn chót vào ngày mai (${command.dueDate}).`;
+    url = new URL(`/boards/${encodeURIComponent(command.boardId)}`, appUrl);
+    url.searchParams.set('cardId', command.cardId);
+    url.searchParams.set('ref', 'email_notification');
+    expiry = null;
   } else {
     subject = `[FlowBoard] ${command.actorName} đã nhắc đến bạn trong thẻ '${command.cardTitle}'`;
     action = 'Xem thẻ';

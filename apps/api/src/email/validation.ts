@@ -35,4 +35,5 @@ export const emailCommandSchema = z.discriminatedUnion('type', [
   z.object({ ...common, ...notificationFields, type: z.literal('card_assigned') }).strict(),
   z.object({ ...common, ...notificationFields, commentContent: commentContentField, type: z.literal('card_comment') }).strict(),
   z.object({ ...common, ...notificationFields, commentContent: commentContentField, type: z.literal('comment_mention') }).strict(),
+  z.object({ ...common, ...notificationFields, dueDate: z.string().trim().min(1).max(64).refine(hasNoControls), type: z.literal('card_due_soon') }).strict(),
 ]);

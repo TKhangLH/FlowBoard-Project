@@ -12,6 +12,8 @@ import { emailVerificationRoutes } from './email-verification/routes.js';
 import { createEmailVerification } from './email-verification/service.js';
 import type { EmailNotificationService } from './email-notifications/contracts.js';
 import { emailNotificationRoutes } from './email-notifications/routes.js';
+import type { InAppNotificationService } from './notifications/contracts.js';
+import { notificationRoutes } from './notifications/routes.js';
 import { createPasswords } from './password.js';
 import type { Passwords } from './password.js';
 import type { Repository, WorkspaceRepository } from './repository.js';
@@ -101,6 +103,8 @@ export async function buildApp(options: {
   passwordResetRepo?: PasswordResetRepository;
   emailVerificationRepo?: EmailVerificationRepository;
   emailNotificationService?: EmailNotificationService;
+  inAppNotificationService?: InAppNotificationService;
+  boardRealtime?: BoardRealtimeHub;
   workspaceRepo?: WorkspaceRepository;
   boardRepo?: BoardRepository;
   boardOperationsRepo?: BoardOperationsRepository;
@@ -135,7 +139,7 @@ export async function buildApp(options: {
   const { config, repo } = options;
   const now = options.now ?? (() => new Date());
   const cardEvents = createCardEventHub();
-  const boardRealtime = createBoardRealtimeHub(now, options.boardResourceLookup);
+  const boardRealtime = options.boardRealtime ?? createBoardRealtimeHub(now, options.boardResourceLookup);
   const app = Fastify({
     // Local signed capabilities include a bounded filename and signature in one path parameter.
     routerOptions: { maxParamLength: 2048 },
@@ -244,7 +248,12 @@ export async function buildApp(options: {
     app.register(workspaceRoutes, { repo: options.workspaceRepo });
   }
 
-  if (options.invitationService) app.register(invitationRoutes, { service: options.invitationService });
+  if (options.invitationService) {
+    app.register(invitationRoutes, {
+      service: options.invitationService,
+      inAppNotifications: options.inAppNotificationService,
+    });
+  }
 
   if (options.boardRepo) {
     app.register(boardRoutes, { repo: options.boardRepo, workspaceRepo: options.workspaceRepo! });
@@ -254,6 +263,10 @@ export async function buildApp(options: {
 
   if (options.emailNotificationService) {
     app.register(emailNotificationRoutes, { service: options.emailNotificationService });
+  }
+
+  if (options.inAppNotificationService) {
+    app.register(notificationRoutes, { service: options.inAppNotificationService });
   }
 
   if (options.boardOperationsRepo) {
