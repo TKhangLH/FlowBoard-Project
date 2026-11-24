@@ -18,6 +18,7 @@ import { isMockMode } from '../../../dataMode'
 import { readMockBoardCovers } from '../attachments/attachmentFixture'
 import { attachmentSessionRevision } from '../attachments/attachmentSession'
 import { useBoardStore } from '../stores/useBoardStore'
+import { useBoardSocket } from '../hooks/useBoardSocket'
 import '../board-controls.css'
 
 export interface KanbanBoardProps {
@@ -30,6 +31,8 @@ export function KanbanBoard({ board, onBack }: KanbanBoardProps) {
 }
 
 function KanbanBoardSession({ board, onBack }: KanbanBoardProps) {
+  useBoardSocket(board.id)
+
   useEffect(() => {
     if (!isMockMode()) { void useArchiveStore.getState().refresh(board.id); return }
     const currentBoard = useBoardStore.getState().getBoardById(board.id)

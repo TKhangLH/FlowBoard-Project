@@ -7,7 +7,7 @@ import type { FastifyInstance, InjectOptions } from 'fastify';
 import { buildApp } from '../src/app.js';
 import { createRepository } from '../src/db/repository.js';
 import { createCommentPostgresRepository } from '../src/comments/comment.repository.js';
-import { users, workspaces, boards, boardMembers, lists, cards, cardComments, commentMentions } from '../src/db/schema.js';
+import { users, workspaces, boards, boardMembers, lists, cards, commentMentions } from '../src/db/schema.js';
 import { getTableConfig } from 'drizzle-orm/pg-core';
 import { createTokens } from '../src/tokens.js';
 import { notificationRecipients } from '../src/comments/mention.js';
@@ -41,7 +41,13 @@ describe.skipIf(process.env.PBI049_ALLOW_DISPOSABLE !== 'true')('PBI-049 isolate
       options: '-c statement_timeout=10000 -c lock_timeout=5000' });
     expect((await pool.query('SELECT run_id FROM pbi049_disposable_marker')).rows).toEqual([{ run_id: guarded.runId }]);
     expect((await pool.query('SHOW cluster_name')).rows[0].cluster_name).toBe(`flowboard_pbi049_${guarded.runId}`);
-    for (const table of [users, workspaces, boards, boardMembers, lists, cards, cardComments]) await createCurrentTable(pool, table);
+    // Build the historical baseline before applying the additive cover FK: cards
+    // and card_attachments now form a cycle that a table-at-a-time fixture cannot create.
+    await createCurrentTable(pool, users);
+    for (const migration of ['0002_workspace', '0003_board_children_schema', '0004_card_due_date',
+      '0005_gigantic_bucky', '0006_views_schema_and_indexes', '0009_board_archive', '0014_card_attachments']) {
+      await pool.query(await readFile(new URL(`../drizzle/${migration}.sql`, import.meta.url), 'utf8'));
+    }
     // Use actual additive SQL, not a schema-generated substitute for the new table.
     await pool.query(await readFile(new URL('../drizzle/0012_comment_mentions.sql', import.meta.url), 'utf8'));
     app = await buildApp({ config: settings, repo: createRepository(pool), commentRepo: createCommentPostgresRepository(pool),

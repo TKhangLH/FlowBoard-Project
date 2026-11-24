@@ -1,9 +1,18 @@
 import type { FastifyInstance } from 'fastify';
 import type { BoardTarget } from './contracts.js';
 import { createBoardOperations, type BoardOperationsRepository, type OperationName } from './operations.js';
+import { extractClientId, type BoardRealtimeHub } from '../realtime/board-realtime.js';
 
 /** Mounted by buildApp; authentication is the existing access-token verifier. */
-export async function registerMemberRoutes(app: FastifyInstance, options: { repo: BoardOperationsRepository; listCardFixtures?: true; boardEndpoints?: true }) {
+export async function registerMemberRoutes(
+  app: FastifyInstance,
+  options: {
+    repo: BoardOperationsRepository;
+    listCardFixtures?: true;
+    boardEndpoints?: true;
+    boardRealtime?: BoardRealtimeHub;
+  },
+) {
   if (options.listCardFixtures && process.env.NODE_ENV !== 'test') {
     throw new Error('Unreleased List/Card routes are restricted to test fixtures');
   }
@@ -25,6 +34,38 @@ export async function registerMemberRoutes(app: FastifyInstance, options: { repo
       }
       const result = await service.run({ actor: request.userId ? { userId: request.userId } : null,
         boardId: p.boardId, target, operation: { type, data } });
+
+      if (options.boardRealtime && request.userId) {
+        const clientId = extractClientId(request.headers);
+        if (type === 'removeMember' && p.userId) {
+          options.boardRealtime.evictUserFromBoard(p.boardId, p.userId, request.userId, 'member_removed');
+          options.boardRealtime.publish({
+            type: 'member:removed',
+            boardId: p.boardId,
+            actorUserId: request.userId,
+            clientId,
+            payload: { userId: p.userId },
+          });
+        } else if (type === 'changeRole' && p.userId) {
+          const role = (result as { role?: string } | null)?.role ?? (data as { role?: string }).role;
+          options.boardRealtime.publish({
+            type: 'member:role_updated',
+            boardId: p.boardId,
+            actorUserId: request.userId,
+            clientId,
+            payload: { userId: p.userId, role },
+          });
+        } else if (type === 'deleteCard' && p.cardId) {
+          options.boardRealtime.publish({
+            type: 'card:deleted',
+            boardId: p.boardId,
+            actorUserId: request.userId,
+            clientId,
+            payload: { cardId: p.cardId },
+          });
+        }
+      }
+
       return reply.code(type === 'addMember' || type === 'createList' || type === 'createCard' ? 201 : 200).send({ data: result });
     } });
   }

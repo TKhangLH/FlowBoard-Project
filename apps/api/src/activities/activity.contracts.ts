@@ -1,6 +1,8 @@
 import type { BoardRoleReader } from '../authorization/contracts.js';
 
 export type ActivityType =
+  | 'ATTACHMENT_ADDED'
+  | 'ATTACHMENT_REMOVED'
   | 'CARD_CREATED'
   | 'CARD_RENAMED'
   | 'CARD_MOVED'

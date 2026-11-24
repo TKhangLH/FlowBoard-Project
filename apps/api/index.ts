@@ -1,4 +1,8 @@
 import pg from 'pg';
+import { createAttachmentRepository } from './src/attachments/repository.js';
+import { createAttachmentService } from './src/attachments/service.js';
+import { LocalStorageProvider, SupabaseStorageProvider, readStorageConfig } from './src/attachments/storage.js';
+import { attachAttachmentCleanup } from './src/attachments/runtime.js';
 import { config as loadEnv } from 'dotenv';
 import { resolve } from 'node:path';
 import { buildApp } from './src/app.js';
@@ -30,6 +34,7 @@ import { startPasswordResetCleanup } from './src/password-reset/cleanup.js';
 import { createEmailVerificationRepository } from './src/email-verification/repository.js';
 import { createEmailNotificationRepository } from './src/email-notifications/repository.js';
 import { createEmailNotificationService } from './src/email-notifications/service.js';
+import { createDbBoardResourceLookup } from './src/realtime/board-realtime.js';
 
 loadEnv({ path: resolve(process.cwd(), '.env') });
 loadEnv({ path: resolve(process.cwd(), '../../.env') });
@@ -37,10 +42,17 @@ loadEnv({ path: resolve(process.cwd(), '../../.env') });
 async function start() {
   const config = readConfig(process.env);
   const emailConfig = readEmailConfig(process.env);
+  const storageConfig = readStorageConfig(process.env);
+  const attachmentStorage = storageConfig.provider === 'local'
+    ? new LocalStorageProvider(storageConfig.directory, storageConfig.baseUrl)
+    : new SupabaseStorageProvider(storageConfig.supabaseUrl!, storageConfig.serviceRoleKey!, storageConfig.bucket!);
+  if (attachmentStorage instanceof SupabaseStorageProvider) await attachmentStorage.initialize();
   const pool = new pg.Pool({ connectionString: config.databaseUrl, connectionTimeoutMillis: 5000 });
   pool.on('error', () => console.error('Database connection failed (details withheld)'));
   try {
     const repo = createRepository(pool);
+    const attachmentService = createAttachmentService(createAttachmentRepository(pool), attachmentStorage, storageConfig.allowedMimes,
+      () => console.error('Attachment storage cleanup deferred; retry scheduled (details withheld)'));
     const workspaceRepo = createWorkspaceRepository(createDatabase(pool));
     const boardRepo = createBoardRepository(createDatabase(pool));
     const boardOperationsRepo = createBoardOperationsRepository(pool);
@@ -63,6 +75,8 @@ async function start() {
     });
     const app = await buildApp({
       config,
+      attachmentService,
+      localAttachmentStorage: attachmentStorage instanceof LocalStorageProvider ? attachmentStorage : undefined,
       repo,
       invitationService: createInvitationService(pool, emailConfig),
       passwordResetRepo: createPasswordResetRepository(pool, emailConfig),
@@ -82,6 +96,7 @@ async function start() {
       activityRepo,
       commentRepo,
       boardRoleReader: dbReaders.roles,
+      boardResourceLookup: createDbBoardResourceLookup(pool),
       logger: true,
     });
     let cleanup: ReturnType<typeof startAttemptCleanup> | undefined;
@@ -96,6 +111,7 @@ async function start() {
     });
     app.addHook('onClose', async () => { await cleanup?.stop(); await resetCleanup?.stop(); await pool.end(); });
     // Fastify onClose hooks run in reverse registration order: drain email before Pool.end().
+    attachAttachmentCleanup(app, attachmentService);
     attachEmailRuntime(app, pool, emailConfig, emailNotificationRepo.canDeliverNotification);
     for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => { void app.close(); });
     await app.listen({ port: config.port, host: '0.0.0.0' });

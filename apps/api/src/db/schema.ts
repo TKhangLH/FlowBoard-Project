@@ -1,5 +1,5 @@
 import { relations, sql } from 'drizzle-orm';
-import { pgTable, uuid, text, integer, timestamp, uniqueIndex, index, check, primaryKey, boolean, foreignKey, jsonb } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, text, integer, timestamp, uniqueIndex, index, check, primaryKey, boolean, foreignKey, jsonb, type AnyPgColumn } from 'drizzle-orm/pg-core';
 
 const time = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
 // PBI-041: durable outbox; sensitive template data is encrypted, then erased on completion.
@@ -227,6 +227,7 @@ export type List = typeof lists.$inferSelect;
 
 export const cards = pgTable('cards', {
   id: uuid('id').defaultRandom().primaryKey(),
+  coverAttachmentId: uuid('cover_attachment_id').references((): AnyPgColumn => cardAttachments.id, { onDelete: 'set null' }),
   listId: uuid('list_id')
     .references(() => lists.id, { onDelete: 'cascade' })
     .notNull(),
@@ -248,6 +249,31 @@ export const cards = pgTable('cards', {
 ]);
 
 export type Card = typeof cards.$inferSelect;
+
+export const attachmentObjects = pgTable('attachment_objects', {
+  storageKey: text('storage_key').primaryKey(),
+  deleteAfter: time('delete_after'),
+  storageDeletedAt: time('storage_deleted_at'),
+  createdAt: time('created_at').notNull().defaultNow(),
+}, t => [index('attachment_objects_cleanup_idx').on(t.deleteAfter, t.storageKey)
+  .where(sql`${t.deleteAfter} IS NOT NULL AND ${t.storageDeletedAt} IS NULL`)]).enableRLS();
+
+export const cardAttachments = pgTable('card_attachments', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  cardId: uuid('card_id').notNull().references(() => cards.id, { onDelete: 'cascade' }),
+  originalFilename: text('original_filename').notNull(),
+  mimeType: text('mime_type').notNull(),
+  sizeBytes: integer('size_bytes').notNull(),
+  storageKey: text('storage_key').notNull().references(() => attachmentObjects.storageKey),
+  uploadedBy: uuid('uploaded_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: time('created_at').notNull().defaultNow(),
+  deletedAt: time('deleted_at'),
+  storageDeletedAt: time('storage_deleted_at'),
+}, t => [uniqueIndex('card_attachments_storage_key_unique').on(t.storageKey),
+  index('card_attachments_card_created_idx').on(t.cardId, t.createdAt, t.id),
+  index('card_attachments_cleanup_idx').on(t.deletedAt, t.id).where(sql`${t.deletedAt} IS NOT NULL AND ${t.storageDeletedAt} IS NULL`),
+  check('card_attachments_mime_type_check', sql`${t.mimeType} IN ('application/pdf', 'image/png', 'image/jpeg')`),
+  check('card_attachments_size_bytes_check', sql`${t.sizeBytes} BETWEEN 1 AND 10485760`)]).enableRLS();
 
 // --- PBI-016: Bảng CardAssignees (gán thành viên vào thẻ) ---
 export const cardAssignees = pgTable('card_assignees', {

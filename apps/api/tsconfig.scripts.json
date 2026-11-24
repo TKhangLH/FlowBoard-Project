@@ -2,6 +2,8 @@
   "extends": "./tsconfig.json",
   "compilerOptions": { "rootDir": ".", "outDir": ".cache/script-tools" },
   "include": [
+    "scripts/test-pbi046-local.ts",
+    "tests/pbi046-disposable-guard.ts",
     "scripts/test-pbi049-local.ts",
     "tests/pbi049-disposable-guard.ts",
     "scripts/test-pbi009-local.ts",
