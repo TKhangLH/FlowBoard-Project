@@ -3,9 +3,15 @@ import { resolveWsUrl } from '../utils/wsUrl'
 export type WsEventHandler<T = unknown> = (payload: T) => void
 
 export interface WsServerMessage<T = unknown> {
-  event: string
-  room?: string
-  data: T
+  eventId?: string
+  type?: string
+  event?: string
+  boardId?: string
+  actorUserId?: string
+  clientId?: string
+  timestamp?: string
+  payload?: T
+  data?: T
 }
 
 export class WebSocketService {
@@ -15,6 +21,7 @@ export class WebSocketService {
   private readonly baseReconnectDelay = 1000 // 1s initial
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null
   private listeners = new Map<string, Set<WsEventHandler<any>>>()
+  private activeBoardIds = new Set<string>()
   private activeRooms = new Set<string>()
   private isIntentionallyClosed = false
   private hasConnectedBefore = false
@@ -48,9 +55,16 @@ export class WebSocketService {
         this.hasConnectedBefore = true
         this.reconnectAttempts = 0
 
-        // Tự động tham gia lại các room đang theo dõi trước khi rớt mạng
+        // Tham gia lại các Board đang theo dõi
+        this.activeBoardIds.forEach((boardId) => {
+          this.send({ type: 'join_board', boardId })
+        })
+
+        // Tương thích ngược với các room khác
         this.activeRooms.forEach((room) => {
-          this.send('join_room', { room })
+          if (!room.startsWith('board:')) {
+            this.send('join_room', { room })
+          }
         })
 
         this.emit('connection:open', { wasReconnection })
@@ -63,8 +77,23 @@ export class WebSocketService {
         try {
           const raw = typeof event.data === 'string' ? event.data : String(event.data)
           const message: WsServerMessage = JSON.parse(raw)
-          if (message && message.event) {
-            this.emit(message.event, message.data)
+          if (message) {
+            const eventType = message.type || message.event
+            if (eventType) {
+              const eventData =
+                message.payload !== undefined
+                  ? typeof message.payload === 'object' && message.payload !== null
+                    ? {
+                        ...message.payload,
+                        boardId: message.boardId ?? (message.payload as Record<string, unknown>).boardId,
+                      }
+                    : message.payload
+                  : message.data !== undefined
+                    ? message.data
+                    : message
+
+              this.emit(eventType, eventData)
+            }
           }
         } catch (err) {
           console.error('[WebSocket] Lỗi phân tích thông điệp:', err)
@@ -78,8 +107,14 @@ export class WebSocketService {
       this.socket.onclose = (event: CloseEvent) => {
         this.emit('connection:close', { code: event.code, reason: event.reason })
 
-        // Nếu mã lỗi 4001 hoặc 4003 (Token không hợp lệ / cấm truy cập), không thử lại liên tục
-        if (event.code === 4001 || event.code === 4003) {
+        // 4401 / 4001: Token không hợp lệ hoặc hết hạn
+        // 4403 / 4003: Bị từ chối quyền truy cập / thành viên bị xóa
+        if (
+          event.code === 4401 ||
+          event.code === 4403 ||
+          event.code === 4001 ||
+          event.code === 4003
+        ) {
           console.warn('[WebSocket] Bị từ chối quyền truy cập (mã: ' + event.code + ')')
           return
         }
@@ -123,23 +158,62 @@ export class WebSocketService {
     this.reconnectAttempts = 0
   }
 
-  public joinRoom(room: string): void {
-    this.activeRooms.add(room)
+  public joinBoard(boardId: string): void {
+    const cleanId = boardId.replace(/^board:/, '').toLowerCase()
+    this.activeBoardIds.add(cleanId)
+    this.activeRooms.add(`board:${cleanId}`)
     if (this.isConnected()) {
-      this.send('join_room', { room })
+      this.send({ type: 'join_board', boardId: cleanId })
+    }
+  }
+
+  public leaveBoard(boardId: string): void {
+    const cleanId = boardId.replace(/^board:/, '').toLowerCase()
+    this.activeBoardIds.delete(cleanId)
+    this.activeRooms.delete(`board:${cleanId}`)
+    if (this.isConnected()) {
+      this.send({ type: 'leave_board', boardId: cleanId })
+    }
+  }
+
+  // Tương thích ngược với interface room cũ
+  public joinRoom(room: string): void {
+    if (room.startsWith('board:')) {
+      this.joinBoard(room.slice(6))
+    } else {
+      this.activeRooms.add(room)
+      if (this.isConnected()) {
+        this.send('join_room', { room })
+      }
     }
   }
 
   public leaveRoom(room: string): void {
-    this.activeRooms.delete(room)
-    if (this.isConnected()) {
-      this.send('leave_room', { room })
+    if (room.startsWith('board:')) {
+      this.leaveBoard(room.slice(6))
+    } else {
+      this.activeRooms.delete(room)
+      if (this.isConnected()) {
+        this.send('leave_room', { room })
+      }
     }
   }
 
-  public send(event: string, data: unknown): void {
+  public ping(): void {
+    if (this.isConnected()) {
+      this.send({ type: 'ping' })
+    }
+  }
+
+  public send(payload: unknown): void
+  public send(event: string, data?: unknown): void
+  public send(first: string | unknown, second?: unknown): void {
     if (this.isConnected() && this.socket) {
-      this.socket.send(JSON.stringify({ event, data }))
+      if (typeof first === 'string' && second !== undefined) {
+        this.socket.send(JSON.stringify({ event: first, data: second }))
+      } else {
+        this.socket.send(typeof first === 'string' ? first : JSON.stringify(first))
+      }
     }
   }
 
@@ -149,6 +223,10 @@ export class WebSocketService {
 
   public getActiveRooms(): string[] {
     return Array.from(this.activeRooms)
+  }
+
+  public getActiveBoardIds(): string[] {
+    return Array.from(this.activeBoardIds)
   }
 
   public on<T = unknown>(event: string, handler: WsEventHandler<T>): () => void {

@@ -65,37 +65,70 @@ describe('WebSocket Module & Realtime Sync', () => {
   })
 
   describe('WebSocketService', () => {
-    it('kết nối và quản lý room', async () => {
+    it('kết nối và quản lý room theo chuẩn BE (join_board, leave_board)', async () => {
       const ws = new WebSocketService()
       ws.connect('ws://localhost:3000/ws')
-      ws.joinRoom('board:test-board')
+      ws.joinBoard('test-board')
 
+      expect(ws.getActiveBoardIds()).toContain('test-board')
       expect(ws.getActiveRooms()).toContain('board:test-board')
 
       // Chạy timer để mock WebSocket mở
       await vi.advanceTimersByTimeAsync(20)
       expect(ws.isConnected()).toBe(true)
 
-      // Kiểm tra leaveRoom
-      ws.leaveRoom('board:test-board')
-      expect(ws.getActiveRooms()).not.toContain('board:test-board')
+      // Kiểm tra leaveBoard
+      ws.leaveBoard('test-board')
+      expect(ws.getActiveBoardIds()).not.toContain('test-board')
 
       ws.disconnect()
       expect(ws.isConnected()).toBe(false)
     })
 
-    it('lắng nghe và phát tán sự kiện (event bus)', async () => {
+    it('gửi đúng định dạng type: join_board và leave_board', async () => {
+      const ws = new WebSocketService()
+      ws.connect('ws://localhost:3000/ws')
+      await vi.advanceTimersByTimeAsync(20)
+
+      const socket = (ws as any).socket as MockWebSocket
+      ws.joinBoard('b-123')
+      expect(socket.sentData).toContain(JSON.stringify({ type: 'join_board', boardId: 'b-123' }))
+
+      ws.leaveBoard('b-123')
+      expect(socket.sentData).toContain(JSON.stringify({ type: 'leave_board', boardId: 'b-123' }))
+
+      ws.disconnect()
+    })
+
+    it('lắng nghe và phát tán sự kiện (event bus) theo chuẩn message.type và message.payload của BE', async () => {
       const ws = new WebSocketService()
       const handler = vi.fn()
 
-      const unsubscribe = ws.on('card:updated', handler)
-      ws.emit('card:updated', { cardId: 'c-1', updates: { title: 'New Title' } })
+      const unsubscribe = ws.on('card:created', handler)
 
-      expect(handler).toHaveBeenCalledWith({ cardId: 'c-1', updates: { title: 'New Title' } })
+      // Giả lập message từ WebSocket Gateway của BE
+      const beMessage = {
+        eventId: 'evt-1',
+        type: 'card:created',
+        boardId: 'b-1',
+        payload: {
+          card: { id: 'c-1', title: 'Thẻ BE' },
+        },
+      }
+
+      ws.connect('ws://localhost:3000/ws')
+      await vi.advanceTimersByTimeAsync(20)
+      ;(ws as any).socket.onmessage({ data: JSON.stringify(beMessage) })
+
+      expect(handler).toHaveBeenCalledWith(
+        expect.objectContaining({
+          card: { id: 'c-1', title: 'Thẻ BE' },
+          boardId: 'b-1',
+        })
+      )
 
       unsubscribe()
-      ws.emit('card:updated', { cardId: 'c-1' })
-      expect(handler).toHaveBeenCalledTimes(1)
+      ws.disconnect()
     })
 
     it('tự động lên lịch reconnect khi rớt kết nối', async () => {
@@ -185,17 +218,23 @@ describe('WebSocket Module & Realtime Sync', () => {
       ws.disconnect()
     })
 
-    it('Không tự động reconnect khi gặp mã lỗi xác thực 4001 hoặc 4003', async () => {
+    it('Không tự động reconnect khi gặp mã lỗi xác thực chuẩn BE 4401 hoặc 4403', async () => {
       const ws = new WebSocketService()
       const scheduleSpy = vi.spyOn(ws, 'scheduleReconnect')
 
       ws.connect('ws://localhost:3000/ws')
       await vi.advanceTimersByTimeAsync(20)
 
-      // Đóng kết nối với mã lỗi 4001 (Token hết hạn/sai)
-      ;(ws as any).socket?.close(4001, 'Unauthorized')
-
+      // Đóng kết nối với mã lỗi 4401 (Token hết hạn)
+      ;(ws as any).socket?.close(4401, 'Unauthorized')
       expect(scheduleSpy).not.toHaveBeenCalled()
+
+      // Thử tiếp với mã lỗi 4403 (Bị xóa khỏi Board)
+      ws.connect('ws://localhost:3000/ws')
+      await vi.advanceTimersByTimeAsync(20)
+      ;(ws as any).socket?.close(4403, 'Forbidden')
+      expect(scheduleSpy).not.toHaveBeenCalled()
+
       ws.disconnect()
     })
   })
@@ -243,6 +282,22 @@ describe('WebSocket Module & Realtime Sync', () => {
       expect(board?.lists.find((l) => l.id === 'list-1')?.cards).toHaveLength(1)
       expect(board?.lists.find((l) => l.id === 'list-2')?.cards).toHaveLength(1)
       expect(board?.lists.find((l) => l.id === 'list-2')?.cards[0].id).toBe('card-1')
+    })
+
+    it('handleRemoteCardMove theo chuẩn BE payload { card, fromListId, toListId }', () => {
+      useBoardStore.getState().handleRemoteCardMove({
+        boardId: testBoardId,
+        fromListId: 'list-1',
+        toListId: 'list-2',
+        card: { id: 'card-1', title: 'Thẻ 1 Di Chuyển BE', position: '0|100000:' },
+      })
+
+      const board = useBoardStore.getState().getBoardById(testBoardId)
+      expect(board?.lists.find((l) => l.id === 'list-1')?.cards).toHaveLength(1)
+      const list2 = board?.lists.find((l) => l.id === 'list-2')
+      expect(list2?.cards).toHaveLength(1)
+      expect(list2?.cards[0].id).toBe('card-1')
+      expect(list2?.cards[0].title).toBe('Thẻ 1 Di Chuyển BE')
     })
 
     it('handleRemoteCardUpdate: cập nhật thuộc tính thẻ', () => {
