@@ -10,6 +10,7 @@ import {
 } from '../services/list.schema.js';
 import { ListError, type ListErrorCode } from '../services/list.service.js';
 import type { ListRecord } from '../repositories/list.repository.js';
+import { extractClientId, type BoardRealtimeHub } from '../realtime/board-realtime.js';
 
 export interface ListServiceLike {
   create(actorId: unknown, input: unknown): Promise<ListRecord>;
@@ -19,7 +20,10 @@ export interface ListServiceLike {
   setArchived?(actorId: unknown, listId: unknown, isArchived: boolean, expectedBoardId?: unknown): Promise<ListRecord>;
 }
 
-export interface ListRoutesOptions { service: ListServiceLike }
+export interface ListRoutesOptions {
+  service: ListServiceLike;
+  boardRealtime?: BoardRealtimeHub;
+}
 
 // Fixed public messages: never serialize exception messages, SQL or driver details.
 const domainErrors: Record<ListErrorCode, { status: number; message: string }> = {
@@ -45,7 +49,7 @@ function dto(list: ListRecord) {
 }
 
 /** Encapsulated plugin. Production registration waits for real service dependencies. */
-export async function listRoutes(app: FastifyInstance, { service }: ListRoutesOptions) {
+export async function listRoutes(app: FastifyInstance, { service, boardRealtime }: ListRoutesOptions) {
   if (!app.hasDecorator('authenticate')) throw new Error('List routes require existing authentication');
   app.addHook('onRequest', async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
@@ -104,13 +108,29 @@ export async function listRoutes(app: FastifyInstance, { service }: ListRoutesOp
     const params = parse(listBoardParamsSchema, request.params);
     const body = parse(listWriteBodySchema, request.body);
     const result = await service.create(request.userId, { ...body, ...params });
-    return reply.code(201).send({ data: dto(result) });
+    const data = dto(result);
+    boardRealtime?.publish({
+      type: 'list:created',
+      boardId: data.boardId,
+      actorUserId: request.userId!,
+      clientId: extractClientId(request.headers),
+      payload: { list: data },
+    });
+    return reply.code(201).send({ data });
   });
   app.patch('/api/boards/:boardId/lists/:listId', async (request, reply) => {
     const params = parse(listParamsSchema, request.params);
     const body = parse(listWriteBodySchema, request.body);
     const result = await service.update(request.userId, { ...body, ...params });
-    return reply.code(200).send({ data: dto(result) });
+    const data = dto(result);
+    boardRealtime?.publish({
+      type: 'list:updated',
+      boardId: data.boardId,
+      actorUserId: request.userId!,
+      clientId: extractClientId(request.headers),
+      payload: { list: data },
+    });
+    return reply.code(200).send({ data });
   });
   app.patch('/api/lists/:id', async (request, reply) => {
     const paramsParsed = z.object({ id: z.string().uuid() }).strict().safeParse(request.params);
@@ -126,12 +146,27 @@ export async function listRoutes(app: FastifyInstance, { service }: ListRoutesOp
       throw new Error('updateTitleById is not implemented');
     }
     const result = await service.updateTitleById(request.userId, paramsParsed.data.id, bodyParsed.data.title);
-    return reply.code(200).send({ data: dto(result) });
+    const data = dto(result);
+    boardRealtime?.publish({
+      type: 'list:updated',
+      boardId: data.boardId,
+      actorUserId: request.userId!,
+      clientId: extractClientId(request.headers),
+      payload: { list: data },
+    });
+    return reply.code(200).send({ data });
   });
   app.delete('/api/boards/:boardId/lists/:listId', async (request, reply) => {
     const params = parse(listParamsSchema, request.params);
     const body = parse(listDeleteBodySchema, request.body === undefined ? {} : request.body);
     await service.delete(request.userId, { ...body, ...params });
+    boardRealtime?.publish({
+      type: 'list:deleted',
+      boardId: params.boardId,
+      actorUserId: request.userId!,
+      clientId: extractClientId(request.headers),
+      payload: { listId: params.listId, boardId: params.boardId },
+    });
     return reply.code(200).send({ data: null });
   });
   app.patch('/api/lists/:id/archive', async (request, reply) => {
@@ -142,7 +177,15 @@ export async function listRoutes(app: FastifyInstance, { service }: ListRoutesOp
     const body = parse(listArchiveBodySchema, request.body === undefined ? {} : request.body);
     if (!service.setArchived) throw new Error('setArchived is not implemented');
     const result = await service.setArchived(request.userId, paramsParsed.data.id, body.isArchived);
-    return reply.code(200).send({ data: dto(result) });
+    const data = dto(result);
+    boardRealtime?.publish({
+      type: data.isArchived ? 'list:archived' : 'list:restored',
+      boardId: data.boardId,
+      actorUserId: request.userId!,
+      clientId: extractClientId(request.headers),
+      payload: { list: data },
+    });
+    return reply.code(200).send({ data });
   });
   app.patch('/api/lists/:id/restore', async (request, reply) => {
     const paramsParsed = z.object({ id: z.string().uuid() }).strict().safeParse(request.params);
@@ -152,20 +195,44 @@ export async function listRoutes(app: FastifyInstance, { service }: ListRoutesOp
     parse(emptyQuerySchema, request.body === undefined ? {} : request.body);
     if (!service.setArchived) throw new Error('setArchived is not implemented');
     const result = await service.setArchived(request.userId, paramsParsed.data.id, false);
-    return reply.code(200).send({ data: dto(result) });
+    const data = dto(result);
+    boardRealtime?.publish({
+      type: 'list:restored',
+      boardId: data.boardId,
+      actorUserId: request.userId!,
+      clientId: extractClientId(request.headers),
+      payload: { list: data },
+    });
+    return reply.code(200).send({ data });
   });
   app.patch('/api/boards/:boardId/lists/:listId/archive', async (request, reply) => {
     const params = parse(listParamsSchema, request.params);
     const body = parse(listArchiveBodySchema, request.body === undefined ? {} : request.body);
     if (!service.setArchived) throw new Error('setArchived is not implemented');
     const result = await service.setArchived(request.userId, params.listId, body.isArchived, params.boardId);
-    return reply.code(200).send({ data: dto(result) });
+    const data = dto(result);
+    boardRealtime?.publish({
+      type: data.isArchived ? 'list:archived' : 'list:restored',
+      boardId: data.boardId,
+      actorUserId: request.userId!,
+      clientId: extractClientId(request.headers),
+      payload: { list: data },
+    });
+    return reply.code(200).send({ data });
   });
   app.patch('/api/boards/:boardId/lists/:listId/restore', async (request, reply) => {
     const params = parse(listParamsSchema, request.params);
     parse(emptyQuerySchema, request.body === undefined ? {} : request.body);
     if (!service.setArchived) throw new Error('setArchived is not implemented');
     const result = await service.setArchived(request.userId, params.listId, false, params.boardId);
-    return reply.code(200).send({ data: dto(result) });
+    const data = dto(result);
+    boardRealtime?.publish({
+      type: 'list:restored',
+      boardId: data.boardId,
+      actorUserId: request.userId!,
+      clientId: extractClientId(request.headers),
+      payload: { list: data },
+    });
+    return reply.code(200).send({ data });
   });
 }
