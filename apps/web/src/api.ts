@@ -1,5 +1,6 @@
 import { isMockMode } from './dataMode'
 import { mockApiRequest } from './mock/mockApi'
+import { getTabClientId } from './shared/utils/tabClientId'
 
 const API_BASE_URL = (
   (import.meta as { env?: { VITE_API_URL?: string } }).env?.VITE_API_URL ?? ''
@@ -127,6 +128,10 @@ export async function apiRequest<T>(
     checkSession()
     const headers = new Headers(init.headers)
     if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`)
+    const tabClientId = getTabClientId()
+    if (tabClientId && !headers.has('X-Client-Id')) {
+      headers.set('X-Client-Id', tabClientId)
+    }
 
     const requestInit = { ...init, headers, credentials: 'include' as const }
     return isMockMode()

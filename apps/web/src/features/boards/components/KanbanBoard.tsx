@@ -15,6 +15,7 @@ import { BoardViews } from '../table/BoardViews'
 import { BoardHeader } from './BoardHeader'
 import { useArchiveStore } from '../archive/archiveStore'
 import { isMockMode } from '../../../dataMode'
+import { useBoardSocket } from '../hooks/useBoardSocket'
 import '../board-controls.css'
 
 export interface KanbanBoardProps {
@@ -27,6 +28,8 @@ export function KanbanBoard({ board, onBack }: KanbanBoardProps) {
 }
 
 function KanbanBoardSession({ board, onBack }: KanbanBoardProps) {
+  useBoardSocket(board.id)
+
   useEffect(() => {
     if (!isMockMode()) void useArchiveStore.getState().refresh(board.id)
   }, [board.id])

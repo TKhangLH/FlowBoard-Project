@@ -50,3 +50,61 @@ Feature: Đồng bộ thay đổi Realtime giữa các trình duyệt (Websocket
     Then Thẻ được cập nhật ngay lập tức ở Trình duyệt B
     And Khi tải lại trang (F5) cả hai trình duyệt, dữ liệu vẫn giữ nguyên trạng thái đã đồng bộ
     And Không có lỗi mạng hoặc hành vi lạ nào giữa hai trình duyệt.
+
+  Scenario: Tạo danh sách mới hiển thị realtime cho tất cả người dùng trong Board
+    Given Người dùng "User A" và "User B" đang xem Board "Dự án FlowBoard" trên các trình duyệt khác nhau
+    When "User A" tạo danh sách mới "Đã kiểm thử"
+    Then Danh sách "Đã kiểm thử" xuất hiện ngay lập tức trên trình duyệt của "User B" mà không cần tải lại trang
+
+  Scenario: Cập nhật tên danh sách hiển thị realtime cho tất cả người dùng trong Board
+    Given Người dùng "User A" và "User B" đang xem Board "Dự án FlowBoard" trên các trình duyệt khác nhau
+    When "User A" đổi tên danh sách "Cần làm" thành "Việc chờ xử lý"
+    Then Tên danh sách đổi thành "Việc chờ xử lý" ngay lập tức trên trình duyệt của "User B"
+
+  Scenario: Di chuyển vị trí danh sách hiển thị realtime cho tất cả người dùng trong Board
+    Given Người dùng "User A" và "User B" đang xem Board "Dự án FlowBoard" trên các trình duyệt khác nhau
+    When "User A" kéo đổi vị trí danh sách "Cần làm" sang sau danh sách "Đang thực hiện"
+    Then Thứ tự danh sách được cập nhật ngay lập tức trên trình duyệt của "User B"
+
+  Scenario: Xóa danh sách hiển thị realtime cho tất cả người dùng trong Board
+    Given Người dùng "User A" và "User B" đang xem Board "Dự án FlowBoard" trên các trình duyệt khác nhau
+    When "User A" xóa danh sách "Đã hoàn thành"
+    Then Danh sách "Đã hoàn thành" biến mất ngay lập tức khỏi Board trên trình duyệt của "User B"
+
+  Scenario: Xử lý xung đột khi hai người cùng kéo một thẻ cùng một thời điểm
+    Given Người dùng "User A" và "User B" cùng mở Board "Dự án FlowBoard" trên hai trình duyệt
+    And Thẻ "Thiết kế UI đăng nhập" đang ở danh sách "Cần làm"
+    When "User A" kéo thẻ sang danh sách "Đang thực hiện"
+    And Cùng thời điểm đó "User B" kéo thẻ đó sang danh sách "Đã hoàn thành"
+    Then Hệ thống ghi nhận trạng thái cuối cùng được máy chủ xác nhận
+    And Vị trí thẻ trên cả hai trình duyệt của "User A" và "User B" được đồng bộ về cùng một trạng thái thống nhất
+
+  Scenario: Người dùng thao tác không bị nhận lại sự kiện của chính mình (Sender Exclusion)
+    Given Người dùng "User A" đang thao tác trên Board "Dự án FlowBoard"
+    When "User A" cập nhật tiêu đề thẻ "Thiết kế UI đăng nhập"
+    Then Giao diện của "User A" không bị chớp giật hoặc lặp lại sự kiện đồng bộ do chính mình tạo ra
+
+  Scenario: Từ chối kết nối WebSocket khi token không hợp lệ hoặc hết hạn
+    Given Một kết nối WebSocket gửi kèm token không hợp lệ hoặc đã hết hạn
+    When Kết nối gửi yêu cầu bắt tay (handshake) đến WebSocket gateway
+    Then Hệ thống từ chối yêu cầu kết nối
+    And Kết nối WebSocket bị đóng với mã lỗi xác thực
+
+  Scenario: Người dùng không nhận được sự kiện từ Board mà mình không có quyền truy cập
+    Given Người dùng "User C" không phải là thành viên của Board "Dự án FlowBoard"
+    When "User C" gửi yêu cầu tham gia room của Board "Dự án FlowBoard"
+    Then Hệ thống từ chối yêu cầu tham gia room
+    And "User C" không nhận được bất kỳ sự kiện nào từ Board này
+
+  Scenario: Từ chối kết nối WebSocket từ nguồn gốc không được phép (Origin Check)
+    Given Một kết nối WebSocket đến từ một tên miền không nằm trong danh sách cho phép (không phải Vercel hoặc môi trường nội bộ)
+    When Yêu cầu kết nối gửi đến WebSocket gateway
+    Then Hệ thống từ chối kết nối dựa trên kiểm tra header Origin
+
+  Scenario: Tự động đồng bộ lại dữ liệu mới nhất sau khi khôi phục kết nối (Re-sync)
+    Given Người dùng "User B" đang mở Board "Dự án FlowBoard" và bị mất kết nối mạng
+    When Trong thời gian "User B" ngoại tuyến, "User A" tạo thêm thẻ "Viết tài liệu API"
+    And Kết nối mạng của "User B" được khôi phục thành công
+    Then Trình duyệt của "User B" tự động lấy lại trạng thái mới nhất từ hệ thống
+    And Thẻ "Viết tài liệu API" hiển thị đầy đủ trên màn hình của "User B"
+

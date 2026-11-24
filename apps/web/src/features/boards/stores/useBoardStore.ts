@@ -1,6 +1,16 @@
 import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
 import type { Board, BoardCardItem, BoardList, CreateBoardInput, BoardRole } from '../types/board.types'
+import type {
+  CardMovedPayload,
+  CardUpdatedPayload,
+  CardCreatedPayload,
+  CardDeletedPayload,
+  ListCreatedPayload,
+  ListUpdatedPayload,
+  ListMovedPayload,
+  ListDeletedPayload,
+} from '../types/websocket.types'
 import { MOCK_BOARDS } from '../data/mockBoards'
 import {
   BOARD_NAME_MAX_LENGTH,
@@ -89,6 +99,15 @@ export interface BoardState {
     cardId: string,
     description: string
   ) => Promise<{ success: boolean; card?: BoardCardItem; error?: string }>
+
+  handleRemoteCardMove: (payload: CardMovedPayload) => void
+  handleRemoteCardUpdate: (payload: CardUpdatedPayload) => void
+  handleRemoteCardCreate: (payload: CardCreatedPayload) => void
+  handleRemoteCardDelete: (payload: CardDeletedPayload) => void
+  handleRemoteListCreate: (payload: ListCreatedPayload) => void
+  handleRemoteListUpdate: (payload: ListUpdatedPayload) => void
+  handleRemoteListMove: (payload: ListMovedPayload) => void
+  handleRemoteListDelete: (payload: ListDeletedPayload) => void
 }
 
 interface ApiBoard {
@@ -901,6 +920,249 @@ export const useBoardStore = create<BoardState>()(
         } catch (error) {
           return { success: false, error: getApiErrorMessage(error) }
         }
+      },
+
+      handleRemoteCardMove: (payload: CardMovedPayload) => {
+        set((state) => {
+          const board = state.boards.find(
+            (b) => b.id.toLowerCase() === payload.boardId?.toLowerCase() || b.id === state.currentBoardId
+          )
+          if (!board) return state
+
+          const targetCardId = payload.card?.id || payload.cardId
+          if (!targetCardId) return state
+
+          let existingCard: BoardCardItem | undefined
+          for (const list of board.lists) {
+            const found = list.cards.find((c) => c.id === targetCardId)
+            if (found) {
+              existingCard = found
+              break
+            }
+          }
+
+          const cardToPlace: BoardCardItem = payload.card
+            ? { ...(existingCard ?? {}), ...payload.card }
+            : existingCard
+              ? { ...existingCard, ...(payload.position ? { position: payload.position } : {}) }
+              : ({ id: targetCardId, title: 'Untitled' } as BoardCardItem)
+
+          const srcListId = payload.fromListId || payload.sourceListId
+          const dstListId =
+            payload.toListId ||
+            payload.targetListId ||
+            (payload.card as unknown as { listId?: string })?.listId
+
+          const updatedLists = board.lists.map((list) => {
+            if (srcListId && list.id === srcListId && list.id !== dstListId) {
+              return {
+                ...list,
+                cards: list.cards.filter((c) => c.id !== targetCardId),
+              }
+            }
+            if (dstListId && list.id === dstListId) {
+              const withoutTarget = list.cards.filter((c) => c.id !== targetCardId)
+              const nextCards = [...withoutTarget]
+              if (
+                typeof payload.newPosition === 'number' &&
+                payload.newPosition >= 0 &&
+                payload.newPosition <= nextCards.length
+              ) {
+                nextCards.splice(payload.newPosition, 0, cardToPlace)
+              } else {
+                nextCards.push(cardToPlace)
+              }
+              return { ...list, cards: nextCards }
+            }
+            if (dstListId && list.cards.some((c) => c.id === targetCardId) && list.id !== dstListId) {
+              return {
+                ...list,
+                cards: list.cards.filter((c) => c.id !== targetCardId),
+              }
+            }
+            return list
+          })
+
+          return {
+            boards: state.boards.map((b) =>
+              b.id === board.id ? { ...b, lists: updatedLists } : b
+            ),
+          }
+        })
+      },
+
+      handleRemoteCardUpdate: (payload: CardUpdatedPayload) => {
+        set((state) => {
+          const board = state.boards.find(
+            (b) => b.id.toLowerCase() === payload.boardId?.toLowerCase() || b.id === state.currentBoardId
+          )
+          if (!board) return state
+
+          const targetCardId = payload.card?.id || payload.cardId
+          if (!targetCardId) return state
+
+          const updates = payload.card ? payload.card : payload.updates
+
+          return {
+            boards: state.boards.map((b) =>
+              b.id !== board.id
+                ? b
+                : {
+                    ...b,
+                    lists: b.lists.map((list) => ({
+                      ...list,
+                      cards: list.cards.map((card) =>
+                        card.id === targetCardId ? { ...card, ...updates } : card
+                      ),
+                    })),
+                  }
+            ),
+          }
+        })
+      },
+
+      handleRemoteCardCreate: (payload: CardCreatedPayload) => {
+        set((state) => {
+          const board = state.boards.find(
+            (b) => b.id.toLowerCase() === payload.boardId?.toLowerCase() || b.id === state.currentBoardId
+          )
+          if (!board) return state
+
+          const targetListId =
+            payload.listId || (payload.card as unknown as { listId?: string })?.listId
+          if (!targetListId) return state
+
+          return {
+            boards: state.boards.map((b) =>
+              b.id !== board.id
+                ? b
+                : {
+                    ...b,
+                    lists: b.lists.map((list) => {
+                      if (list.id !== targetListId) return list
+                      if (list.cards.some((c) => c.id === payload.card.id)) {
+                        return {
+                          ...list,
+                          cards: list.cards.map((c) =>
+                            c.id === payload.card.id ? { ...c, ...payload.card } : c
+                          ),
+                        }
+                      }
+                      return { ...list, cards: [...list.cards, payload.card] }
+                    }),
+                  }
+            ),
+          }
+        })
+      },
+
+      handleRemoteCardDelete: (payload: CardDeletedPayload) => {
+        set((state) => {
+          const board = state.boards.find(
+            (b) => b.id.toLowerCase() === payload.boardId?.toLowerCase() || b.id === state.currentBoardId
+          )
+          if (!board) return state
+
+          return {
+            boards: state.boards.map((b) =>
+              b.id !== board.id
+                ? b
+                : {
+                    ...b,
+                    lists: b.lists.map((list) => ({
+                      ...list,
+                      cards: list.cards.filter((c) => c.id !== payload.cardId),
+                    })),
+                  }
+            ),
+          }
+        })
+      },
+
+      handleRemoteListCreate: (payload: ListCreatedPayload) => {
+        set((state) => {
+          const board = state.boards.find(
+            (b) => b.id.toLowerCase() === payload.boardId?.toLowerCase() || b.id === state.currentBoardId
+          )
+          if (!board) return state
+          if (board.lists.some((l) => l.id === payload.list.id)) return state
+
+          return {
+            boards: state.boards.map((b) =>
+              b.id !== board.id ? b : { ...b, lists: [...b.lists, payload.list] }
+            ),
+          }
+        })
+      },
+
+      handleRemoteListUpdate: (payload: ListUpdatedPayload) => {
+        set((state) => {
+          const board = state.boards.find(
+            (b) => b.id.toLowerCase() === payload.boardId?.toLowerCase() || b.id === state.currentBoardId
+          )
+          if (!board) return state
+
+          const targetListId = payload.list?.id || payload.listId
+          if (!targetListId) return state
+
+          const updatedTitle = payload.list?.title || payload.title
+
+          return {
+            boards: state.boards.map((b) =>
+              b.id !== board.id
+                ? b
+                : {
+                    ...b,
+                    lists: b.lists.map((list) => {
+                      if (list.id !== targetListId) return list
+                      return payload.list
+                        ? { ...list, ...payload.list }
+                        : { ...list, ...(updatedTitle ? { title: updatedTitle } : {}) }
+                    }),
+                  }
+            ),
+          }
+        })
+      },
+
+      handleRemoteListMove: (payload: ListMovedPayload) => {
+        set((state) => {
+          const board = state.boards.find(
+            (b) => b.id.toLowerCase() === payload.boardId?.toLowerCase() || b.id === state.currentBoardId
+          )
+          if (!board) return state
+
+          const targetList = board.lists.find((l) => l.id === payload.listId)
+          if (!targetList) return state
+
+          const remaining = board.lists.filter((l) => l.id !== payload.listId)
+          const nextLists = [...remaining]
+          const insertIdx = Math.max(0, Math.min(payload.newPosition ?? 0, nextLists.length))
+          nextLists.splice(insertIdx, 0, targetList)
+
+          return {
+            boards: state.boards.map((b) =>
+              b.id !== board.id ? b : { ...b, lists: nextLists }
+            ),
+          }
+        })
+      },
+
+      handleRemoteListDelete: (payload: ListDeletedPayload) => {
+        set((state) => {
+          const board = state.boards.find(
+            (b) => b.id.toLowerCase() === payload.boardId?.toLowerCase() || b.id === state.currentBoardId
+          )
+          if (!board) return state
+
+          return {
+            boards: state.boards.map((b) =>
+              b.id !== board.id
+                ? b
+                : { ...b, lists: b.lists.filter((l) => l.id !== payload.listId) }
+            ),
+          }
+        })
       },
     }),
     {
