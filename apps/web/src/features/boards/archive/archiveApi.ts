@@ -43,6 +43,7 @@ export async function readActiveBoard(boardId: string): Promise<BoardList[]> {
   return lists.map(list => ({ id: list.id, title: list.title, cards: [...cards.values()]
     .filter(card => card.listId === list.id).map(card => ({
       id: card.id, title: card.title, position: card.position, dueDate: card.dueDate,
+      cover: card.cover ?? null,
       labelIds: card.labels.map(label => label.id),
       assignees: card.assignees.map(person => ({
         id: person.userId, fullName: person.fullName, email: '', avatarUrl: null,

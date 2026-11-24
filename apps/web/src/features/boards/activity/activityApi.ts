@@ -10,7 +10,8 @@ export const activitySchema = z.object({
   actorId: z.string().uuid(),
   actorName: z.string(),
   actorAvatarUrl: z.string().nullable().optional(),
-  type: z.enum(['CARD_CREATED', 'CARD_RENAMED', 'CARD_MOVED', 'CARD_DESCRIPTION_UPDATED', 'CARD_DUE_DATE_UPDATED']),
+  // PBI-046 attachment/cover names are proposed pending backend agreement.
+  type: z.enum(['CARD_CREATED', 'CARD_RENAMED', 'CARD_MOVED', 'CARD_DESCRIPTION_UPDATED', 'CARD_DUE_DATE_UPDATED', 'CARD_ATTACHMENT_ADDED', 'CARD_ATTACHMENT_DELETED', 'CARD_COVER_UPDATED', 'CARD_COVER_REMOVED']),
   content: z.string(),
   metadata: z.record(z.string(), z.unknown()).optional(),
   createdAt: z.iso.datetime(),

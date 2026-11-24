@@ -13,6 +13,7 @@ import { DueDateBadge } from '../due-date/DueDateBadge'
 import { DUE_DATE_UNSAVED, isDoneList } from '../due-date/dueDate'
 import { useDueDate } from '../due-date/useDueDate'
 import { AssigneeAvatars } from '../assignees/AssigneeAvatars'
+import { CardCover } from '../attachments/CardCover'
 
 interface KanbanCardProps {
   card: BoardCardItem
@@ -184,6 +185,7 @@ export function KanbanCard({
         ...containerProps?.style,
       }}
     >
+      <CardCover boardId={targetBoardId} card={card} />
       {/* Labels on top like Trello */}
       {board && labelsForCard(board, card).length > 0 && (
         <div className="mb-1.5 flex flex-wrap gap-1" aria-label="Nhãn trên thẻ">

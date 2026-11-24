@@ -906,7 +906,11 @@ export const useBoardStore = create<BoardState>()(
     {
       name: isMockMode() ? 'flowboard-boards-storage' : 'flowboard-boards-storage-api',
       storage: createJSONStorage(() => safeStorage),
-      partialize: (state) => ({ boards: state.boards }),
+      // Signed URLs are temporary; mock image bytes can exceed localStorage's
+      // quota. Hydrate covers from the Board API / mock IndexedDB collection.
+      partialize: (state) => ({ boards: state.boards.map(board => ({ ...board,
+        lists: board.lists.map(list => ({ ...list, cards: list.cards.map(card => ({ ...card, cover: undefined })) })),
+      })) }),
       merge: (persisted, current) => {
         const cached = persisted as { boards?: Board[] } | undefined
         return { ...current, boards: cached?.boards?.map(board => isMockMode() ? board : sortBoardCards(board)) ?? current.boards }

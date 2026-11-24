@@ -11,7 +11,7 @@ import { useBoardStore } from '../stores/useBoardStore'
 import type { Board, BoardCardItem } from '../types/board.types'
 import { Popover } from './Popover'
 
-type SidebarSection = 'members' | 'labels' | 'dueDate' | 'checklists'
+type SidebarSection = 'members' | 'labels' | 'dueDate' | 'checklists' | 'attachments' | 'cover'
 
 function SidebarButton({ icon, children, onClick, disabled, title, ariaLabel, className = '', ref }: {
   icon: ReactNode; children: string; onClick?: () => void; disabled?: boolean; title?: string; ariaLabel?: string
@@ -86,10 +86,8 @@ export function CardSidebar({ board, card, archived, onFocusSection, onError, on
       <SidebarButton icon={<Tag className={iconClass} aria-hidden="true" />} onClick={() => onFocusSection('labels')}>Nhãn</SidebarButton>
       <SidebarButton icon={<CheckSquare className={iconClass} aria-hidden="true" />} onClick={() => onFocusSection('checklists')}>Checklist</SidebarButton>
       <SidebarButton icon={<CalendarDays className={iconClass} aria-hidden="true" />} ariaLabel="Mở ngày hết hạn" onClick={() => onFocusSection('dueDate')}>Ngày hết hạn</SidebarButton>
-      {/* TODO(BE): Bổ sung API tải lên và gỡ tệp đính kèm của thẻ. */}
-      <SidebarButton icon={<Paperclip className={iconClass} aria-hidden="true" />} disabled title="Sắp có">Đính kèm</SidebarButton>
-      {/* TODO(BE): Bổ sung field và API cập nhật ảnh bìa của thẻ. */}
-      <SidebarButton icon={<Image className={iconClass} aria-hidden="true" />} disabled title="Sắp có">Ảnh bìa</SidebarButton>
+      <SidebarButton icon={<Paperclip className={iconClass} aria-hidden="true" />} onClick={() => onFocusSection('attachments')}>Đính kèm</SidebarButton>
+      <SidebarButton icon={<Image className={iconClass} aria-hidden="true" />} onClick={() => onFocusSection('cover')}>Ảnh bìa</SidebarButton>
     </section>
 
     <section className="space-y-2">

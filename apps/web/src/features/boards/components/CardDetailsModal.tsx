@@ -13,6 +13,7 @@ import { CardHeader } from './CardHeader'
 import { canBoard, normalizeBoardRole } from '../../board-permissions'
 import { useBoardStore } from '../stores/useBoardStore'
 import { CardSidebar } from './CardSidebar'
+import { CardAttachments } from '../attachments/CardAttachments'
 
 type CardPopover = 'members' | 'labels' | 'dueDate' | null
 
@@ -160,6 +161,7 @@ export function CardDetailsModal({ board, card, onClose, children }: {
   const [activePopover, setActivePopover] = useState<CardPopover>(null)
   const [toast, setToast] = useState('')
   const [checklistCreateCardId, setChecklistCreateCardId] = useState<string | null>(null)
+  const [attachmentsOpenCardId, setAttachmentsOpenCardId] = useState<string | null>(null)
   const closeButtonRef = useRef<HTMLButtonElement>(null)
   const archiveState = useArchiveState(board.id)
   const archivedCard = archiveState.data?.cards.find(item => item.id === card.id)
@@ -196,11 +198,20 @@ export function CardDetailsModal({ board, card, onClose, children }: {
           <CardChecklists board={board} card={card} createFormOpen={checklistCreateCardId === card.id}
             onCreateFormClose={() => setChecklistCreateCardId(null)} />
         </section>
+        <CardAttachments board={board} card={card} onSaved={refreshActivities} open={attachmentsOpenCardId === card.id}
+          onOpenChange={open => setAttachmentsOpenCardId(open ? card.id : null)} />
         <CardActivity board={board} card={card} activityRevision={activityRevision}>{children}</CardActivity>
       </main>
       <CardSidebar board={board} card={card} archived={archived} onError={setToast} onMoved={refreshActivities} onFocusSection={section => {
         if (section === 'members' || section === 'labels' || section === 'dueDate') {
           setActivePopover(section)
+          return
+        }
+        if (section === 'attachments' || section === 'cover') {
+          setAttachmentsOpenCardId(card.id)
+          const target = document.getElementById('card-attachments')
+          target?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+          target?.focus()
           return
         }
         if (section === 'checklists') setChecklistCreateCardId(card.id)
