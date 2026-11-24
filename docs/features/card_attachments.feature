@@ -26,7 +26,8 @@ Feature: Đính kèm file & Ảnh bìa cho thẻ
     And Chọn tùy chọn "Đặt làm ảnh bìa"
     Then Ảnh "banner_image.jpg" được đặt làm ảnh bìa cho thẻ
     And Ảnh bìa hiển thị trên mặt trước của thẻ ở Kanban View
-    And Ảnh bìa không hiển thị trong Table View và List View
+    And Ảnh bìa hiển thị trên thẻ ở Kanban View và List View
+    And Ảnh bìa không hiển thị trong Table View
 
   Scenario: Gỡ bỏ file đính kèm khỏi thẻ
     Given Người dùng đang xem chi tiết thẻ "Thiết kế giao diện Đăng nhập"
