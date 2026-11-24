@@ -2,6 +2,7 @@ import type { Pool } from 'pg';
 import { z } from 'zod';
 import { createDbBoardReaders } from '../authorization/repository.js';
 import { createBoardAuthorization } from '../authorization/service.js';
+import type { AttachmentDto } from '../attachments/contracts.js';
 
 const uuid = z.string().uuid();
 const pageNumber = (min: number, max: number) =>
@@ -34,6 +35,7 @@ export const cardListQuerySchema = z.object({
 
 type CardListQuery = z.infer<typeof cardListQuerySchema>;
 type CardListRow = {
+  coverAttachment?: AttachmentDto | null;
   id: string;
   listId: string;
   listTitle: string;
@@ -136,6 +138,13 @@ export function createCardListReader(pool: Pick<Pool, 'query'>) {
     const offsetParam = params.push(query.offset);
     const { rows } = await pool.query<CardListRow>(
       `SELECT c.id, c.title, c.position, c.due_date AS "dueDate",
+              (SELECT jsonb_build_object('id', a.id, 'cardId', a.card_id, 'filename', a.original_filename,
+                'mimeType', a.mime_type, 'sizeBytes', a.size_bytes, 'createdAt', a.created_at,
+                'uploadedBy', jsonb_build_object('id', a.uploaded_by, 'name', COALESCE(u.full_name, 'Người dùng đã xóa')),
+                'isImage', true, 'isCover', true)
+               FROM card_attachments a LEFT JOIN users u ON u.id=a.uploaded_by
+               WHERE a.id=c.cover_attachment_id AND a.card_id=c.id AND a.deleted_at IS NULL
+                 AND a.mime_type IN ('image/png','image/jpeg')) AS "coverAttachment",
               l.id AS "listId", l.title AS "listTitle",
               COALESCE((
                 SELECT jsonb_agg(jsonb_build_object('userId', u.id, 'fullName', u.full_name, 'avatarUrl', u.avatar_url)
