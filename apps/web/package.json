@@ -9,6 +9,7 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "vitest run",
+    "test:pbi046:local": "tsc -p tsconfig.pbi046-scripts.json && node .cache/pbi046-tools/web/scripts/test-pbi046-local.js",
     "test:browser": "playwright test",
     "typecheck": "tsc -b --noEmit"
   },

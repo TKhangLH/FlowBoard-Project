@@ -39,11 +39,11 @@ function KanbanBoardSession({ board, onBack }: KanbanBoardProps) {
     if (!currentBoard) return
     let active = true
     const revision = attachmentSessionRevision()
-    const before = new Map(currentBoard.lists.flatMap(list => list.cards.map(card => [card.id, card.cover] as const)))
+    const before = new Map(currentBoard.lists.flatMap(list => list.cards.map(card => [card.id, card.coverAttachment] as const)))
     void readMockBoardCovers([...before.keys()]).then(covers => {
       if (!active || !covers.size || revision !== attachmentSessionRevision()) return
       useBoardStore.setState(state => ({ boards: state.boards.map(item => item.id === board.id ? {
-        ...item, lists: item.lists.map(list => ({ ...list, cards: list.cards.map(card => covers.has(card.id) && card.cover === before.get(card.id) ? { ...card, cover: covers.get(card.id) } : card) })),
+        ...item, lists: item.lists.map(list => ({ ...list, cards: list.cards.map(card => covers.has(card.id) && card.coverAttachment === before.get(card.id) ? { ...card, coverAttachment: covers.get(card.id) } : card) })),
       } : item) }))
     }).catch(() => { /* Detail displays a recoverable fixture error on open. */ })
     return () => { active = false }
