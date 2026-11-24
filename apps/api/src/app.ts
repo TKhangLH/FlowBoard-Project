@@ -1,4 +1,6 @@
 import Fastify from 'fastify';
+import { searchRoutes } from './search/routes.js';
+import type { SearchRepository } from './search/contracts.js';
 import { attachmentRoutes, localAttachmentRoutes } from './attachments/routes.js';
 import type { AttachmentService } from './attachments/service.js';
 import type { LocalStorageProvider } from './attachments/storage.js';
@@ -93,6 +95,7 @@ const registerSchema = z.object({
 });
 
 export async function buildApp(options: {
+  searchRepo?: SearchRepository;
   attachmentService?: AttachmentService;
   localAttachmentStorage?: LocalStorageProvider;
   config: Config;
@@ -226,6 +229,8 @@ export async function buildApp(options: {
     }
     request.userId = claims.sub;
   });
+
+  if (options.searchRepo) app.register(searchRoutes, { repo: options.searchRepo });
 
   if (options.boardRoleReader) {
     app.register(boardEventRoutes, { hub: cardEvents, roles: options.boardRoleReader, verifySession, now });
