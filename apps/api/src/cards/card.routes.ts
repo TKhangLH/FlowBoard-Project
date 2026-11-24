@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { createActivityService } from '../activities/activity.service.js';
 import { BoardAuthorizationError } from '../authorization/service.js';
+import { extractClientId, type BoardRealtimeHub } from '../realtime/board-realtime.js';
 import type { CardDto } from './card.contracts.js';
 import {
   cardArchiveBodySchema,
@@ -25,6 +26,7 @@ import {
 export interface CardRoutesOptions {
   service: ReturnType<typeof createCardService<string>>;
   activityService?: ReturnType<typeof createActivityService>;
+  boardRealtime?: BoardRealtimeHub;
   readCards?: ReturnType<typeof createCardListReader>;
   readArchivedItems?: ReturnType<typeof createArchivedItemsReader>;
 }
@@ -32,7 +34,22 @@ export interface CardRoutesOptions {
 const emptyQuerySchema = z.object({}).strict();
 const cardListPath = '/api/boards/:boardId/cards';
 
-export async function cardRoutes(app: FastifyInstance, { service, activityService, readCards, readArchivedItems }: CardRoutesOptions) {
+export async function cardRoutes(app: FastifyInstance, { service, activityService, boardRealtime, readCards, readArchivedItems }: CardRoutesOptions) {
+  const resolveBoardIdForCard = async (cardId: string): Promise<string | null> => {
+    if (boardRealtime) {
+      const found = await boardRealtime.findBoardIdByCardId(cardId);
+      if (found) return found;
+    }
+    if (activityService) {
+      try {
+        const card = await activityService.findCard(cardId);
+        if (card?.boardId) return card.boardId;
+      } catch {
+        // Non-blocking
+      }
+    }
+    return null;
+  };
   if (!app.hasDecorator('authenticate')) {
     throw new Error('Card routes require existing authentication decorator');
   }
@@ -180,6 +197,14 @@ export async function cardRoutes(app: FastifyInstance, { service, activityServic
       updatedAt: record.updatedAt.toISOString(),
     };
 
+    boardRealtime?.publish({
+      type: 'card:created',
+      boardId: paramsParsed.data.boardId,
+      actorUserId: request.userId!,
+      clientId: extractClientId(request.headers),
+      payload: { card: dto },
+    });
+
     return reply.code(201).send({ data: dto });
   });
 
@@ -240,6 +265,19 @@ export async function cardRoutes(app: FastifyInstance, { service, activityServic
       createdAt: record.createdAt.toISOString(),
       updatedAt: record.updatedAt.toISOString(),
     };
+
+    if (boardRealtime) {
+      const boardId = await resolveBoardIdForCard(record.id);
+      if (boardId) {
+        boardRealtime.publish({
+          type: 'card:updated',
+          boardId,
+          actorUserId: request.userId!,
+          clientId: extractClientId(request.headers),
+          payload: { card: dto },
+        });
+      }
+    }
 
     return reply.code(200).send({ data: dto });
   });
@@ -317,6 +355,23 @@ export async function cardRoutes(app: FastifyInstance, { service, activityServic
       updatedAt: record.updatedAt.toISOString(),
     };
 
+    if (boardRealtime) {
+      const boardId = await resolveBoardIdForCard(record.id);
+      if (boardId) {
+        boardRealtime.publish({
+          type: 'card:moved',
+          boardId,
+          actorUserId: request.userId!,
+          clientId: extractClientId(request.headers),
+          payload: {
+            card: dto,
+            ...(oldCard?.listId ? { fromListId: oldCard.listId } : {}),
+            toListId: record.listId,
+          },
+        });
+      }
+    }
+
     return reply.code(200).send({ data: dto });
   });
 
@@ -384,12 +439,25 @@ export async function cardRoutes(app: FastifyInstance, { service, activityServic
       updatedAt: record.updatedAt.toISOString(),
     };
 
+    if (boardRealtime) {
+      const boardId = await resolveBoardIdForCard(record.id);
+      if (boardId) {
+        boardRealtime.publish({
+          type: 'card:due_date_updated',
+          boardId,
+          actorUserId: request.userId!,
+          clientId: extractClientId(request.headers),
+          payload: { card: dto },
+        });
+      }
+    }
+
     return reply.code(200).send({ data: dto });
   });
 
   // --- PBI-035: Lưu trữ (Archive) / Khôi phục (Restore) thẻ ---
   async function handleCardArchive(
-    request: { params: unknown; body: unknown; userId?: string | null },
+    request: { params: unknown; body: unknown; headers: Record<string, unknown>; userId?: string | null },
     reply: { code: (status: number) => { send: (payload: unknown) => unknown } },
     defaultArchived: boolean,
   ) {
@@ -412,16 +480,30 @@ export async function cardRoutes(app: FastifyInstance, { service, activityServic
     }
 
     const record = await service.setArchived({ userId: request.userId! }, paramsParsed.data.id, isArchived);
+    const archivedState = record.isArchived ?? isArchived;
     const dto: CardDto<string> = {
       id: record.id,
       listId: record.listId,
       title: record.title,
       position: record.position,
       dueDate: record.dueDate ? record.dueDate.toISOString() : null,
-      isArchived: record.isArchived ?? isArchived,
+      isArchived: archivedState,
       createdAt: record.createdAt.toISOString(),
       updatedAt: record.updatedAt.toISOString(),
     };
+
+    if (boardRealtime) {
+      const boardId = await resolveBoardIdForCard(record.id);
+      if (boardId) {
+        boardRealtime.publish({
+          type: archivedState ? 'card:archived' : 'card:restored',
+          boardId,
+          actorUserId: request.userId!,
+          clientId: extractClientId(request.headers),
+          payload: { card: dto },
+        });
+      }
+    }
 
     return reply.code(200).send({ data: dto });
   }
