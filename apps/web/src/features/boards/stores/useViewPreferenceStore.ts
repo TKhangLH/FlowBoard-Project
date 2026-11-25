@@ -4,17 +4,42 @@ import { useAuthStore } from '../../auth/stores/useAuthStore'
 import type { ViewMode } from '../table/BoardViews'
 import type { TableQuery } from '../table/tableApi'
 import type { HiddenColumn } from '../table/tablePreferencesApi'
+import { boardViewConfigApi } from '../api/boardViewConfigApi'
+
+export interface ViewSettings {
+  hiddenColumns?: HiddenColumn[]
+  tableQuery?: TableQuery
+  sortBy?: string
+  sortDirection?: 'asc' | 'desc'
+  groupBy?: string
+  filter?: Record<string, unknown>
+  [key: string]: unknown
+}
 
 export interface BoardViewPreference {
   viewMode: ViewMode
   hiddenColumns: HiddenColumn[]
   tableQuery: TableQuery
+  updatedAt?: string
+  viewConfigs?: Partial<Record<ViewMode, ViewSettings>>
 }
 
 export const DEFAULT_BOARD_VIEW_PREFERENCE: BoardViewPreference = {
   viewMode: 'kanban',
   hiddenColumns: [],
   tableQuery: {},
+  updatedAt: undefined,
+  viewConfigs: {},
+}
+
+const DEBOUNCE_DELAY_MS = 400
+const activeDebounceTimers = new Map<string, ReturnType<typeof setTimeout>>()
+
+export function clearDebounceTimers() {
+  for (const timer of activeDebounceTimers.values()) {
+    clearTimeout(timer)
+  }
+  activeDebounceTimers.clear()
 }
 
 interface ViewPreferenceState {
@@ -23,7 +48,11 @@ interface ViewPreferenceState {
   setViewMode: (boardId: string, viewMode: ViewMode) => void
   setHiddenColumns: (boardId: string, hiddenColumns: HiddenColumn[]) => void
   setTableQuery: (boardId: string, queryPatch: Partial<TableQuery>) => void
+  setViewSettings: (boardId: string, viewMode: ViewMode, patch: Partial<ViewSettings>) => void
+  getViewSettings: (boardId: string, viewMode: ViewMode) => ViewSettings
   resetPreference: (boardId: string) => void
+  resetViewConfig: (boardId: string, viewTypeId: ViewMode) => Promise<void>
+  syncWithServer: (boardId: string) => Promise<void>
 }
 
 export function getCompositeKey(boardId: string, userId?: string | null): string {
@@ -42,7 +71,7 @@ function sanitizePreference(pref?: Partial<BoardViewPreference>): BoardViewPrefe
 
   const hiddenColumns = Array.isArray(pref.hiddenColumns)
     ? pref.hiddenColumns.filter((col): col is HiddenColumn =>
-        ['assignees', 'description', 'dueDate'].includes(col)
+        ['assignees', 'description', 'dueDate'].includes(col),
       )
     : []
 
@@ -50,11 +79,53 @@ function sanitizePreference(pref?: Partial<BoardViewPreference>): BoardViewPrefe
     ? { ...pref.tableQuery }
     : {}
 
+  const viewConfigs: Partial<Record<ViewMode, ViewSettings>> = {}
+  if (pref.viewConfigs && typeof pref.viewConfigs === 'object') {
+    for (const mode of VALID_VIEW_MODES) {
+      if (pref.viewConfigs[mode] && typeof pref.viewConfigs[mode] === 'object') {
+        viewConfigs[mode] = { ...pref.viewConfigs[mode] }
+      }
+    }
+  }
+
   return {
     viewMode,
     hiddenColumns,
     tableQuery,
+    updatedAt: typeof pref.updatedAt === 'string' ? pref.updatedAt : undefined,
+    viewConfigs,
   }
+}
+
+function scheduleServerSync(
+  boardId: string,
+  viewTypeId: ViewMode,
+  getPref: () => BoardViewPreference,
+) {
+  const boardKey = getCompositeKey(boardId)
+  const existingTimer = activeDebounceTimers.get(boardKey)
+  if (existingTimer) {
+    clearTimeout(existingTimer)
+  }
+
+  const timer = setTimeout(() => {
+    activeDebounceTimers.delete(boardKey)
+    const current = getPref()
+    const targetView = viewTypeId === 'table' && current.viewMode !== 'table' ? 'table' : current.viewMode
+    const settings = current.viewConfigs?.[targetView] ?? (
+      targetView === 'table'
+        ? { hiddenColumns: current.hiddenColumns, tableQuery: current.tableQuery }
+        : {}
+    )
+    const isLastActive = current.viewMode === targetView
+
+    void boardViewConfigApi.saveViewConfig(boardId, targetView, {
+      settings,
+      isLastActive,
+    })
+  }, DEBOUNCE_DELAY_MS)
+
+  activeDebounceTimers.set(boardKey, timer)
 }
 
 export const useViewPreferenceStore = create<ViewPreferenceState>()(
@@ -70,32 +141,7 @@ export const useViewPreferenceStore = create<ViewPreferenceState>()(
 
       setViewMode: (boardId: string, viewMode: ViewMode) => {
         const key = getCompositeKey(boardId)
-        set((state) => {
-          const current = sanitizePreference(state.preferences[key])
-          return {
-            preferences: {
-              ...state.preferences,
-              [key]: { ...current, viewMode },
-            },
-          }
-        })
-      },
-
-      setHiddenColumns: (boardId: string, hiddenColumns: HiddenColumn[]) => {
-        const key = getCompositeKey(boardId)
-        set((state) => {
-          const current = sanitizePreference(state.preferences[key])
-          return {
-            preferences: {
-              ...state.preferences,
-              [key]: { ...current, hiddenColumns },
-            },
-          }
-        })
-      },
-
-      setTableQuery: (boardId: string, queryPatch: Partial<TableQuery>) => {
-        const key = getCompositeKey(boardId)
+        const now = new Date().toISOString()
         set((state) => {
           const current = sanitizePreference(state.preferences[key])
           return {
@@ -103,11 +149,120 @@ export const useViewPreferenceStore = create<ViewPreferenceState>()(
               ...state.preferences,
               [key]: {
                 ...current,
-                tableQuery: { ...current.tableQuery, ...queryPatch },
+                viewMode,
+                updatedAt: now,
               },
             },
           }
         })
+        scheduleServerSync(boardId, viewMode, () => get().getPreference(boardId))
+      },
+
+      setHiddenColumns: (boardId: string, hiddenColumns: HiddenColumn[]) => {
+        const key = getCompositeKey(boardId)
+        const now = new Date().toISOString()
+        set((state) => {
+          const current = sanitizePreference(state.preferences[key])
+          const tableConfig = {
+            ...(current.viewConfigs?.table ?? {}),
+            hiddenColumns,
+          }
+          return {
+            preferences: {
+              ...state.preferences,
+              [key]: {
+                ...current,
+                hiddenColumns,
+                viewConfigs: {
+                  ...current.viewConfigs,
+                  table: tableConfig,
+                },
+                updatedAt: now,
+              },
+            },
+          }
+        })
+        scheduleServerSync(boardId, 'table', () => get().getPreference(boardId))
+      },
+
+      setTableQuery: (boardId: string, queryPatch: Partial<TableQuery>) => {
+        const key = getCompositeKey(boardId)
+        const now = new Date().toISOString()
+        set((state) => {
+          const current = sanitizePreference(state.preferences[key])
+          const newTableQuery = { ...current.tableQuery, ...queryPatch }
+          const tableConfig = {
+            ...(current.viewConfigs?.table ?? {}),
+            tableQuery: newTableQuery,
+            ...queryPatch,
+          }
+          return {
+            preferences: {
+              ...state.preferences,
+              [key]: {
+                ...current,
+                tableQuery: newTableQuery,
+                viewConfigs: {
+                  ...current.viewConfigs,
+                  table: tableConfig,
+                },
+                updatedAt: now,
+              },
+            },
+          }
+        })
+        scheduleServerSync(boardId, 'table', () => get().getPreference(boardId))
+      },
+
+      setViewSettings: (boardId: string, viewMode: ViewMode, patch: Partial<ViewSettings>) => {
+        const key = getCompositeKey(boardId)
+        const now = new Date().toISOString()
+        set((state) => {
+          const current = sanitizePreference(state.preferences[key])
+          const existingViewSettings = current.viewConfigs?.[viewMode] ?? {}
+          const merged = { ...existingViewSettings, ...patch }
+          const nextViewConfigs = {
+            ...current.viewConfigs,
+            [viewMode]: merged,
+          }
+
+          let extraPatch: Partial<BoardViewPreference> = {}
+          if (viewMode === 'table') {
+            if (Array.isArray(merged.hiddenColumns)) {
+              extraPatch.hiddenColumns = merged.hiddenColumns
+            }
+            if (merged.tableQuery) {
+              extraPatch.tableQuery = merged.tableQuery
+            }
+          }
+
+          return {
+            preferences: {
+              ...state.preferences,
+              [key]: {
+                ...current,
+                ...extraPatch,
+                viewConfigs: nextViewConfigs,
+                updatedAt: now,
+              },
+            },
+          }
+        })
+        scheduleServerSync(boardId, viewMode, () => get().getPreference(boardId))
+      },
+
+      getViewSettings: (boardId: string, viewMode: ViewMode): ViewSettings => {
+        const pref = get().getPreference(boardId)
+        if (pref.viewConfigs?.[viewMode]) {
+          return { ...pref.viewConfigs[viewMode] }
+        }
+        if (viewMode === 'table') {
+          return {
+            hiddenColumns: pref.hiddenColumns,
+            tableQuery: pref.tableQuery,
+          }
+        }
+        return {}
       },
 
       resetPreference: (boardId: string) => {
@@ -118,11 +273,91 @@ export const useViewPreferenceStore = create<ViewPreferenceState>()(
           return { preferences: next }
         })
       },
+
+      resetViewConfig: async (boardId: string, viewTypeId: ViewMode) => {
+        const key = getCompositeKey(boardId)
+        const now = new Date().toISOString()
+        set((state) => {
+          const current = sanitizePreference(state.preferences[key])
+          const nextViewConfigs = { ...current.viewConfigs }
+          delete nextViewConfigs[viewTypeId]
+
+          let nextHiddenColumns = current.hiddenColumns
+          let nextTableQuery = current.tableQuery
+          if (viewTypeId === 'table') {
+            nextHiddenColumns = []
+            nextTableQuery = {}
+          }
+
+          return {
+            preferences: {
+              ...state.preferences,
+              [key]: {
+                ...current,
+                hiddenColumns: nextHiddenColumns,
+                tableQuery: nextTableQuery,
+                viewConfigs: nextViewConfigs,
+                updatedAt: now,
+              },
+            },
+          }
+        })
+
+        await boardViewConfigApi.deleteViewConfig(boardId, viewTypeId)
+      },
+
+      syncWithServer: async (boardId: string) => {
+        const key = getCompositeKey(boardId)
+        const serverConfigs = await boardViewConfigApi.fetchViewConfigs(boardId)
+        if (!Array.isArray(serverConfigs) || serverConfigs.length === 0) return
+
+        const activeServer = serverConfigs.find((c) => c.isLastActive)
+        const latestServerTime = Math.max(
+          ...serverConfigs.map((c) => {
+            const timeVal = new Date(c.updatedAt).getTime()
+            return Number.isNaN(timeVal) ? 0 : timeVal
+          }),
+        )
+
+        const currentLocal = get().preferences[key]
+        const currentLocalTime = currentLocal?.updatedAt
+          ? new Date(currentLocal.updatedAt).getTime()
+          : 0
+
+        // Nếu máy mới (chưa có local) hoặc DB có dữ liệu mới hơn:
+        if (!currentLocal || !currentLocal.updatedAt || latestServerTime > currentLocalTime) {
+          const viewConfigs: Partial<Record<ViewMode, ViewSettings>> = {}
+          for (const item of serverConfigs) {
+            viewConfigs[item.viewTypeId] = item.settings
+          }
+
+          const tableConfig = viewConfigs.table
+          const hiddenColumns = Array.isArray(tableConfig?.hiddenColumns)
+            ? (tableConfig.hiddenColumns as HiddenColumn[])
+            : (currentLocal?.hiddenColumns ?? [])
+
+          const tableQuery = (tableConfig?.tableQuery as TableQuery) ?? (currentLocal?.tableQuery ?? {})
+
+          const resolvedViewMode: ViewMode = activeServer?.viewTypeId ?? currentLocal?.viewMode ?? 'kanban'
+
+          set((state) => ({
+            preferences: {
+              ...state.preferences,
+              [key]: {
+                viewMode: resolvedViewMode,
+                hiddenColumns,
+                tableQuery,
+                viewConfigs,
+                updatedAt: new Date(latestServerTime).toISOString(),
+              },
+            },
+          }))
+        }
+      },
     }),
     {
       name: 'flowboard:view-preferences',
       storage: createJSONStorage(() => localStorage),
-      // On rehydrate / migration, sanitize the data safely
       onRehydrateStorage: () => (state) => {
         if (!state?.preferences) return
         try {
@@ -132,10 +367,9 @@ export const useViewPreferenceStore = create<ViewPreferenceState>()(
           }
           state.preferences = sanitized
         } catch {
-          // If corrupted, fallback safely to empty record
           state.preferences = {}
         }
       },
-    }
-  )
+    },
+  ),
 )

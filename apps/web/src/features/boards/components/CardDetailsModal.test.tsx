@@ -7,7 +7,17 @@ import type { Board, BoardCardItem } from '../types/board.types'
 import * as dataMode from '../../../dataMode'
 import { useBoardStore } from '../stores/useBoardStore'
 
-vi.mock('../archive/archiveStore', () => ({ useArchiveState: () => ({ data: null }) }))
+vi.mock('../archive/archiveStore', () => {
+  const useArchiveStore = Object.assign(
+    (selector?: (state: { boards: Record<string, unknown> }) => unknown) =>
+      selector ? selector({ boards: {} }) : { boards: {} },
+    { getState: () => ({ boards: {} }) },
+  )
+  return {
+    useArchiveState: () => ({ data: null }),
+    useArchiveStore,
+  }
+})
 vi.mock('../checklists/CardChecklists', () => ({ CardChecklists: () => null }))
 vi.mock('../due-date/CardDueDate', () => ({ CardDueDate: () => null }))
 vi.mock('../assignees/CardMembers', () => ({ CardMembers: () => null }))
@@ -49,7 +59,7 @@ afterEach(() => {
 
 describe('CardDetailsModal responsive layout', () => {
   it('keeps content and sidebar in one column at 360px', () => {
-    const { container } = render(<CardDetailsModal board={board} card={card} onClose={() => {}} />)
+    const { container } = render(<CardDetailsModal board={board} card={card} onClose={() => { }} />)
     const dialog = screen.getByRole('dialog')
     const layout = container.querySelector('.flow-modal__panel > div.flex.flex-col')
 
@@ -62,7 +72,7 @@ describe('CardDetailsModal responsive layout', () => {
   })
 
   it('focuses the close control instead of the card title on open', () => {
-    render(<CardDetailsModal board={board} card={{ ...card, description: '' }} onClose={() => {}} />)
+    render(<CardDetailsModal board={board} card={{ ...card, description: '' }} onClose={() => { }} />)
 
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Đóng cửa sổ' }))
   })
@@ -72,7 +82,7 @@ describe('CardDetailsModal responsive layout', () => {
     const savedCard = { ...card, description: '**Mô tả dùng chung**' }
     const savedBoard = { ...board, role: 'Member' as const, lists: [{ ...board.lists[0], cards: [savedCard] }] }
     useBoardStore.setState({ boards: [savedBoard], currentBoardId: savedBoard.id })
-    render(<KanbanBoard board={savedBoard} onBack={() => {}} />)
+    render(<KanbanBoard board={savedBoard} onBack={() => { }} />)
 
     const cardSurface = screen.getByText(savedCard.title).closest('[data-card-id]')
     expect(cardSurface).not.toBeNull()
@@ -88,7 +98,7 @@ describe('CardDetailsModal responsive layout', () => {
     const savedCard = { ...card }
     const savedBoard = { ...board, role: 'Member' as const, lists: [{ ...board.lists[0], cards: [savedCard] }] }
     useBoardStore.setState({ boards: [savedBoard], currentBoardId: savedBoard.id })
-    render(<CardDetailsModal board={savedBoard} card={savedCard} onClose={() => {}} />)
+    render(<CardDetailsModal board={savedBoard} card={savedCard} onClose={() => { }} />)
 
     expect(screen.queryByText('Chưa có dữ liệu mô tả cho thẻ này.')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Thêm mô tả chi tiết hơn...' }))

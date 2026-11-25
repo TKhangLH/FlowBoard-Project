@@ -28,6 +28,8 @@ export class ApiError extends Error {
 }
 
 interface ApiRequestOptions {
+  /** Alternate byte transport; the client still owns headers, session and 401 refresh. */
+  transport?: (url: string, init: RequestInit) => Promise<Response>
   isSessionCurrent?: () => boolean
   refreshScope?: unknown
   accessToken?: string | null
@@ -136,7 +138,7 @@ export async function apiRequest<T>(
     const requestInit = { ...init, headers, credentials: 'include' as const }
     return isMockMode()
       ? mockApiRequest(path, requestInit)
-      : fetch(resolveApiUrl(path), requestInit)
+      : (options.transport ?? fetch)(resolveApiUrl(path), requestInit)
   }
 
   let response = await send(options.accessToken)

@@ -1,9 +1,3 @@
-/* Hallmark · component: invitation acceptance · genre: modern-minimal · theme: FlowBoard · states: 8 · job: join · posture: committed · v2.0.0 */
-/* Hallmark · pre-emit critique: P4 H5 E5 S4 R5 V4 · a solid indigo invitation panel emphasizes the actual destination beside a quiet authentication form. */
-/* Hallmark · answered F4 · the account-switch action is outlined with a transparent background; only retry is filled. */
-/* Hallmark · answered F5 · the envelope denotes the invitation type. */
-/* Hallmark · waive 24b · user explicitly requested a smaller noninteractive role badge · retain its compact 2px by 6px padding. */
-/* Hallmark · answered F3 · user requested a single-line invitation heading; responsive type and nowrap preserve that layout. */
 @import './member-actions.css';
 
 :root {

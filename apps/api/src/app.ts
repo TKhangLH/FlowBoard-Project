@@ -64,6 +64,8 @@ import { emailSchema, passwordSchema, PASSWORD_POLICY_MESSAGE } from './auth-val
 import type { PasswordResetRepository } from './password-reset/contracts.js';
 import { createPasswordReset } from './password-reset/service.js';
 import { passwordResetRoutes } from './password-reset/routes.js';
+import type { BoardViewConfigRepository } from './boards/view-configs.contracts.js';
+import { boardViewsRoutes } from './routes/board-views.routes.js';
 
 declare module 'fastify' {
   interface FastifyRequest { userId: string | null }
@@ -107,6 +109,7 @@ export async function buildApp(options: {
   boardRealtime?: BoardRealtimeHub;
   workspaceRepo?: WorkspaceRepository;
   boardRepo?: BoardRepository;
+  boardViewConfigRepo?: BoardViewConfigRepository;
   boardOperationsRepo?: BoardOperationsRepository;
   cardRepo?: CardCreateRepository<string>;
   readCards?: CardRoutesOptions['readCards'];
@@ -267,6 +270,8 @@ export async function buildApp(options: {
 
   if (options.inAppNotificationService) {
     app.register(notificationRoutes, { service: options.inAppNotificationService });
+  if (options.boardViewConfigRepo) {
+    app.register(boardViewsRoutes, { repo: options.boardViewConfigRepo });
   }
 
   if (options.boardOperationsRepo) {
