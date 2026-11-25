@@ -2,9 +2,13 @@ import type { FastifyInstance } from 'fastify';
 import type { InvitationService } from './service.js';
 import { InvitationError, type ScopeType } from './schema.js';
 import { safeFailure } from '../diagnostics.js';
+import type { InAppNotificationService } from '../notifications/contracts.js';
 
-export async function invitationRoutes(app: FastifyInstance, options: { service: InvitationService }) {
-  const { service } = options;
+export async function invitationRoutes(
+  app: FastifyInstance,
+  options: { service: InvitationService; inAppNotifications?: InAppNotificationService },
+) {
+  const { service, inAppNotifications } = options;
   app.addHook('onRequest', async (_request, reply) => {
     reply.header('Cache-Control', 'no-store'); reply.header('Referrer-Policy', 'no-referrer');
   });
@@ -31,6 +35,19 @@ export async function invitationRoutes(app: FastifyInstance, options: { service:
           const data = action === 'email' || action === 'link' ? await service.create(scope, actor, action, request.body)
             : action === 'list' ? await service.list(scope, actor)
               : await service.manage(scope, actor, request.params.inviteId, action, request.body);
+          if (action === 'email' && inAppNotifications && Array.isArray(data)) {
+            const inviteeEmails = data
+              .map(item => (item && typeof item === 'object' && 'email' in item && typeof item.email === 'string' ? item.email : null))
+              .filter((email): email is string => Boolean(email));
+            if (inviteeEmails.length > 0) {
+              await inAppNotifications.notifyInvitation({
+                scopeType: type,
+                scopeId: scope.id,
+                inviteeEmails,
+                actorUserId: actor,
+              });
+            }
+          }
           return reply.code(action === 'email' || action === 'link' ? 201 : 200).send({ data });
         },
       });

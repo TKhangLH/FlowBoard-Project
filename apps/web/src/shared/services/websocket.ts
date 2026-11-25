@@ -25,6 +25,11 @@ export class WebSocketService {
   private activeRooms = new Set<string>()
   private isIntentionallyClosed = false
   private hasConnectedBefore = false
+  private onAuthFailure?: () => void
+
+  public setAuthFailureCallback(cb: () => void) {
+    this.onAuthFailure = cb
+  }
 
   constructor() {
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
@@ -108,13 +113,16 @@ export class WebSocketService {
         this.emit('connection:close', { code: event.code, reason: event.reason })
 
         // 4401 / 4001: Token không hợp lệ hoặc hết hạn
+        if (event.code === 4401 || event.code === 4001) {
+          console.warn('[WebSocket] Token hết hạn, thử refresh...')
+          if (this.onAuthFailure) {
+            this.onAuthFailure()
+          }
+          return
+        }
+
         // 4403 / 4003: Bị từ chối quyền truy cập / thành viên bị xóa
-        if (
-          event.code === 4401 ||
-          event.code === 4403 ||
-          event.code === 4001 ||
-          event.code === 4003
-        ) {
+        if (event.code === 4403 || event.code === 4003) {
           console.warn('[WebSocket] Bị từ chối quyền truy cập (mã: ' + event.code + ')')
           return
         }

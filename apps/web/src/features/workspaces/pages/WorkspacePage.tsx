@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from 'react'
 import { Plus, Briefcase, LogOut, CheckCircle2, ArrowLeft, Layout } from 'lucide-react'
 import { useAuthStore, EmailVerificationBanner } from '../../auth'
+import { NotificationBell } from '../../notifications'
 import { AppHeader, PageContainer, PageHeading, formatRoleLabel } from '../../../shared'
 import { useWorkspaceStore } from '../stores/useWorkspaceStore'
 import { WorkspaceCard } from '../components/WorkspaceCard'
@@ -201,6 +202,8 @@ export function WorkspacePage({ initialWorkspaceId }: { initialWorkspaceId?: str
         width={containerWidth}
       >
         <div className="flex items-center gap-4">
+          <NotificationBell />
+
           <button
             type="button"
             onClick={() => {

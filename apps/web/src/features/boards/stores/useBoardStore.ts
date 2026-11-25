@@ -33,6 +33,7 @@ import { apiRequest, ApiError } from '../../../api'
 import { useAuthStore } from '../../auth/stores/useAuthStore'
 import { canBoard, normalizeBoardRole } from '../../board-permissions'
 import { serverPositionSchema, sortBoardCards } from '../dnd/position'
+import { readActiveBoard } from '../archive/archiveApi'
 
 function withoutCachedCover(card: BoardCardItem): BoardCardItem {
   // Remove the previous embedded-URL shape as well as current cover metadata.
@@ -67,6 +68,7 @@ export interface BoardState {
   getBoardsByWorkspace: (workspaceId: string) => Board[]
   getBoardById: (id: string) => Board | undefined
   fetchBoards: (workspaceId: string) => Promise<void>
+  fetchBoardListsById: (boardId: string) => Promise<void>
   setCurrentBoardId: (id: string | null) => void
   setSimulateSystemError: (simulate: boolean) => void
   setSimulateListError: (simulate: boolean) => void
@@ -313,6 +315,27 @@ export const useBoardStore = create<BoardState>()(
           })
         }
 
+      },
+
+      fetchBoardListsById: async (boardId: string) => {
+        if (isMockMode()) {
+          const mock = MOCK_BOARDS.find((b) => b.id === boardId)
+          if (mock) {
+            set((state) => ({
+              boards: state.boards.map((b) =>
+                b.id === boardId ? { ...b, lists: mock.lists } : b
+              ),
+            }))
+          }
+          return
+        }
+
+        const lists = await readActiveBoard(boardId)
+        set((state) => ({
+          boards: state.boards.map((b) =>
+            b.id === boardId ? { ...b, lists } : b
+          ),
+        }))
       },
 
       setCurrentBoardId: (id: string | null) => {

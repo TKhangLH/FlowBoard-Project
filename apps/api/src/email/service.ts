@@ -36,16 +36,27 @@ export function createEmailService(queue: EmailQueue, config: EmailConfig,
               boardName: command.boardName,
               actorName: command.actorName,
             }
-            : {
-              token: command.token,
-              cardId: command.cardId,
-              boardId: command.boardId,
-              recipientUserId: command.recipientUserId,
-              cardTitle: command.cardTitle,
-              boardName: command.boardName,
-              actorName: command.actorName,
-              commentContent: command.commentContent,
-            };
+            : command.type === 'card_due_soon'
+              ? {
+                token: command.token,
+                cardId: command.cardId,
+                boardId: command.boardId,
+                recipientUserId: command.recipientUserId,
+                cardTitle: command.cardTitle,
+                boardName: command.boardName,
+                actorName: command.actorName,
+                dueDate: command.dueDate,
+              }
+              : {
+                token: command.token,
+                cardId: command.cardId,
+                boardId: command.boardId,
+                recipientUserId: command.recipientUserId,
+                cardTitle: command.cardTitle,
+                boardName: command.boardName,
+                actorName: command.actorName,
+                commentContent: command.commentContent,
+              };
       const payloadCiphertext = cipher.encrypt(payload, payloadContext({ id, ...command }));
       try {
         const jobId = await queue.enqueue({ id, type: command.type, recipient: command.recipient,
