@@ -31,7 +31,7 @@ Tất cả endpoint bên dưới yêu cầu header `Origin` hợp lệ và `Cont
     }
   }
   ```
-  *(Xảy ra khi token sai, đã dùng rồi hoặc quá 24 giờ).*
+  *(Xảy ra khi token sai, đã dùng rồi hoặc quá 10 phút).*
 
 ---
 
@@ -54,5 +54,5 @@ Tất cả endpoint bên dưới yêu cầu header `Origin` hợp lệ và `Cont
 ---
 
 ## 3. Tự động gửi Email khi Đăng ký
-- Khi người dùng đăng ký thành công qua `POST /api/auth/register`, Backend tự động tạo token (hiệu lực 24 giờ) và đẩy email xác minh chứa link `${EMAIL_APP_URL}/verify-email?token=<token>` vào hàng đợi `EmailService`.
+- Khi người dùng đăng ký thành công qua `POST /api/auth/register`, Backend tự động tạo token (hiệu lực 10 phút) và đẩy email xác minh chứa link `${EMAIL_APP_URL}/verify-email?token=<token>` vào hàng đợi `EmailService`.
 - Field `user.isEmailVerified` trong phản hồi đăng nhập/đăng ký/`GET /api/users/me` dùng để hiển thị hoặc ẩn banner nhắc xác minh trên FE.

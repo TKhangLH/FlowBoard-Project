@@ -74,7 +74,7 @@ export const passwordResetLimits = pgTable('password_reset_limits', {
   index('password_reset_limits_window_idx').on(t.windowStartedAt, t.identifierHash),
 ]);
 
-// PBI-044: email verification tokens (24h expiry, single-use) & resend rate limits.
+// PBI-044: email verification tokens (10m expiry, single-use) & resend rate limits.
 export const emailVerificationTokens = pgTable('email_verification_tokens', {
   id: uuid('id').defaultRandom().primaryKey(),
   userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
