@@ -69,17 +69,17 @@ function CardDescriptionEditor({ board, card }: { board: Board; card: BoardCardI
     {!editing && (
       source.trim()
         ? <div
-            className={canEdit ? 'cursor-text rounded-lg' : undefined}
-            onClick={canEdit ? () => { setDraft(source); setMode('edit'); setEditing(true); setError('') } : undefined}
-          >
-            <CardDescription description={source} />
-          </div>
+          className={canEdit ? 'cursor-text rounded-lg' : undefined}
+          onClick={canEdit ? () => { setDraft(source); setMode('edit'); setEditing(true); setError('') } : undefined}
+        >
+          <CardDescription description={source} />
+        </div>
         : canEdit
           ? <button type="button" onClick={() => { setDraft(source); setMode('edit'); setEditing(true) }}
-              className="w-full rounded-lg border border-dashed px-3 py-3 text-left text-sm text-[var(--clr-text-muted)] hover:bg-[var(--clr-surface-hover)]"
-              style={{ borderColor: 'var(--clr-border)' }}>
-              Thêm mô tả chi tiết hơn...
-            </button>
+            className="w-full rounded-lg border border-dashed px-3 py-3 text-left text-sm text-[var(--clr-text-muted)] hover:bg-[var(--clr-surface-hover)]"
+            style={{ borderColor: 'var(--clr-border)' }}>
+            Thêm mô tả chi tiết hơn...
+          </button>
           : null
     )}
     {editing && canEdit && (
@@ -118,19 +118,19 @@ function CardDescriptionEditor({ board, card }: { board: Board; card: BoardCardI
         </div>
         {mode === 'edit'
           ? <textarea
-              ref={textareaRef}
-              aria-label="Mô tả Markdown"
-              value={draft}
-              onChange={event => {
-                setDraft(event.target.value)
-                event.currentTarget.style.height = '120px'
-                event.currentTarget.style.height = `${Math.min(event.currentTarget.scrollHeight, window.innerHeight * 0.5)}px`
-              }}
-              spellCheck={false}
-              disabled={isSaving}
-              className="card-description__textarea"
-              style={{ minHeight: 120, maxHeight: '50vh', overflowY: 'auto', resize: 'none' }}
-            />
+            ref={textareaRef}
+            aria-label="Mô tả Markdown"
+            value={draft}
+            onChange={event => {
+              setDraft(event.target.value)
+              event.currentTarget.style.height = '120px'
+              event.currentTarget.style.height = `${Math.min(event.currentTarget.scrollHeight, window.innerHeight * 0.5)}px`
+            }}
+            spellCheck={false}
+            disabled={isSaving}
+            className="card-description__textarea"
+            style={{ minHeight: 120, maxHeight: '50vh', overflowY: 'auto', resize: 'none' }}
+          />
           : draft.trim()
             ? <CardDescription description={draft} />
             : <p className="text-sm text-[var(--clr-text-muted)]">Không có nội dung để xem trước.</p>}
@@ -235,22 +235,22 @@ export function CardDetailsModal({ board, card, onClose, children }: {
       </main>
       <CardSidebar board={board} card={card} archived={archived} onError={setToast} onMoved={refreshActivities}
         coverAnchorRef={coverAnchorRef} coverOpen={activePopover === 'cover'} onFocusSection={section => {
-        if (section === 'members' || section === 'labels' || section === 'dueDate') {
-          setActivePopover(section)
-          return
-        }
-        if (section === 'attachments') {
-          openAttachments()
-          return
-        }
-        if (section === 'cover') {
-          setFilePickerRequest(0)
-          setActivePopover(value => value === 'cover' ? null : 'cover')
-          return
-        }
-        if (section === 'checklists') setChecklistCreateCardId(card.id)
-        document.getElementById('card-checklists')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
-      }} />
+          if (section === 'members' || section === 'labels' || section === 'dueDate') {
+            setActivePopover(section)
+            return
+          }
+          if (section === 'attachments') {
+            openAttachments()
+            return
+          }
+          if (section === 'cover') {
+            setFilePickerRequest(0)
+            setActivePopover(value => value === 'cover' ? null : 'cover')
+            return
+          }
+          if (section === 'checklists') setChecklistCreateCardId(card.id)
+          document.getElementById('card-checklists')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+        }} />
     </div>
     {toast && <div role="alert" aria-live="assertive"
       className="absolute right-14 top-3 z-[60] max-w-[min(22rem,calc(100%-5rem))] rounded-lg border px-3 py-2 text-sm shadow-lg"
