@@ -267,6 +267,11 @@ export const useViewPreferenceStore = create<ViewPreferenceState>()(
 
       resetPreference: (boardId: string) => {
         const key = getCompositeKey(boardId)
+        const timer = activeDebounceTimers.get(key)
+        if (timer) {
+          clearTimeout(timer)
+          activeDebounceTimers.delete(key)
+        }
         set((state) => {
           const next = { ...state.preferences }
           delete next[key]
@@ -276,6 +281,11 @@ export const useViewPreferenceStore = create<ViewPreferenceState>()(
 
       resetViewConfig: async (boardId: string, viewTypeId: ViewMode) => {
         const key = getCompositeKey(boardId)
+        const timer = activeDebounceTimers.get(key)
+        if (timer) {
+          clearTimeout(timer)
+          activeDebounceTimers.delete(key)
+        }
         const now = new Date().toISOString()
         set((state) => {
           const current = sanitizePreference(state.preferences[key])
@@ -373,3 +383,9 @@ export const useViewPreferenceStore = create<ViewPreferenceState>()(
     },
   ),
 )
+
+useViewPreferenceStore.subscribe((state) => {
+  if (!state.preferences || Object.keys(state.preferences).length === 0) {
+    clearDebounceTimers()
+  }
+})

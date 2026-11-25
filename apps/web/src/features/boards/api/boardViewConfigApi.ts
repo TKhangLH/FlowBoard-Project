@@ -23,6 +23,10 @@ function getAuthOptions() {
 
 export const boardViewConfigApi = {
   async fetchViewConfigs(boardId: string): Promise<ViewConfigServerDto[]> {
+    const session = useAuthStore.getState()
+    if (!session.token && !session.isAuthenticated) {
+      return []
+    }
     try {
       const res = await apiRequest<{ data: ViewConfigServerDto[] }>(
         `/api/boards/${encodeURIComponent(boardId)}/view-configs`,
@@ -40,6 +44,10 @@ export const boardViewConfigApi = {
     viewTypeId: ViewMode,
     payload: { settings: Record<string, unknown>; isLastActive?: boolean },
   ): Promise<ViewConfigServerDto | null> {
+    const session = useAuthStore.getState()
+    if (!session.token && !session.isAuthenticated) {
+      return null
+    }
     try {
       const res = await apiRequest<{ data: ViewConfigServerDto }>(
         `/api/boards/${encodeURIComponent(boardId)}/view-configs/${encodeURIComponent(viewTypeId)}`,
@@ -57,6 +65,10 @@ export const boardViewConfigApi = {
   },
 
   async deleteViewConfig(boardId: string, viewTypeId: ViewMode): Promise<boolean> {
+    const session = useAuthStore.getState()
+    if (!session.token && !session.isAuthenticated) {
+      return false
+    }
     try {
       const res = await apiRequest<{ data: { success: boolean } }>(
         `/api/boards/${encodeURIComponent(boardId)}/view-configs/${encodeURIComponent(viewTypeId)}`,
