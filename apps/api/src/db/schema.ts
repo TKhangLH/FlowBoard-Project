@@ -1,5 +1,5 @@
 import { relations, sql } from 'drizzle-orm';
-import { pgTable, uuid, text, integer, timestamp, uniqueIndex, index, check, primaryKey, boolean, foreignKey, jsonb, type AnyPgColumn } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, text, varchar, integer, timestamp, uniqueIndex, unique, index, check, primaryKey, boolean, foreignKey, jsonb, type AnyPgColumn } from 'drizzle-orm/pg-core';
 
 const time = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
 // PBI-041: durable outbox; sensitive template data is encrypted, then erased on completion.
@@ -196,14 +196,38 @@ export const boardMembers = pgTable('board_members', {
 export type Board = typeof boards.$inferSelect;
 export type BoardMember = typeof boardMembers.$inferSelect;
 
-export const tableViewPreferences = pgTable('table_view_preferences', {
-  boardId: uuid('board_id').notNull().references(() => boards.id, { onDelete: 'cascade' }),
-  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
-  hiddenColumns: text('hidden_columns').array().notNull(),
+// --- PBI-032: Quản lý danh mục loại View và Cấu hình View người dùng theo Board ---
+// NOTE: table_view_preferences đã được drop (0017_drop_table_view_preferences.sql).
+//       hidden_columns nay lưu trong user_board_view_configs.settings cho view_type_id='table'.
+export const viewTypes = pgTable('view_types', {
+  id: varchar('id', { length: 50 }).primaryKey(),
+  code: varchar('code', { length: 20 }).notNull().unique(),
+  name: text('name').notNull(),
+  isActive: boolean('is_active').default(true).notNull(),
+});
+
+export const userBoardViewConfigs = pgTable('user_board_view_configs', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: uuid('user_id')
+    .references(() => users.id, { onDelete: 'cascade' })
+    .notNull(),
+  boardId: uuid('board_id')
+    .references(() => boards.id, { onDelete: 'cascade' })
+    .notNull(),
+  viewTypeId: varchar('view_type_id', { length: 50 })
+    .references(() => viewTypes.id, { onDelete: 'restrict' })
+    .notNull(),
+  settings: jsonb('settings').notNull().default({}),
+  isLastActive: boolean('is_last_active').default(false).notNull(),
+  updatedAt: time('updated_at').notNull().defaultNow(),
 }, t => [
-  primaryKey({ columns: [t.boardId, t.userId] }),
-  index('idx_table_view_preferences_user').on(t.userId),
+  unique('uq_user_board_view').on(t.userId, t.boardId, t.viewTypeId),
+  index('idx_user_board_view_configs_user_board').on(t.userId, t.boardId),
 ]);
+
+export type ViewType = typeof viewTypes.$inferSelect;
+export type UserBoardViewConfig = typeof userBoardViewConfigs.$inferSelect;
+export type InsertUserBoardViewConfig = typeof userBoardViewConfigs.$inferInsert;
 
 
 // --- PBI-010 & PBI-011 & PBI-020: Bảng List và Card (chuẩn hóa schema & index cho đa View: lọc/sắp xếp/nhóm) ---

@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   useViewPreferenceStore,
   DEFAULT_BOARD_VIEW_PREFERENCE,
   getCompositeKey,
+  clearDebounceTimers,
 } from './useViewPreferenceStore'
 import { useAuthStore } from '../../auth/stores/useAuthStore'
+import { boardViewConfigApi } from '../api/boardViewConfigApi'
 import type { ViewMode } from '../table/BoardViews'
 import type { HiddenColumn } from '../table/tablePreferencesApi'
 import type { TableQuery } from '../table/tableApi'
@@ -13,8 +15,15 @@ import type { TableQuery } from '../table/tableApi'
 describe('useViewPreferenceStore (PBI-032: Lưu trạng thái cấu hình View)', () => {
   beforeEach(() => {
     localStorage.clear()
+    clearDebounceTimers()
     useViewPreferenceStore.setState({ preferences: {} })
     useAuthStore.setState({ user: null, isAuthenticated: false })
+  })
+
+  afterEach(() => {
+    clearDebounceTimers()
+    vi.restoreAllMocks()
+    vi.useRealTimers()
   })
 
   it('trả về cấu hình mặc định khi chưa có dữ liệu tùy chỉnh', () => {
@@ -184,5 +193,134 @@ describe('useViewPreferenceStore (PBI-032: Lưu trạng thái cấu hình View)'
     expect(pref.hiddenColumns).toEqual(['assignees', 'dueDate'])
     expect(pref.tableQuery.sortBy).toBe('title')
     expect(pref.tableQuery.sortDirection).toBe('desc')
+  })
+
+  describe('Đồng bộ Đa thiết bị (Offline-First / Cache-Aside & Debounce Sync)', () => {
+    it('Kịch bản 1: Giả lập người dùng đăng nhập trên máy mới (LocalStorage hoàn toàn rỗng): Hệ thống tự fetch từ Database và hiển thị đúng cấu hình', async () => {
+      const boardId = 'board-new-device'
+      // Giả lập máy mới: chưa có cấu hình cho board này trong state hay storage
+      expect(useViewPreferenceStore.getState().preferences[getCompositeKey(boardId)]).toBeUndefined()
+
+      // Giả lập DB có dữ liệu cấu hình đã lưu trước đó từ thiết bị khác
+      vi.spyOn(boardViewConfigApi, 'fetchViewConfigs').mockResolvedValueOnce([
+        {
+          id: 'cfg-1',
+          userId: 'user-1',
+          boardId,
+          viewTypeId: 'table',
+          settings: {
+            hiddenColumns: ['dueDate'],
+            tableQuery: { sortBy: 'priority', sortDirection: 'desc' },
+          },
+          isLastActive: true,
+          updatedAt: '2026-11-25T01:00:00.000Z',
+        },
+      ])
+
+      // Trước khi sync, local trả về default
+      expect(useViewPreferenceStore.getState().getPreference(boardId).viewMode).toBe('kanban')
+
+      // Thực hiện background sync
+      await useViewPreferenceStore.getState().syncWithServer(boardId)
+
+      // Sau khi sync: hệ thống tự động hydrate từ DB vào LocalStorage & Zustand Store
+      const pref = useViewPreferenceStore.getState().getPreference(boardId)
+      expect(pref.viewMode).toBe('table')
+      expect(pref.hiddenColumns).toEqual(['dueDate'])
+      expect(pref.tableQuery.sortBy).toBe('priority')
+      expect(pref.tableQuery.sortDirection).toBe('desc')
+    })
+
+    it('Kịch bản 2: Người dùng tùy biến trên Table View và chuyển sang List View: Cấu hình của cả 2 view được lưu tách biệt và không bị ghi đè lẫn nhau', () => {
+      const { setViewMode, setHiddenColumns, setTableQuery, setViewSettings, getViewSettings } =
+        useViewPreferenceStore.getState()
+      const boardId = 'board-multi-view'
+
+      // 1. Tùy biến Table View
+      setViewMode(boardId, 'table')
+      setHiddenColumns(boardId, ['assignees', 'description'])
+      setTableQuery(boardId, { sortBy: 'dueDate', sortDirection: 'asc' })
+
+      // 2. Tùy biến List View
+      setViewSettings(boardId, 'list', {
+        groupBy: 'assignee',
+        sortBy: 'priority',
+        sortDirection: 'desc',
+      })
+      setViewMode(boardId, 'list')
+
+      // 3. Kiểm tra tính độc lập và tách biệt
+      const tableConfig = getViewSettings(boardId, 'table')
+      const listConfig = getViewSettings(boardId, 'list')
+
+      // Table View giữ nguyên cấu hình của bảng
+      expect(tableConfig.hiddenColumns).toEqual(['assignees', 'description'])
+      expect(tableConfig.tableQuery?.sortBy).toBe('dueDate')
+      expect(tableConfig.tableQuery?.sortDirection).toBe('asc')
+
+      // List View giữ nguyên cấu hình của danh sách
+      expect(listConfig.groupBy).toBe('assignee')
+      expect(listConfig.sortBy).toBe('priority')
+      expect(listConfig.sortDirection).toBe('desc')
+
+      // ViewMode hiện tại là list
+      expect(useViewPreferenceStore.getState().getPreference(boardId).viewMode).toBe('list')
+    })
+
+    it('Kịch bản 3: Xóa cấu hình của một view (Reset to default) thành công', async () => {
+      const boardId = 'board-reset-view'
+      const { setViewMode, setHiddenColumns, resetViewConfig, getPreference, getViewSettings } =
+        useViewPreferenceStore.getState()
+
+      const deleteSpy = vi.spyOn(boardViewConfigApi, 'deleteViewConfig').mockResolvedValueOnce(true)
+
+      // Thiết lập cấu hình Table View
+      setViewMode(boardId, 'table')
+      setHiddenColumns(boardId, ['assignees'])
+      expect(getPreference(boardId).hiddenColumns).toEqual(['assignees'])
+
+      // Xóa cấu hình của riêng Table View
+      await resetViewConfig(boardId, 'table')
+
+      // Gọi API xóa trên máy chủ
+      expect(deleteSpy).toHaveBeenCalledWith(boardId, 'table')
+
+      // Cấu hình Table View trở về mặc định
+      expect(getPreference(boardId).hiddenColumns).toEqual([])
+      expect(getViewSettings(boardId, 'table').hiddenColumns).toEqual([])
+    })
+
+    it('Kịch bản 4: Optimistic Update phản hồi ngay lập tức 0ms và Debounce Server Sync 400ms chống spam click', async () => {
+      vi.useFakeTimers()
+      const saveSpy = vi.spyOn(boardViewConfigApi, 'saveViewConfig').mockResolvedValue(null)
+      const boardId = 'board-optimistic'
+      const { setViewMode, getPreference } = useViewPreferenceStore.getState()
+
+      // Thay đổi liên tục 3 lần: table -> list -> calendar
+      setViewMode(boardId, 'table')
+      setViewMode(boardId, 'list')
+      setViewMode(boardId, 'calendar')
+
+      // Optimistic update: Giao diện phản hồi ngay lập tức trong 0ms
+      expect(getPreference(boardId).viewMode).toBe('calendar')
+
+      // Server API chưa hề được gọi ngay lập tức do cơ chế Debounce 400ms
+      expect(saveSpy).not.toHaveBeenCalled()
+
+      // Chưa đủ 400ms (ở mốc 300ms) -> vẫn chưa gửi API
+      vi.advanceTimersByTime(300)
+      expect(saveSpy).not.toHaveBeenCalled()
+
+      // Đủ 400ms -> Debounce kích hoạt gửi API đồng bộ lên server
+      vi.advanceTimersByTime(100)
+      expect(saveSpy).toHaveBeenCalledTimes(1)
+      expect(saveSpy).toHaveBeenCalledWith(
+        boardId,
+        'calendar',
+        expect.objectContaining({
+          isLastActive: true,
+        }),
+      )
+    })
   })
 })

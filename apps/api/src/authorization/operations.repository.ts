@@ -32,7 +32,9 @@ export function createBoardOperationsRepository(pool: Pick<Pool, 'connect'>): Bo
               case 'readTableViewPreferences': {
                 if (!actor) throw new BoardAuthorizationError(401);
                 const result = await client.query<{ hiddenColumns: string[] }>(
-                  'SELECT hidden_columns AS "hiddenColumns" FROM table_view_preferences WHERE board_id = $1 AND user_id = $2',
+                  `SELECT COALESCE(settings->>'hiddenColumns', '[]')::jsonb AS "hiddenColumns"
+                   FROM user_board_view_configs
+                   WHERE board_id = $1 AND user_id = $2 AND view_type_id = 'table'`,
                   [resolvedBoardId, actor.userId],
                 );
                 return result.rows[0] ?? { hiddenColumns: [] };
@@ -40,10 +42,16 @@ export function createBoardOperationsRepository(pool: Pick<Pool, 'connect'>): Bo
               case 'saveTableViewPreferences': {
                 if (!actor) throw new BoardAuthorizationError(401);
                 const result = await client.query<{ hiddenColumns: string[] }>(
-                  `INSERT INTO table_view_preferences (board_id, user_id, hidden_columns)
-                   VALUES ($1, $2, $3)
-                   ON CONFLICT (board_id, user_id) DO UPDATE SET hidden_columns = EXCLUDED.hidden_columns
-                   RETURNING hidden_columns AS "hiddenColumns"`,
+                  `INSERT INTO user_board_view_configs (id, board_id, user_id, view_type_id, settings, is_last_active, updated_at)
+                   VALUES (gen_random_uuid(), $1, $2, 'table', jsonb_build_object('hiddenColumns', $3::text[]), false, NOW())
+                   ON CONFLICT (user_id, board_id, view_type_id) DO UPDATE
+                     SET settings = jsonb_set(
+                           user_board_view_configs.settings,
+                           '{hiddenColumns}',
+                           to_jsonb(EXCLUDED.settings->>'hiddenColumns')::jsonb
+                         ),
+                         updated_at = NOW()
+                   RETURNING (settings->>'hiddenColumns')::jsonb AS "hiddenColumns"`,
                   [resolvedBoardId, actor.userId, operation.data.hiddenColumns],
                 );
                 const preferences = result.rows[0];
