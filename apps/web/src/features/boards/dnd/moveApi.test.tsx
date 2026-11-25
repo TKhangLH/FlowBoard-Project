@@ -84,6 +84,7 @@ describe('move API integration (simulated HTTP, no real database)', () => {
         return json({ data: dto() })
       }
       if (path === `/api/cards/${id}/checklists`) return json({ data: { checklists: [] } })
+      if (path === `/api/cards/${id}/attachments`) return json({ data: { cardId: id, attachments: [], coverAttachment: null } })
       throw new Error(`Unexpected request: ${path}`)
     })
     vi.stubGlobal('fetch', withBoardReads(transport))
@@ -103,6 +104,7 @@ describe('move API integration (simulated HTTP, no real database)', () => {
     const transport = vi.fn(async (path: string) => {
       if (path === `/api/cards/${id}/move`) return json({ error: { code: 'SYNTHETIC_FAILURE', message: 'Move rejected' } }, 500)
       if (path === `/api/cards/${id}/checklists`) return json({ data: { checklists: [] } })
+      if (path === `/api/cards/${id}/attachments`) return json({ data: { cardId: id, attachments: [], coverAttachment: null } })
       throw new Error(`Unexpected request: ${path}`)
     })
     vi.stubGlobal('fetch', withBoardReads(transport))
@@ -136,6 +138,7 @@ describe('move API integration (simulated HTTP, no real database)', () => {
         return json({ data: activities })
       }
       if (path === `/api/cards/${id}/checklists`) return json({ data: { checklists: [] } })
+      if (path === `/api/cards/${id}/attachments`) return json({ data: { cardId: id, attachments: [], coverAttachment: null } })
       throw new Error(`Unexpected request: ${path}`)
     })
     vi.stubGlobal('fetch', withBoardReads(transport))

@@ -15,6 +15,9 @@ import { BoardViews } from '../table/BoardViews'
 import { BoardHeader } from './BoardHeader'
 import { useArchiveStore } from '../archive/archiveStore'
 import { isMockMode } from '../../../dataMode'
+import { readMockBoardCovers } from '../attachments/attachmentFixture'
+import { attachmentSessionRevision } from '../attachments/attachmentSession'
+import { useBoardStore } from '../stores/useBoardStore'
 import { useBoardSocket } from '../hooks/useBoardSocket'
 import '../board-controls.css'
 
@@ -31,7 +34,19 @@ function KanbanBoardSession({ board, onBack }: KanbanBoardProps) {
   useBoardSocket(board.id)
 
   useEffect(() => {
-    if (!isMockMode()) void useArchiveStore.getState().refresh(board.id)
+    if (!isMockMode()) { void useArchiveStore.getState().refresh(board.id); return }
+    const currentBoard = useBoardStore.getState().getBoardById(board.id)
+    if (!currentBoard) return
+    let active = true
+    const revision = attachmentSessionRevision()
+    const before = new Map(currentBoard.lists.flatMap(list => list.cards.map(card => [card.id, card.coverAttachment] as const)))
+    void readMockBoardCovers([...before.keys()]).then(covers => {
+      if (!active || !covers.size || revision !== attachmentSessionRevision()) return
+      useBoardStore.setState(state => ({ boards: state.boards.map(item => item.id === board.id ? {
+        ...item, lists: item.lists.map(list => ({ ...list, cards: list.cards.map(card => covers.has(card.id) && card.coverAttachment === before.get(card.id) ? { ...card, coverAttachment: covers.get(card.id) } : card) })),
+      } : item) }))
+    }).catch(() => { /* Detail displays a recoverable fixture error on open. */ })
+    return () => { active = false }
   }, [board.id])
   const [labelSyncError, setLabelSyncError] = useState('')
   const [labelSyncAttempt, setLabelSyncAttempt] = useState(0)
