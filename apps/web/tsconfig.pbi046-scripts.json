@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "strict": true,
+    "skipLibCheck": true,
+    "types": ["node"],
+    "rootDir": "..",
+    "outDir": ".cache/pbi046-tools"
+  },
+  "include": ["scripts/test-pbi046-local.ts", "integration/local-server.ts"]
+}

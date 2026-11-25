@@ -2,6 +2,7 @@ import { UserCheck, MessageSquare, AtSign, Mail, Clock, AlertTriangle } from 'lu
 import type { InAppNotificationDto, InAppNotificationType } from '../types/notification.types'
 import { formatNotificationTime } from '../utils/notificationFormat'
 import { navigateToNotification } from '../utils/notificationNavigation'
+import { useNotificationStore } from '../stores/useNotificationStore'
 
 interface NotificationItemProps {
   notification: InAppNotificationDto
@@ -52,8 +53,10 @@ export function NotificationItem({ notification, onSelect }: NotificationItemPro
 
   const handleClick = () => {
     if (isTargetMissing) {
-      // Thẻ đã bị xóa: chỉ đánh dấu đã đọc
-      navigateToNotification(notification, onSelect)
+      if (!notification.isRead) {
+        void useNotificationStore.getState().markAsRead(notification.id)
+      }
+      onSelect?.()
       return
     }
     navigateToNotification(notification, onSelect)

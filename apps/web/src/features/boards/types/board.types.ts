@@ -1,3 +1,5 @@
+import type { Attachment } from '../attachments/attachment'
+
 export type BoardRole = 'Admin' | 'Member' | 'Observer'
 
 export interface BoardCardItem {
@@ -11,6 +13,9 @@ export interface BoardCardItem {
   dueDate?: string | null
   dueDateUnsaved?: boolean
   assignees?: CardAssignee[]
+  /** Included in Board card-list responses; never fetched per card in views. */
+  coverAttachment?: Attachment | null
+  isArchived?: boolean
 }
 
 export interface CardAssignee {
@@ -29,6 +34,7 @@ export interface BoardList {
   id: string
   title: string
   cards: BoardCardItem[]
+  isArchived?: boolean
 }
 
 export interface Board {

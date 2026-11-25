@@ -3,12 +3,14 @@ import { ArrowLeft, CheckCheck, Inbox } from 'lucide-react'
 import { AppHeader, PageContainer, PageHeading } from '../../../shared'
 import { useNotificationStore } from '../stores/useNotificationStore'
 import { NotificationItem } from '../components/NotificationItem'
+import { useNotificationSocket } from '../hooks/useNotificationSocket'
 
 interface NotificationsPageProps {
   onBack?: () => void
 }
 
 export function NotificationsPage({ onBack }: NotificationsPageProps) {
+  useNotificationSocket(true)
   const notifications = useNotificationStore((state) => state.notifications)
   const unreadCount = useNotificationStore((state) => state.unreadCount)
   const isLoading = useNotificationStore((state) => state.isLoading)

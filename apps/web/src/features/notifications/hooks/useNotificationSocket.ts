@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { wsService } from '../../../shared/services/websocket'
 import { isMockMode } from '../../../dataMode'
+import { useAuthStore } from '../../auth/stores/useAuthStore'
 import { useNotificationStore } from '../stores/useNotificationStore'
 import type { InAppNotificationDto } from '../types/notification.types'
 
@@ -56,6 +57,22 @@ export function useNotificationSocket(enabled = true) {
     const unsubReconnected = wsService.on('connection:reconnected', () => {
       // Khi kết nối lại (Render ngủ thức dậy hoặc rớt mạng nối lại), đồng bộ lại unreadCount
       void useNotificationStore.getState().fetchUnreadCount()
+      // Nếu danh sách đã được tải trước đó (notifications.length > 0), refresh lại
+      const { notifications } = useNotificationStore.getState()
+      if (notifications.length > 0) {
+        void useNotificationStore.getState().fetchNotifications(true)
+      }
+    })
+
+    const unsubAuthFail = wsService.on<{ code: number }>('connection:close', (data) => {
+      if (data?.code === 4401 || data?.code === 4001) {
+        // Token hết hạn → refresh rồi reconnect sau 1s nếu người dùng vẫn đăng nhập
+        setTimeout(() => {
+          if (useAuthStore.getState().isAuthenticated) {
+            wsService.connect()
+          }
+        }, 1000)
+      }
     })
 
     return () => {
@@ -63,6 +80,7 @@ export function useNotificationSocket(enabled = true) {
       unsubRead()
       unsubReadAll()
       unsubReconnected()
+      unsubAuthFail()
     }
   }, [enabled])
 }

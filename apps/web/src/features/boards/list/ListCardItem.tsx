@@ -7,6 +7,7 @@ import { DueDateBadge } from '../due-date/DueDateBadge'
 import { useDueDate } from '../due-date/useDueDate'
 import { isDoneList } from '../due-date/dueDate'
 import { AssigneeAvatars } from '../assignees/AssigneeAvatars'
+import { CardCover } from '../attachments/CardCover'
 
 interface ListCardItemProps {
   card: BoardCardItem
@@ -36,6 +37,7 @@ export function ListCardItem({ card, list, board }: ListCardItemProps) {
       }}
     >
       <div className="list-card-content flex-1 min-w-0 pr-3">
+        <CardCover boardId={board.id} card={card} compact />
         <span
           className="list-card-title block text-sm font-medium"
           title={card.title}

@@ -46,4 +46,16 @@ describe('auth response compatibility', () => {
       expect(new Headers(fetchMock.mock.calls[2][1]?.headers).get('Authorization')).toBe(`Bearer ${session.accessToken}`)
     },
   )
+
+  it('logout ngắt kết nối WebSocket và xóa trạng thái người dùng', async () => {
+    const { wsService } = await import('../../../shared/services/websocket')
+    const disconnectSpy = vi.spyOn(wsService, 'disconnect')
+    fetchMock.mockResolvedValueOnce(json({ ok: true }))
+
+    useAuthStore.setState({ user, token: session.accessToken, isAuthenticated: true })
+    await useAuthStore.getState().logout()
+
+    expect(disconnectSpy).toHaveBeenCalled()
+    expect(useAuthStore.getState()).toMatchObject({ user: null, token: null, isAuthenticated: false })
+  })
 })

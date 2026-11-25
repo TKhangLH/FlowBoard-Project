@@ -73,4 +73,35 @@ describe('fetchBoards', () => {
       },
     ])
   })
+
+  it('fetchBoardListsById nạp đầy đủ danh sách và thẻ cho board', async () => {
+    useBoardStore.setState({
+      boards: [
+        {
+          id: 'board-2',
+          workspaceId,
+          name: 'Board 2',
+          role: 'Member',
+          description: '',
+          lists: [],
+        },
+      ],
+    })
+
+    const mockLists = [
+      {
+        id: 'list-new',
+        title: 'Đang làm',
+        cards: [{ id: 'card-new', title: 'Thẻ mới' }],
+      },
+    ]
+
+    const archiveApi = await import('../archive/archiveApi')
+    vi.spyOn(archiveApi, 'readActiveBoard').mockResolvedValueOnce(mockLists as any)
+
+    await useBoardStore.getState().fetchBoardListsById('board-2')
+
+    const updated = useBoardStore.getState().getBoardById('board-2')
+    expect(updated?.lists).toEqual(mockLists)
+  })
 })
