@@ -196,16 +196,9 @@ export const boardMembers = pgTable('board_members', {
 export type Board = typeof boards.$inferSelect;
 export type BoardMember = typeof boardMembers.$inferSelect;
 
-export const tableViewPreferences = pgTable('table_view_preferences', {
-  boardId: uuid('board_id').notNull().references(() => boards.id, { onDelete: 'cascade' }),
-  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
-  hiddenColumns: text('hidden_columns').array().notNull(),
-}, t => [
-  primaryKey({ columns: [t.boardId, t.userId] }),
-  index('idx_table_view_preferences_user').on(t.userId),
-]);
-
 // --- PBI-032: Quản lý danh mục loại View và Cấu hình View người dùng theo Board ---
+// NOTE: table_view_preferences đã được drop (0017_drop_table_view_preferences.sql).
+//       hidden_columns nay lưu trong user_board_view_configs.settings cho view_type_id='table'.
 export const viewTypes = pgTable('view_types', {
   id: varchar('id', { length: 50 }).primaryKey(),
   code: varchar('code', { length: 20 }).notNull().unique(),
