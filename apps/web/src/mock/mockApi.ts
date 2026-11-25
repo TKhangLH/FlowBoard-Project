@@ -184,6 +184,26 @@ async function findCommentBoard(cardId: string) {
 
 export async function mockApiRequest(path: string, init: RequestInit): Promise<Response> {
   const url = new URL(path, 'http://localhost')
+  if (url.pathname === '/api/search' && (init.method ?? 'GET') === 'GET') {
+    init.signal?.throwIfAborted()
+    if (!new Headers(init.headers).get('Authorization')) return errorResponse('UNAUTHENTICATED', 'Bạn cần đăng nhập.', 401)
+    const allowed = new Set(['q', 'type', 'boardId', 'page', 'limit'])
+    if ([...url.searchParams.keys()].some(key => !allowed.has(key) || url.searchParams.getAll(key).length !== 1)
+      || ['page', 'limit'].some(key => url.searchParams.has(key) && !/^[1-9][0-9]*$/.test(url.searchParams.get(key)!))) {
+      return errorResponse('VALIDATION_ERROR', 'Tham số tìm kiếm không hợp lệ.', 400)
+    }
+    const { searchInputSchema } = await import('../features/search/searchSchema')
+    const { searchFixture } = await import('../features/search/mock/searchFixture')
+    const { useBoardStore } = await import('../features/boards/stores/useBoardStore')
+    const parsed = searchInputSchema.safeParse({
+      q: url.searchParams.get('q'), type: url.searchParams.get('type') ?? 'all',
+      page: Number(url.searchParams.get('page') ?? 1), limit: Number(url.searchParams.get('limit') ?? 20),
+      ...(url.searchParams.has('boardId') ? { boardId: url.searchParams.get('boardId') } : {}),
+    })
+    if (!parsed.success) return errorResponse('VALIDATION_ERROR', 'Tham số tìm kiếm không hợp lệ.', 400)
+    init.signal?.throwIfAborted()
+    return successResponse(searchFixture(useBoardStore.getState().boards, parsed.data))
+  }
   const tableMatch = /^\/api\/boards\/([^/]+)\/cards$/.exec(url.pathname)
   if (tableMatch && (init.method ?? 'GET') === 'GET') {
     const { useBoardStore } = await import('../features/boards/stores/useBoardStore')
