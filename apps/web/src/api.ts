@@ -1,5 +1,6 @@
 import { isMockMode } from './dataMode'
 import { mockApiRequest } from './mock/mockApi'
+import { getTabClientId } from './shared/utils/tabClientId'
 
 const API_BASE_URL = (
   (import.meta as { env?: { VITE_API_URL?: string } }).env?.VITE_API_URL ?? ''
@@ -27,6 +28,8 @@ export class ApiError extends Error {
 }
 
 interface ApiRequestOptions {
+  /** Alternate byte transport; the client still owns headers, session and 401 refresh. */
+  transport?: (url: string, init: RequestInit) => Promise<Response>
   isSessionCurrent?: () => boolean
   refreshScope?: unknown
   accessToken?: string | null
@@ -127,11 +130,15 @@ export async function apiRequest<T>(
     checkSession()
     const headers = new Headers(init.headers)
     if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`)
+    const tabClientId = getTabClientId()
+    if (tabClientId && !headers.has('X-Client-Id')) {
+      headers.set('X-Client-Id', tabClientId)
+    }
 
     const requestInit = { ...init, headers, credentials: 'include' as const }
     return isMockMode()
       ? mockApiRequest(path, requestInit)
-      : fetch(resolveApiUrl(path), requestInit)
+      : (options.transport ?? fetch)(resolveApiUrl(path), requestInit)
   }
 
   let response = await send(options.accessToken)

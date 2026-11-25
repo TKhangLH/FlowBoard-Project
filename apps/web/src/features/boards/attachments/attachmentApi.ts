@@ -1,74 +1,83 @@
 import { z } from 'zod'
 import { apiRequest, ApiError } from '../../../api'
 import { isMockMode } from '../../../dataMode'
-import { attachmentSnapshotSchema, validateAttachment, type AttachmentAdapter } from './attachment'
-import { attachmentAuthOptions, attachmentSessionRevision } from './attachmentSession'
+import { attachmentDtoSchema, attachmentListSchema, attachmentSnapshotSchema, validateAttachment, type AttachmentAdapter } from './attachment'
+import { attachmentAuthOptions, subscribeAttachmentSession } from './attachmentSession'
 import { mockAttachmentAdapter } from './attachmentFixture'
 
-const path = (cardId: string) => `/api/cards/${encodeURIComponent(cardId)}/attachments`
-async function request<T>(url: string, init: RequestInit, schema: z.ZodType<T>): Promise<T> {
-  const options = attachmentAuthOptions()
-  const raw = await apiRequest<unknown>(url, init, options)
-  if (init.signal?.aborted || !options.isSessionCurrent()) throw new DOMException('Request cancelled', 'AbortError')
-  const result = z.object({ data: schema }).safeParse(raw)
-  if (!result.success) throw new ApiError('Phản hồi đính kèm không hợp lệ.', 502, 'INVALID_RESPONSE')
-  return result.data.data
+const path = (id: string) => `/api/cards/${encodeURIComponent(z.uuid().parse(id))}/attachments`
+const itemPath = (id: string, fileId: string) => `${path(id)}/${encodeURIComponent(z.uuid().parse(fileId))}`
+export class UploadOutcomeUnknownError extends Error {
+  constructor() { super('Chưa xác định máy chủ đã lưu file hay chưa. Hãy làm mới danh sách trước khi chọn tải lên lại.'); this.name = 'UploadOutcomeUnknownError' }
 }
-const snapshot = (cardId: string) => attachmentSnapshotSchema.refine(value => value.cardId === cardId)
-  .refine(value => [value.cover, ...value.attachments.map(file => file.thumbnail)]
-    .every(image => !image?.expiresAt || Date.parse(image.expiresAt) > Date.now()), 'Signed image URL has expired')
-const httpUrl = z.url().refine(value => /^https?:\/\//i.test(value))
-const uploadKeys = new WeakMap<File, Map<string, string>>()
-export function uploadSignedFile(url: string, file: File, signal: AbortSignal, progress: (value: number) => void): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal.aborted) { reject(new DOMException('Upload cancelled', 'AbortError')); return }
+/** XHR is only a transport. apiRequest supplies Bearer/cookies/X-Client-Id,
+ * checks the session and replays once only after an explicit 401 response. */
+export function multipartTransport(progress: (percent: number) => void) {
+  return (url: string, init: RequestInit): Promise<Response> => new Promise((resolve, reject) => {
+    if (init.signal?.aborted) { reject(new DOMException('Upload cancelled', 'AbortError')); return }
     const xhr = new XMLHttpRequest()
     const abort = () => xhr.abort()
-    const cleanup = () => signal.removeEventListener('abort', abort)
-    signal.addEventListener('abort', abort, { once: true })
-    xhr.open('PUT', url)
-    // Signed storage requests deliberately carry no application cookies/token.
-    xhr.setRequestHeader('Content-Type', file.type)
+    const cleanup = () => init.signal?.removeEventListener('abort', abort)
+    init.signal?.addEventListener('abort', abort, { once: true })
+    xhr.open('POST', url)
+    xhr.withCredentials = true
+    xhr.timeout = 120_000
+    new Headers(init.headers).forEach((value, name) => xhr.setRequestHeader(name, value))
+    // No Content-Type: the browser creates the FormData multipart boundary.
     xhr.upload.onprogress = event => { if (event.lengthComputable) progress(Math.round(event.loaded / event.total * 100)) }
-    xhr.onload = () => { cleanup(); if (xhr.status >= 200 && xhr.status < 300) resolve(); else reject(new ApiError('Tải file thất bại. Vui lòng thử lại.', xhr.status)) }
-    xhr.onerror = () => { cleanup(); reject(new Error('Mất kết nối khi tải file. Vui lòng thử lại.')) }
+    xhr.onload = () => {
+      cleanup()
+      if (xhr.status === 0) { reject(new UploadOutcomeUnknownError()); return }
+      resolve(new Response(xhr.responseText, { status: xhr.status, headers: { 'Content-Type': 'application/json' } }))
+    }
+    xhr.onerror = xhr.ontimeout = () => { cleanup(); reject(new UploadOutcomeUnknownError()) }
     xhr.onabort = () => { cleanup(); reject(new DOMException('Upload cancelled', 'AbortError')) }
-    xhr.send(file)
+    xhr.send(init.body as FormData)
   })
 }
-/** Proposed PBI-046 contract, not an existing backend integration. */
+async function request<T>(url: string, init: RequestInit, schema: z.ZodType<T>, transport?: ReturnType<typeof multipartTransport>): Promise<T> {
+  const options = attachmentAuthOptions()
+  const controller = new AbortController()
+  const abort = () => controller.abort()
+  const unsubscribe = subscribeAttachmentSession(abort)
+  init.signal?.addEventListener('abort', abort, { once: true })
+  if (init.signal?.aborted) controller.abort()
+  try {
+    const raw = await apiRequest<unknown>(url, { ...init, signal: controller.signal }, { ...options, transport })
+    if (controller.signal.aborted || !options.isSessionCurrent()) throw new DOMException('Request cancelled', 'AbortError')
+    const result = z.object({ data: schema }).safeParse(raw)
+    if (!result.success) throw new ApiError('Phản hồi đính kèm không hợp lệ.', 502, 'INVALID_RESPONSE')
+    return result.data.data
+  } finally { unsubscribe(); init.signal?.removeEventListener('abort', abort) }
+}
 export const realAttachmentAdapter: AttachmentAdapter = {
-  list: (id, signal) => request(path(id), { signal }, snapshot(id)),
-  async upload(id, file, signal, progress) {
+  async list(cardId, signal) {
+    const result = await request(path(cardId), { signal }, attachmentListSchema)
+    const snapshot = attachmentSnapshotSchema.safeParse({ cardId, ...result })
+    if (!snapshot.success) throw new ApiError('Phản hồi đính kèm không thuộc thẻ hiện tại.', 502, 'INVALID_RESPONSE')
+    return snapshot.data
+  },
+  async upload(cardId, file, signal, progress) {
     const error = validateAttachment(file)
     if (error) throw new Error(error)
-    const session = attachmentSessionRevision()
-    let keys = uploadKeys.get(file)
-    if (!keys) { keys = new Map(); uploadKeys.set(file, keys) }
-    const scope = `${session}:${id}`
-    if (!keys.has(scope)) keys.set(scope, crypto.randomUUID())
-    const ticket = await request(`${path(id)}/uploads`, {
-      method: 'POST', signal, headers: { 'Content-Type': 'application/json', 'Idempotency-Key': keys.get(scope)! },
-      body: JSON.stringify({ name: file.name, size: file.size, mimeType: file.type }),
-    }, z.object({ uploadId: z.string().min(1), uploadUrl: httpUrl, expiresAt: z.iso.datetime({ offset: true }) }))
-    if (Date.parse(ticket.expiresAt) <= Date.now()) throw new Error('URL tải lên đã hết hạn. Vui lòng thử lại.')
-    await uploadSignedFile(ticket.uploadUrl, file, signal, progress)
-    if (session !== attachmentSessionRevision() || signal.aborted) throw new DOMException('Session changed', 'AbortError')
-    return request(`${path(id)}/uploads/${encodeURIComponent(ticket.uploadId)}/complete`, { method: 'POST', signal }, snapshot(id))
+    const body = new FormData()
+    body.append('file', file)
+    return request(path(cardId), { method: 'POST', body, signal },
+      attachmentDtoSchema.refine(item => item.cardId === cardId && item.filename === file.name
+        && item.sizeBytes === file.size && item.mimeType === file.type), multipartTransport(progress))
   },
-  async delete(id, fileId, signal) {
-    const result = await request(`${path(id)}/${encodeURIComponent(fileId)}`, { method: 'DELETE', signal }, snapshot(id))
-    if (result.attachments.some(file => file.id === fileId) || result.cover?.attachmentId === fileId) throw new ApiError('Máy chủ chưa xác nhận xóa file.', 502, 'INVALID_RESPONSE')
-    return result
+  async delete(cardId, fileId, signal) {
+    await request(itemPath(cardId, fileId), { method: 'DELETE', signal }, z.null())
   },
-  setCover: (id, fileId, signal) => request(`/api/cards/${encodeURIComponent(id)}/cover`, {
-    method: fileId === null ? 'DELETE' : 'PUT', signal,
-    ...(fileId === null ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ attachmentId: fileId }) }),
-  }, snapshot(id).refine(result => (result.cover?.attachmentId ?? null) === fileId)),
-  async download(id, fileId, signal) {
-    const result = await request(`${path(id)}/${encodeURIComponent(fileId)}/download`, { signal }, z.object({ url: httpUrl, expiresAt: z.iso.datetime({ offset: true }) }))
-    if (Date.parse(result.expiresAt) <= Date.now()) throw new Error('URL tải xuống đã hết hạn. Vui lòng thử lại.')
-    return result.url
+  async setCover(cardId, fileId, signal) {
+    const url = `/api/cards/${encodeURIComponent(z.uuid().parse(cardId))}/cover`
+    if (fileId === null) { await request(url, { method: 'DELETE', signal }, z.null()); return null }
+    const result = await request(url, { method: 'PUT', signal,
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ attachmentId: z.uuid().parse(fileId) }),
+    }, z.object({ coverAttachment: attachmentDtoSchema.refine(file => file.cardId === cardId && file.id === fileId && file.isCover && file.isImage) }))
+    return result.coverAttachment
   },
+  url: (cardId, fileId, download, signal) => request(`${itemPath(cardId, fileId)}/url?download=${download}`, { signal },
+    z.object({ url: z.url().refine(value => { const url = new URL(value); return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password }), expiresIn: z.literal(300) })),
 }
 export const attachmentApi = (): AttachmentAdapter => isMockMode() ? mockAttachmentAdapter : realAttachmentAdapter

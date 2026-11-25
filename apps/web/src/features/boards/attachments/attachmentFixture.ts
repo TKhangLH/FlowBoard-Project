@@ -1,6 +1,6 @@
 import { ApiError } from '../../../api'
 import { useAuthStore } from '../../auth/stores/useAuthStore'
-import { canBoard, normalizeBoardRole } from '../../board-permissions'
+import { canEditAttachments } from './attachmentPermissions'
 import { useBoardStore } from '../stores/useBoardStore'
 import { isAttachmentImage, validateAttachment, type AttachmentAdapter, type AttachmentSnapshot } from './attachment'
 
@@ -11,7 +11,7 @@ const testFixtures = new Map<string, Fixture>()
 const memoryTest = () => import.meta.env.MODE === 'test' && typeof indexedDB === 'undefined'
 async function database() {
   return new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open('flowboard-pbi046-fixture', 1)
+    const request = indexedDB.open('flowboard-pbi046-fixture-v2', 1)
     request.onupgradeneeded = () => request.result.createObjectStore('cards')
     request.onsuccess = () => resolve(request.result)
     request.onerror = () => reject(request.error)
@@ -34,16 +34,16 @@ export async function readMockBoardCovers(cardIds: string[]) {
     } finally { db.close() }
   }
   const ids = new Set(cardIds)
-  return new Map(fixtures.filter(item => ids.has(item.snapshot.cardId)).map(item => [item.snapshot.cardId, item.snapshot.cover]))
+  return new Map(fixtures.filter(item => ids.has(item.snapshot.cardId)).map(item => [item.snapshot.cardId, item.snapshot.coverAttachment]))
 }
 async function read(cardId: string): Promise<Fixture> {
   const key = fixtureKey(cardId)
-  if (memoryTest()) return structuredClone(testFixtures.get(key) ?? { snapshot: { cardId, attachments: [], cover: null }, files: {} })
+  if (memoryTest()) return structuredClone(testFixtures.get(key) ?? { snapshot: { cardId, attachments: [], coverAttachment: null }, files: {} })
   const db = await database()
   try {
     return await new Promise((resolve, reject) => {
       const request = db.transaction('cards').objectStore('cards').get(key)
-      request.onsuccess = () => resolve(request.result ?? { snapshot: { cardId, attachments: [], cover: null }, files: {} })
+      request.onsuccess = () => resolve(request.result ?? { snapshot: { cardId, attachments: [], coverAttachment: null }, files: {} })
       request.onerror = () => reject(request.error)
     })
   } finally { db.close() }
@@ -67,7 +67,7 @@ async function write(cardId: string, fixture: Fixture, signal: AbortSignal) {
 }
 function authorize(cardId: string) {
   const board = useBoardStore.getState().boards.find(item => item.lists.some(list => list.cards.some(card => card.id === cardId)))
-  if (!canBoard(normalizeBoardRole(board?.role), 'card:update')) throw new ApiError('Bạn không có quyền thay đổi đính kèm.', 403)
+  if (!board || !canEditAttachments(board.id, cardId)) throw new ApiError('Bạn không có quyền thay đổi đính kèm.', 403)
 }
 function fileData(file: File, signal: AbortSignal): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -83,7 +83,7 @@ function fileData(file: File, signal: AbortSignal): Promise<string> {
   })
 }
 export const mockAttachmentAdapter: AttachmentAdapter = {
-  async list(id) { return (await read(id)).snapshot },
+  async list(id, signal) { const result = (await read(id)).snapshot; if (signal.aborted) throw new DOMException('Cancelled', 'AbortError'); return result },
   async upload(id, file, signal) {
     authorize(id)
     const error = validateAttachment(file)
@@ -91,37 +91,42 @@ export const mockAttachmentAdapter: AttachmentAdapter = {
     const data = await fileData(file, signal)
     const fixture = await read(id)
     const fileId = crypto.randomUUID()
+    const attachment: AttachmentSnapshot['attachments'][number] = {
+      id: fileId, cardId: id, filename: file.name, sizeBytes: file.size,
+      mimeType: file.type as AttachmentSnapshot['attachments'][number]['mimeType'],
+      uploadedBy: { id: useAuthStore.getState().user?.id ?? null, name: 'Thành viên demo' },
+      createdAt: new Date().toISOString(), isImage: isAttachmentImage(file.type), isCover: false,
+    }
     fixture.files[fileId] = data
-    fixture.snapshot.attachments.push({
-      id: fileId, cardId: id, name: file.name, size: file.size, mimeType: file.type as AttachmentSnapshot['attachments'][number]['mimeType'],
-      uploadedBy: { id: 'mock-member', name: 'Thành viên demo' }, createdAt: new Date().toISOString(),
-      thumbnail: isAttachmentImage(file.type) ? { url: data, expiresAt: null } : null,
-    })
+    fixture.snapshot.attachments.push(attachment)
     authorize(id)
     await write(id, fixture, signal)
-    return fixture.snapshot
+    return attachment
   },
   async delete(id, fileId, signal) {
     authorize(id)
     const fixture = await read(id)
     fixture.snapshot.attachments = fixture.snapshot.attachments.filter(item => item.id !== fileId)
-    if (fixture.snapshot.cover?.attachmentId === fileId) fixture.snapshot.cover = null
+    if (fixture.snapshot.coverAttachment?.id === fileId) fixture.snapshot.coverAttachment = null
     delete fixture.files[fileId]
+    authorize(id)
     await write(id, fixture, signal)
-    return fixture.snapshot
   },
   async setCover(id, fileId, signal) {
     authorize(id)
     const fixture = await read(id)
-    const image = fixture.snapshot.attachments.find(item => item.id === fileId && isAttachmentImage(item.mimeType))
-    if (fileId && !image) throw new Error('Chỉ ảnh đã đính kèm mới được làm ảnh bìa.')
-    fixture.snapshot.cover = image ? { attachmentId: image.id, url: fixture.files[image.id], expiresAt: null } : null
+    const image = fixture.snapshot.attachments.find(item => item.id === fileId && item.isImage)
+    if (fileId && !image) throw new Error('Chỉ có thể đặt ảnh làm ảnh bìa')
+    fixture.snapshot.attachments = fixture.snapshot.attachments.map(item => ({ ...item, isCover: item.id === fileId }))
+    fixture.snapshot.coverAttachment = fixture.snapshot.attachments.find(item => item.isCover) ?? null
+    authorize(id)
     await write(id, fixture, signal)
-    return fixture.snapshot
+    return fixture.snapshot.coverAttachment
   },
-  async download(id, fileId) {
+  async url(id, fileId, _download, signal) {
     const url = (await read(id)).files[fileId]
+    if (signal.aborted) throw new DOMException('Cancelled', 'AbortError')
     if (!url) throw new ApiError('Không tìm thấy file.', 404)
-    return url
+    return { url, expiresIn: 300 }
   },
 }

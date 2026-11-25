@@ -24,7 +24,7 @@ export async function readArchived(boardId: string) {
 }
 
 /** groupBy=list supplies the authoritative catalog, including empty Lists. */
-export async function readActiveBoard(boardId: string): Promise<BoardList[]> {
+export async function readActiveBoard(boardId: string, request = tableRequest): Promise<BoardList[]> {
   const cards = new Map<string, z.infer<typeof tableCardSchema>>()
   let lists: z.infer<typeof activePageSchema>['data']['lists'] = []
   let offset: number | null = 0
@@ -32,7 +32,7 @@ export async function readActiveBoard(boardId: string): Promise<BoardList[]> {
   while (offset !== null) {
     if (seen.has(offset)) throw new ApiError('Phân trang thẻ không hợp lệ.', 502, 'INVALID_RESPONSE')
     seen.add(offset)
-    const page: z.infer<typeof activePageSchema>['data'] = parse(activePageSchema, await tableRequest(
+    const page: z.infer<typeof activePageSchema>['data'] = parse(activePageSchema, await request(
       `/api/boards/${encodeURIComponent(boardId)}/cards?archived=false&groupBy=list&limit=100&offset=${offset}`,
       { method: 'GET' },
     )).data
@@ -43,7 +43,7 @@ export async function readActiveBoard(boardId: string): Promise<BoardList[]> {
   return lists.map(list => ({ id: list.id, title: list.title, cards: [...cards.values()]
     .filter(card => card.listId === list.id).map(card => ({
       id: card.id, title: card.title, position: card.position, dueDate: card.dueDate,
-      cover: card.cover ?? null,
+      coverAttachment: card.coverAttachment ?? null,
       labelIds: card.labels.map(label => label.id),
       assignees: card.assignees.map(person => ({
         id: person.userId, fullName: person.fullName, email: '', avatarUrl: null,

@@ -15,7 +15,7 @@ import { useBoardStore } from '../stores/useBoardStore'
 import { CardSidebar } from './CardSidebar'
 import { CardAttachments } from '../attachments/CardAttachments'
 
-type CardPopover = 'members' | 'labels' | 'dueDate' | null
+type CardPopover = 'members' | 'labels' | 'dueDate' | 'cover' | null
 
 function CardDescriptionEditor({ board, card }: { board: Board; card: BoardCardItem }) {
   const canEdit = canBoard(normalizeBoardRole(board.role), 'card:update')
@@ -162,6 +162,10 @@ export function CardDetailsModal({ board, card, onClose, children }: {
   const [toast, setToast] = useState('')
   const [checklistCreateCardId, setChecklistCreateCardId] = useState<string | null>(null)
   const [attachmentsOpenCardId, setAttachmentsOpenCardId] = useState<string | null>(null)
+  const [filePickerRequest, setFilePickerRequest] = useState(0)
+  const [attachmentUploadKind, setAttachmentUploadKind] = useState<'file' | 'image'>('file')
+  const nextFilePickerRequest = useRef(0)
+  const coverAnchorRef = useRef<HTMLButtonElement>(null)
   const closeButtonRef = useRef<HTMLButtonElement>(null)
   const archiveState = useArchiveState(board.id)
   const archivedCard = archiveState.data?.cards.find(item => item.id === card.id)
@@ -175,6 +179,13 @@ export function CardDetailsModal({ board, card, onClose, children }: {
   }, [toast])
 
   const setPopoverOpen = (popover: Exclude<CardPopover, null>) => (open: boolean) => setActivePopover(open ? popover : null)
+  const openAttachments = (kind: 'file' | 'image' = 'file') => {
+    setActivePopover(null)
+    setAttachmentUploadKind(kind)
+    setAttachmentsOpenCardId(card.id)
+    setFilePickerRequest(++nextFilePickerRequest.current)
+    document.getElementById('card-attachments')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+  }
 
   return <Modal title={`Chi tiết thẻ: ${card.title}`} onClose={onClose} className="flow-modal--card" hideHeader
     initialFocusRef={closeButtonRef}>
@@ -199,19 +210,26 @@ export function CardDetailsModal({ board, card, onClose, children }: {
             onCreateFormClose={() => setChecklistCreateCardId(null)} />
         </section>
         <CardAttachments board={board} card={card} onSaved={refreshActivities} open={attachmentsOpenCardId === card.id}
-          onOpenChange={open => setAttachmentsOpenCardId(open ? card.id : null)} />
+          onOpenChange={open => { setAttachmentsOpenCardId(open ? card.id : null); if (!open) setFilePickerRequest(0) }}
+          filePickerRequest={filePickerRequest} onFilePickerHandled={() => setFilePickerRequest(0)}
+          uploadKind={attachmentUploadKind}
+          coverPickerOpen={activePopover === 'cover'} coverAnchorRef={coverAnchorRef}
+          onCoverPickerClose={() => setActivePopover(null)} onAddCoverImage={() => openAttachments('image')} />
         <CardActivity board={board} card={card} activityRevision={activityRevision}>{children}</CardActivity>
       </main>
-      <CardSidebar board={board} card={card} archived={archived} onError={setToast} onMoved={refreshActivities} onFocusSection={section => {
+      <CardSidebar board={board} card={card} archived={archived} onError={setToast} onMoved={refreshActivities}
+        coverAnchorRef={coverAnchorRef} coverOpen={activePopover === 'cover'} onFocusSection={section => {
         if (section === 'members' || section === 'labels' || section === 'dueDate') {
           setActivePopover(section)
           return
         }
-        if (section === 'attachments' || section === 'cover') {
-          setAttachmentsOpenCardId(card.id)
-          const target = document.getElementById('card-attachments')
-          target?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
-          target?.focus()
+        if (section === 'attachments') {
+          openAttachments()
+          return
+        }
+        if (section === 'cover') {
+          setFilePickerRequest(0)
+          setActivePopover(value => value === 'cover' ? null : 'cover')
           return
         }
         if (section === 'checklists') setChecklistCreateCardId(card.id)

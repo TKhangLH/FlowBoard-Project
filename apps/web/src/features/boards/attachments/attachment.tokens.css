@@ -1,0 +1,35 @@
+:root {
+  --attachment-font: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --attachment-surface: var(--clr-surface-card);
+  --attachment-subtle: var(--clr-surface-column);
+  --attachment-hover: var(--clr-surface-hover);
+  --attachment-ink: var(--clr-text);
+  --attachment-muted: var(--clr-text-muted);
+  --attachment-rule: var(--clr-border-subtle);
+  --attachment-edge: var(--clr-border-input-hover);
+  --attachment-accent: #a5b4fc;
+  --attachment-accent-ink: #171d35;
+  --attachment-accent-hover: #c7d2fe;
+  --attachment-accent-soft: var(--clr-accent-soft-bg);
+  --attachment-danger: #fda4af;
+  --attachment-danger-soft: #351d29;
+  --attachment-focus: #a5b4fc;
+  --attachment-control-height: 36px;
+  --attachment-light-subtle: #f5f7fc;
+  --attachment-light-edge: #7b899e;
+  --attachment-light-accent: #4f46e5;
+  --attachment-light-accent-ink: #ffffff;
+  --attachment-light-accent-hover: #4338ca;
+  --attachment-light-danger: #b4233c;
+  --attachment-light-danger-soft: #fff1f3;
+}
+.light {
+  --attachment-subtle: var(--attachment-light-subtle);
+  --attachment-edge: var(--attachment-light-edge);
+  --attachment-accent: var(--attachment-light-accent);
+  --attachment-accent-ink: var(--attachment-light-accent-ink);
+  --attachment-accent-hover: var(--attachment-light-accent-hover);
+  --attachment-danger: var(--attachment-light-danger);
+  --attachment-danger-soft: var(--attachment-light-danger-soft);
+  --attachment-focus: var(--attachment-light-accent);
+}

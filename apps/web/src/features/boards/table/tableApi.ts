@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { apiRequest, ApiError } from '../../../api'
 import { useAuthStore } from '../../auth/stores/useAuthStore'
-import { coverSchema } from '../attachments/attachment'
+import { attachmentDtoSchema } from '../attachments/attachment'
 
 export const tableCardSchema = z.object({
   id: z.string().uuid(),
@@ -9,7 +9,7 @@ export const tableCardSchema = z.object({
   listId: z.string().uuid(),
   listTitle: z.string(),
   position: z.string(),
-  cover: coverSchema.nullable().optional(),
+  coverAttachment: attachmentDtoSchema.refine(file => file.isImage && file.isCover).nullable().optional(),
   dueDate: z.iso.datetime({ offset: true }).nullable(),
   assignees: z.array(z.object({
     userId: z.string().uuid(),
@@ -18,7 +18,7 @@ export const tableCardSchema = z.object({
   })),
   labels: z.array(z.object({ id: z.string().uuid(), name: z.string(), color: z.string() })),
   labelIds: z.array(z.string()).optional(),
-})
+}).refine(card => !card.coverAttachment || card.coverAttachment.cardId === card.id, 'Cover belongs to another card')
 export const tableResponseSchema = z.object({
   data: z.object({ cards: z.array(tableCardSchema), nextOffset: z.number().int().nonnegative().nullable() }),
 })

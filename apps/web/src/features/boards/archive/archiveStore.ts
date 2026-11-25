@@ -4,6 +4,7 @@ import { canBoard, normalizeBoardRole } from '../../board-permissions'
 import { useBoardStore } from '../stores/useBoardStore'
 import { getTableSessionRevision, subscribeTableSession } from '../table/tableApi'
 import { patchArchived, readActiveBoard, readArchived, type ArchivedItems } from './archiveApi'
+import { coverReadRevision, preserveNewerCovers } from '../attachments/attachmentCoverState'
 
 export interface ArchiveState {
   data?: ArchivedItems
@@ -35,10 +36,11 @@ export const useArchiveStore = create<ArchiveStore>((set, get) => {
       const session = getTableSessionRevision()
       const current = () => versions.get(boardId) === version && getTableSessionRevision() === session
       update(boardId, { loading: true, error: null })
+      const coverRevision = coverReadRevision()
       try {
         const [lists, data] = await Promise.all([readActiveBoard(boardId), readArchived(boardId)])
         if (!current()) return
-        useBoardStore.setState(state => ({ boards: state.boards.map(board => board.id === boardId ? { ...board, lists } : board) }))
+        useBoardStore.setState(state => ({ boards: state.boards.map(board => board.id === boardId ? { ...board, lists: preserveNewerCovers(lists, coverRevision) } : board) }))
         update(boardId, { data, loading: false, needsRefresh: false, catalogReady: true, revision: (get().boards[boardId]?.revision ?? 0) + 1 })
       } catch (error) {
         if (!current()) return
