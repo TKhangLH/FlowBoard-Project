@@ -14,7 +14,7 @@ export function NotificationBell({ onNavigateToNotifications }: NotificationBell
   const fetchUnreadCount = useNotificationStore((state) => state.fetchUnreadCount)
 
   // Kết nối socket tự động để nhận notification realtime
-  useNotificationSocket(true)
+  useNotificationSocket(true, isOpen)
 
   useEffect(() => {
     void fetchUnreadCount()

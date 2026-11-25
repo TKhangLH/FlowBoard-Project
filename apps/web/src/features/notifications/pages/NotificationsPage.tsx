@@ -10,7 +10,7 @@ interface NotificationsPageProps {
 }
 
 export function NotificationsPage({ onBack }: NotificationsPageProps) {
-  useNotificationSocket(true)
+  useNotificationSocket(true, true)
   const notifications = useNotificationStore((state) => state.notifications)
   const unreadCount = useNotificationStore((state) => state.unreadCount)
   const isLoading = useNotificationStore((state) => state.isLoading)

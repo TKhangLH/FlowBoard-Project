@@ -88,6 +88,47 @@ describe('useNotificationStore', () => {
     expect(markAllSpy).toHaveBeenCalled()
   })
 
+  it('markAllAsRead xóa các mục khỏi tab chưa đọc và bỏ qua phản hồi danh sách cũ', async () => {
+    const oldList = {
+      items: [sampleNotification], total: 2, unreadCount: 2, limit: 20, offset: 0, hasMore: true,
+    }
+    let resolveList!: (value: typeof oldList) => void
+    vi.spyOn(notificationApi, 'getNotifications').mockReturnValueOnce(
+      new Promise(resolve => { resolveList = resolve }),
+    )
+    const markAll = vi.spyOn(notificationApi, 'markAllAsRead').mockResolvedValueOnce({ updatedCount: 2 })
+    useNotificationStore.setState({
+      filter: 'unread', notifications: [sampleNotification], total: 2, unreadCount: 2, hasMore: true,
+    })
+
+    const pendingList = useNotificationStore.getState().fetchNotifications(true)
+    await useNotificationStore.getState().markAllAsRead()
+    resolveList(oldList)
+    await pendingList
+
+    expect(markAll).toHaveBeenCalledOnce()
+    expect(useNotificationStore.getState()).toMatchObject({
+      notifications: [], total: 0, unreadCount: 0, hasMore: false, isLoading: false,
+    })
+  })
+
+  it('đồng bộ sự kiện đã đọc từ tab khác vào bộ lọc chưa đọc', () => {
+    const secondNotification = { ...sampleNotification, id: 'n-2' }
+    useNotificationStore.setState({
+      filter: 'unread', notifications: [sampleNotification, secondNotification], total: 2, unreadCount: 2,
+    })
+
+    useNotificationStore.getState().handleNotificationRead(sampleNotification.id, 1)
+    expect(useNotificationStore.getState()).toMatchObject({
+      notifications: [secondNotification], total: 1, unreadCount: 1, hasMore: false,
+    })
+
+    useNotificationStore.getState().handleNotificationReadAll(0)
+    expect(useNotificationStore.getState()).toMatchObject({
+      notifications: [], total: 0, unreadCount: 0, hasMore: false,
+    })
+  })
+
   it('handleNewNotification xử lý sự kiện realtime qua WebSocket', () => {
     useNotificationStore.getState().handleNewNotification(sampleNotification, 1)
 

@@ -10,7 +10,7 @@ import { AppHeader } from '../../shared'
 import { NotificationBell } from '../notifications'
 
 /** A Board invitation grants no Workspace membership: read the Board directly. */
-export function InvitationDestination({ scope }: { scope: InvitationScope }) {
+export function InvitationDestination({ scope, cardId }: { scope: InvitationScope; cardId: string | null }) {
   const userId = useAuthStore(state => state.user?.id)
   const user = useAuthStore(state => state.user)
   const logout = useAuthStore(state => state.logout)
@@ -35,7 +35,7 @@ export function InvitationDestination({ scope }: { scope: InvitationScope }) {
         return { boards: [...state.boards.filter(item => item.id !== board.id), board], currentBoardId: board.id }
       })
       const boardInStore = useBoardStore.getState().boards.find(b => b.id === scopeId)
-      if (!boardInStore || boardInStore.lists.length === 0) {
+      if (cardId || !boardInStore || boardInStore.lists.length === 0) {
         await useBoardStore.getState().fetchBoardListsById(scopeId)
       }
       if (active) setReady(true)
@@ -46,7 +46,7 @@ export function InvitationDestination({ scope }: { scope: InvitationScope }) {
       }
     })
     return () => { active = false }
-  }, [scope.type, scopeId, userId, attempt])
+  }, [scope.type, scopeId, userId, attempt, cardId])
   useEffect(() => {
     if (!notice || scope.type === 'workspace') return
     sessionStorage.removeItem('flowboard.invitation.notice')
@@ -55,6 +55,7 @@ export function InvitationDestination({ scope }: { scope: InvitationScope }) {
   }, [notice, scope.type])
   if (scope.type === 'workspace') return <WorkspacePage initialWorkspaceId={scope.id} />
   const board = ready ? boards.find(item => item.id === scope.id) : null
+  const cardUnavailable = board && cardId && !board.lists.some(list => list.cards.some(card => card.id === cardId))
   return <div className="min-h-screen" style={{ background: 'var(--clr-bg)', color: 'var(--clr-text)' }}>
     <AppHeader badge="Bảng Kanban"><div className="flex items-center gap-3">
       <NotificationBell />
@@ -63,6 +64,9 @@ export function InvitationDestination({ scope }: { scope: InvitationScope }) {
     </div></AppHeader>
     <main className="p-4">
     {notice && <p role="status" className="mx-auto mb-3 max-w-7xl rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-300">{notice}</p>}
+    {cardUnavailable && <p role="status" className="mx-auto mb-3 max-w-7xl rounded-lg border border-amber-500/30 bg-amber-950/20 px-3 py-2 text-sm text-amber-300">
+      Không thể mở thẻ này. Thẻ có thể đã được lưu trữ hoặc xóa.
+    </p>}
     {board ? <KanbanBoard board={board} onBack={() => window.location.assign('/')} /> : error
       ? <div><p role="alert">{error}</p><button onClick={() => { setReady(false); setError(''); setAttempt(value => value + 1) }}>Thử lại</button></div>
       : <p role="status">Đang mở Board…</p>}

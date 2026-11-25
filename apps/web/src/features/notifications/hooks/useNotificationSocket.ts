@@ -25,7 +25,7 @@ interface NotificationReadAllPayload {
   timestamp?: string
 }
 
-export function useNotificationSocket(enabled = true) {
+export function useNotificationSocket(enabled = true, listVisible = false) {
   useEffect(() => {
     if (!enabled || isMockMode()) return
 
@@ -55,12 +55,11 @@ export function useNotificationSocket(enabled = true) {
     })
 
     const unsubReconnected = wsService.on('connection:reconnected', () => {
-      // Khi kết nối lại (Render ngủ thức dậy hoặc rớt mạng nối lại), đồng bộ lại unreadCount
-      void useNotificationStore.getState().fetchUnreadCount()
-      // Nếu danh sách đã được tải trước đó (notifications.length > 0), refresh lại
-      const { notifications } = useNotificationStore.getState()
-      if (notifications.length > 0) {
-        void useNotificationStore.getState().fetchNotifications(true)
+      const store = useNotificationStore.getState()
+      if (listVisible) {
+        void store.fetchNotifications(true)
+      } else {
+        void store.fetchUnreadCount()
       }
     })
 
@@ -82,5 +81,5 @@ export function useNotificationSocket(enabled = true) {
       unsubReconnected()
       unsubAuthFail()
     }
-  }, [enabled])
+  }, [enabled, listVisible])
 }

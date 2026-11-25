@@ -330,16 +330,12 @@ export const useBoardStore = create<BoardState>()(
           return
         }
 
-        try {
-          const lists = await readActiveBoard(boardId)
-          set((state) => ({
-            boards: state.boards.map((b) =>
-              b.id === boardId ? { ...b, lists } : b
-            ),
-          }))
-        } catch (error) {
-          console.error('Không thể tải danh sách thẻ cho board:', error)
-        }
+        const lists = await readActiveBoard(boardId)
+        set((state) => ({
+          boards: state.boards.map((b) =>
+            b.id === boardId ? { ...b, lists } : b
+          ),
+        }))
       },
 
       setCurrentBoardId: (id: string | null) => {

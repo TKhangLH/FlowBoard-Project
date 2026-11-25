@@ -26,6 +26,7 @@ interface NotificationState {
 }
 
 const PAGE_SIZE = 20
+let listRequestId = 0
 
 export const useNotificationStore = create<NotificationState>((set, get) => ({
   notifications: [],
@@ -55,6 +56,7 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
     const { filter, notifications, isLoading } = get()
     if (isLoading && !reset) return
 
+    const requestId = ++listRequestId
     set({ isLoading: true, error: null })
     try {
       const offset = reset ? 0 : notifications.length
@@ -63,6 +65,7 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
         offset,
         status: filter,
       })
+      if (requestId !== listRequestId) return
 
       set({
         notifications: reset ? res.items : [...notifications, ...res.items],
@@ -72,6 +75,7 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
         isLoading: false,
       })
     } catch (err) {
+      if (requestId !== listRequestId) return
       set({
         error: err instanceof Error ? err.message : 'Không thể tải danh sách thông báo',
         isLoading: false,
@@ -86,43 +90,30 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
   },
 
   markAsRead: async (id: string) => {
-    const { notifications, unreadCount } = get()
+    const { notifications, unreadCount, filter, total, hasMore } = get()
     const target = notifications.find((n) => n.id === id)
-
-    // Lưu snapshot để rollback
-    const originalNotifications = notifications
-    const originalUnreadCount = unreadCount
 
     // Optimistic UI update
     if (target && !target.isRead) {
-      set({
-        notifications: notifications.map((n) =>
-          n.id === id ? { ...n, isRead: true, readAt: new Date().toISOString() } : n
-        ),
-        unreadCount: Math.max(0, unreadCount - 1),
-      })
+      get().handleNotificationRead(id, Math.max(0, unreadCount - 1))
     }
+    const optimisticNotifications = get().notifications
 
     try {
       await notificationApi.markAsRead(id)
     } catch (err) {
       console.error('Lỗi khi đánh dấu thông báo đã đọc:', err)
-      // Rollback
-      set({ notifications: originalNotifications, unreadCount: originalUnreadCount })
+      if (get().filter === filter && get().notifications === optimisticNotifications) {
+        set({ notifications, unreadCount, total, hasMore })
+      } else {
+        void get().fetchNotifications(true)
+      }
     }
   },
 
   markAllAsRead: async () => {
-    const { notifications } = get()
-    const hasUnread = notifications.some((n) => !n.isRead)
-    if (!hasUnread) return
-
-    const now = new Date().toISOString()
-    // Optimistic UI update
-    set({
-      notifications: notifications.map((n) => ({ ...n, isRead: true, readAt: n.readAt || now })),
-      unreadCount: 0,
-    })
+    if (get().unreadCount === 0) return
+    get().handleNotificationReadAll(0)
 
     try {
       await notificationApi.markAllAsRead()
@@ -161,25 +152,35 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
 
   handleNotificationRead: (notificationId, unreadCount) => {
     set((state) => {
-      const nextNotifications = state.notifications.map((n) =>
-        n.id === notificationId ? { ...n, isRead: true, readAt: new Date().toISOString() } : n
-      )
       const nextUnreadCount =
         unreadCount !== undefined ? unreadCount : Math.max(0, state.unreadCount - 1)
+      if (state.filter === 'unread') {
+        const notifications = state.notifications.filter((item) => item.id !== notificationId)
+        return {
+          notifications,
+          unreadCount: nextUnreadCount,
+          total: nextUnreadCount,
+          hasMore: notifications.length < nextUnreadCount,
+        }
+      }
       return {
-        notifications: nextNotifications,
+        notifications: state.notifications.map((n) =>
+          n.id === notificationId ? { ...n, isRead: true, readAt: n.readAt || new Date().toISOString() } : n
+        ),
         unreadCount: nextUnreadCount,
       }
     })
   },
 
   handleNotificationReadAll: (unreadCount = 0) => {
+    if (get().filter === 'unread') {
+      listRequestId++
+      set({ notifications: [], unreadCount, total: unreadCount, hasMore: unreadCount > 0, isLoading: false })
+      return
+    }
+    const readAt = new Date().toISOString()
     set((state) => ({
-      notifications: state.notifications.map((n) => ({
-        ...n,
-        isRead: true,
-        readAt: n.readAt || new Date().toISOString(),
-      })),
+      notifications: state.notifications.map((n) => ({ ...n, isRead: true, readAt: n.readAt || readAt })),
       unreadCount,
     }))
   },
