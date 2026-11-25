@@ -112,7 +112,7 @@ describe('separate attachment and cover sidebar actions', () => {
   })
   it('offers attachment upload when only PDFs exist and changes from picker to file section', async () => {
     snapshot = { cardId: 'card', attachments: [pdf], coverAttachment: null }
-    const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {})
+    vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {})
     mount()
     fireEvent.click(screen.getByRole('button', { name: 'Ảnh bìa' }))
     await screen.findByText('Chưa có ảnh đính kèm.')
