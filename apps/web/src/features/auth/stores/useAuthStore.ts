@@ -5,6 +5,7 @@ import type { AuthErrorCode, AuthState, LoginCredentials, RegisterCredentials, U
 import { AUTH_ERROR_CODES, AUTH_MESSAGES } from '../constants/auth.constants'
 import { apiRequest, ApiError, unwrapAuthResponse } from '../../../api'
 import { isMockMode } from '../../../dataMode'
+import { wsService } from '../../../shared/services/websocket'
 
 interface AuthSessionResponse {
   user: User
@@ -121,6 +122,7 @@ export const useAuthStore = create<AuthState>()(
       },
 
       logout: async () => {
+        wsService.disconnect()
         let errorMessage: string | null = null
         try {
           await apiRequest<void>(

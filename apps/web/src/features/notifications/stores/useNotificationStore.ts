@@ -89,6 +89,10 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
     const { notifications, unreadCount } = get()
     const target = notifications.find((n) => n.id === id)
 
+    // Lưu snapshot để rollback
+    const originalNotifications = notifications
+    const originalUnreadCount = unreadCount
+
     // Optimistic UI update
     if (target && !target.isRead) {
       set({
@@ -103,6 +107,8 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
       await notificationApi.markAsRead(id)
     } catch (err) {
       console.error('Lỗi khi đánh dấu thông báo đã đọc:', err)
+      // Rollback
+      set({ notifications: originalNotifications, unreadCount: originalUnreadCount })
     }
   },
 
@@ -132,9 +138,15 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
     set((state) => {
       // Chống trùng nếu đã có trong mảng
       const exists = state.notifications.some((n) => n.id === notification.id)
+
+      // Nếu đang filter 'read' và notification là unread → không thêm vào list (nhưng vẫn tăng unreadCount)
+      const shouldAppendToList = state.filter !== 'read' || notification.isRead
+
       const nextNotifications = exists
         ? state.notifications.map((n) => (n.id === notification.id ? notification : n))
-        : [notification, ...state.notifications]
+        : shouldAppendToList
+          ? [notification, ...state.notifications]
+          : state.notifications
 
       const nextUnreadCount =
         unreadCount !== undefined ? unreadCount : state.unreadCount + (notification.isRead ? 0 : 1)

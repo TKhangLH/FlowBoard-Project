@@ -30,13 +30,13 @@ describe('Table View preferences API', () => {
       const role = user_id === owner.id ? 'Admin' : user_id === observer.id && board_id === board ? 'Observer' : null;
       return { rows: role ? [{ user_id, board_id, role }] : [] };
     }
-    if (sql.includes('FROM table_view_preferences')) {
+    if (sql.includes('FROM user_board_view_configs') && sql.includes("view_type_id = 'table'")) {
       expect(sql).toContain('WHERE board_id = $1 AND user_id = $2');
       const hiddenColumns = saved.get(params.slice(0, 2).join('/'));
       return { rows: hiddenColumns ? [{ hiddenColumns }] : [] };
     }
-    if (sql.startsWith('INSERT INTO table_view_preferences')) {
-      expect(sql).toContain('ON CONFLICT (board_id, user_id) DO UPDATE');
+    if (sql.startsWith('INSERT INTO user_board_view_configs') && sql.includes("'table'")) {
+      expect(sql).toContain("ON CONFLICT (user_id, board_id, view_type_id) DO UPDATE");
       if (failSave) throw new Error('Synthetic write failure');
       const hiddenColumns = params[2] as string[];
       saved.set(params.slice(0, 2).join('/'), hiddenColumns);
@@ -100,7 +100,9 @@ describe('Table View preferences API', () => {
     expect((await request(outsider, 'GET')).statusCode).toBe(403);
     expect((await request(outsider, 'PUT', board, { hiddenColumns: [] })).statusCode).toBe(403);
     expect((await request(owner, 'GET', randomUUID())).statusCode).toBe(404);
-    expect(query.mock.calls.some(([sql]) => sql.includes('table_view_preferences'))).toBe(false);
+    // Bảng table_view_preferences đã bị drop; tất cả truy vấn preferences nay dùng user_board_view_configs.
+    // Đảm bảo các route authn/authz-failed không chạm đến storage.
+    expect(query.mock.calls.some(([sql]) => sql.includes('user_board_view_configs'))).toBe(false);
   });
 
   it('rolls back a failed save and keeps the last saved selection', async () => {

@@ -23,7 +23,7 @@ export function InvitationDestination({ scope }: { scope: InvitationScope }) {
   useEffect(() => {
     if (scope.type === 'workspace') return
     let active = true
-    void Promise.all([invitationApi.board(scopeId), invitationApi.members({ type: 'board', id: scopeId })]).then(([metadata, members]) => {
+    void Promise.all([invitationApi.board(scopeId), invitationApi.members({ type: 'board', id: scopeId })]).then(async ([metadata, members]) => {
       if (!active) return
       const role = members.find(member => member.id === userId)?.role
       if (role !== 'Admin' && role !== 'Member' && role !== 'Observer') throw new Error('Missing membership')
@@ -34,8 +34,17 @@ export function InvitationDestination({ scope }: { scope: InvitationScope }) {
         const board: Board = { ...existing, ...metadata, role, workspaceId: existing?.workspaceId ?? '', lists: existing?.lists ?? [] }
         return { boards: [...state.boards.filter(item => item.id !== board.id), board], currentBoardId: board.id }
       })
-      setReady(true)
-    }).catch(err => { if (active) setError(invitationError(err)) })
+      const boardInStore = useBoardStore.getState().boards.find(b => b.id === scopeId)
+      if (!boardInStore || boardInStore.lists.length === 0) {
+        await useBoardStore.getState().fetchBoardListsById(scopeId)
+      }
+      if (active) setReady(true)
+    }).catch(err => {
+      if (active) {
+        const isForbidden = (err as { status?: number })?.status === 403
+        setError(isForbidden ? 'Bạn không còn quyền truy cập Board này.' : invitationError(err))
+      }
+    })
     return () => { active = false }
   }, [scope.type, scopeId, userId, attempt])
   useEffect(() => {

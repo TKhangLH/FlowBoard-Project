@@ -1,4 +1,6 @@
 import { useNotificationStore } from '../stores/useNotificationStore'
+import { useBoardStore } from '../../boards/stores/useBoardStore'
+import { isMockMode } from '../../../dataMode'
 import type { InAppNotificationDto } from '../types/notification.types'
 
 export function navigateToNotification(notification: InAppNotificationDto, onDone?: () => void) {
@@ -11,6 +13,12 @@ export function navigateToNotification(notification: InAppNotificationDto, onDon
 
   // 2. Xác định đích đến
   if (notification.boardId) {
+    // Nếu board đã có nhưng lists chưa load, load trước
+    const board = useBoardStore.getState().boards.find((b) => b.id === notification.boardId)
+    if (board && board.lists.length === 0 && !isMockMode()) {
+      void useBoardStore.getState().fetchBoardListsById(notification.boardId)
+    }
+
     const query = new URLSearchParams()
     if (notification.cardId) {
       query.set('cardId', notification.cardId)

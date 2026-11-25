@@ -112,4 +112,38 @@ describe('useNotificationStore', () => {
     useNotificationStore.getState().handleNotificationReadAll(0)
     expect(useNotificationStore.getState().unreadCount).toBe(0)
   })
+
+  it('markAsRead rollback lại trạng thái cũ khi API lỗi', async () => {
+    useNotificationStore.setState({
+      notifications: [sampleNotification],
+      unreadCount: 1,
+    })
+
+    vi.spyOn(notificationApi, 'markAsRead').mockRejectedValueOnce(new Error('Network error'))
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    await useNotificationStore.getState().markAsRead('n-1')
+
+    // Trạng thái rollback về ban đầu
+    expect(useNotificationStore.getState().notifications[0].isRead).toBe(false)
+    expect(useNotificationStore.getState().unreadCount).toBe(1)
+    consoleSpy.mockRestore()
+  })
+
+  it('handleNewNotification không thêm thông báo chưa đọc vào list khi đang filter read nhưng vẫn tăng unreadCount', () => {
+    useNotificationStore.setState({
+      filter: 'read',
+      notifications: [],
+      unreadCount: 0,
+      total: 0,
+    })
+
+    useNotificationStore.getState().handleNewNotification(sampleNotification)
+
+    // Không thêm vào danh sách hiển thị
+    expect(useNotificationStore.getState().notifications).toHaveLength(0)
+    // Nhưng unreadCount và total vẫn tăng
+    expect(useNotificationStore.getState().unreadCount).toBe(1)
+    expect(useNotificationStore.getState().total).toBe(1)
+  })
 })
