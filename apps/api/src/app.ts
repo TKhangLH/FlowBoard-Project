@@ -270,6 +270,7 @@ export async function buildApp(options: {
 
   if (options.inAppNotificationService) {
     app.register(notificationRoutes, { service: options.inAppNotificationService });
+  }
   if (options.boardViewConfigRepo) {
     app.register(boardViewsRoutes, { repo: options.boardViewConfigRepo });
   }
