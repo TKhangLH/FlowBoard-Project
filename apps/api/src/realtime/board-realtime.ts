@@ -50,6 +50,11 @@ export interface BoardRealtimeEviction {
   readonly reason: 'member_removed' | 'board_deleted' | 'board_archived';
 }
 
+export interface UserRealtimeMessage {
+  readonly userId: string;
+  readonly payload: Record<string, unknown>;
+}
+
 export interface BoardResourceLookup {
   findBoardIdByCardId(cardId: string): Promise<string | null>;
   findBoardIdByCommentId(commentId: string): Promise<{ boardId: string; cardId: string } | null>;
@@ -92,6 +97,7 @@ export function createDbBoardResourceLookup(pool: Pick<Pool, 'query'>): BoardRes
 
 type EventListener = (event: BoardRealtimeEvent) => void;
 type EvictListener = (eviction: BoardRealtimeEviction) => void;
+type UserMessageListener = (message: UserRealtimeMessage) => void;
 
 export function createBoardRealtimeHub(
   now: () => Date = () => new Date(),
@@ -100,6 +106,7 @@ export function createBoardRealtimeHub(
   const boardListeners = new Map<string, Set<EventListener>>();
   const globalListeners = new Set<EventListener>();
   const evictListeners = new Set<EvictListener>();
+  const userListeners = new Set<UserMessageListener>();
 
   const normalizeBoardId = (boardId: string) => boardId.trim().toLowerCase();
 
@@ -129,6 +136,24 @@ export function createBoardRealtimeHub(
       return () => {
         evictListeners.delete(listener);
       };
+    },
+
+    onUserEvent(listener: UserMessageListener): () => void {
+      userListeners.add(listener);
+      return () => {
+        userListeners.delete(listener);
+      };
+    },
+
+    notifyUser(userId: string, payload: Record<string, unknown>): void {
+      const message: UserRealtimeMessage = Object.freeze({ userId, payload });
+      for (const listener of Array.from(userListeners)) {
+        try {
+          listener(message);
+        } catch {
+          // Non-blocking
+        }
+      }
     },
 
     publish(input: BoardRealtimePublishInput): BoardRealtimeEvent {

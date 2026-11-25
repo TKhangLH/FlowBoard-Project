@@ -21,6 +21,7 @@ export type EmailCommand = {
   | ({ type: 'card_assigned' } & EmailNotificationBase)
   | ({ type: 'card_comment'; commentContent: string } & EmailNotificationBase)
   | ({ type: 'comment_mention'; commentContent: string } & EmailNotificationBase)
+  | ({ type: 'card_due_soon'; dueDate: string } & EmailNotificationBase)
 );
 
 export type EmailDeliveryGuard = (

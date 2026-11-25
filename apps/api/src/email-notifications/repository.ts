@@ -138,14 +138,15 @@ export function createEmailNotificationRepository(pool: Queryable): EmailNotific
         user_id: string;
         email: string;
         full_name: string | null;
+        email_enabled: boolean;
       }>(
-        `SELECT u.id AS user_id, u.email, u.full_name
+        `SELECT u.id AS user_id, u.email, u.full_name,
+                COALESCE(p.card_assigned, true) AS email_enabled
          FROM users u
          JOIN board_members bm ON bm.user_id = u.id AND bm.board_id = $1
          LEFT JOIN email_notification_preferences p ON p.user_id = u.id
          WHERE u.id = ANY($2::uuid[])
-           AND u.id <> $3
-           AND COALESCE(p.card_assigned, true) = true`,
+           AND u.id <> $3`,
         [meta.boardId, targets, actorUserId],
       );
 
@@ -153,6 +154,7 @@ export function createEmailNotificationRepository(pool: Queryable): EmailNotific
         userId: row.user_id,
         email: row.email,
         fullName: displayName(row.full_name, row.email),
+        emailEnabled: Boolean(row.email_enabled),
       }));
 
       return { ...meta, recipients };
@@ -169,15 +171,16 @@ export function createEmailNotificationRepository(pool: Queryable): EmailNotific
         user_id: string;
         email: string;
         full_name: string | null;
+        email_enabled: boolean;
       }>(
-        `SELECT DISTINCT u.id AS user_id, u.email, u.full_name
+        `SELECT DISTINCT u.id AS user_id, u.email, u.full_name,
+                COALESCE(p.card_comment, true) AS email_enabled
          FROM card_assignees ca
          JOIN users u ON u.id = ca.user_id
          JOIN board_members bm ON bm.board_id = $1 AND bm.user_id = u.id
          LEFT JOIN email_notification_preferences p ON p.user_id = u.id
          WHERE ca.card_id = $2
-           AND u.id <> $3
-           AND COALESCE(p.card_comment, true) = true`,
+           AND u.id <> $3`,
         [meta.boardId, cardId, actorUserId],
       );
 
@@ -185,6 +188,7 @@ export function createEmailNotificationRepository(pool: Queryable): EmailNotific
         userId: row.user_id,
         email: row.email,
         fullName: displayName(row.full_name, row.email),
+        emailEnabled: Boolean(row.email_enabled),
       }));
 
       return { ...meta, recipients };
@@ -205,14 +209,15 @@ export function createEmailNotificationRepository(pool: Queryable): EmailNotific
         user_id: string;
         email: string;
         full_name: string | null;
+        email_enabled: boolean;
       }>(
-        `SELECT u.id AS user_id, u.email, u.full_name
+        `SELECT u.id AS user_id, u.email, u.full_name,
+                COALESCE(p.comment_mention, true) AS email_enabled
          FROM users u
          JOIN board_members bm ON bm.user_id = u.id AND bm.board_id = $1
          LEFT JOIN email_notification_preferences p ON p.user_id = u.id
          WHERE u.id = ANY($2::uuid[])
-           AND u.id <> $3
-           AND COALESCE(p.comment_mention, true) = true`,
+           AND u.id <> $3`,
         [meta.boardId, targets, actorUserId],
       );
 
@@ -220,6 +225,7 @@ export function createEmailNotificationRepository(pool: Queryable): EmailNotific
         userId: row.user_id,
         email: row.email,
         fullName: displayName(row.full_name, row.email),
+        emailEnabled: Boolean(row.email_enabled),
       }));
 
       return { ...meta, recipients };
@@ -230,6 +236,7 @@ export function createEmailNotificationRepository(pool: Queryable): EmailNotific
         command.type !== 'card_assigned'
         && command.type !== 'card_comment'
         && command.type !== 'comment_mention'
+        && command.type !== 'card_due_soon'
       ) {
         return { allow: true };
       }
@@ -267,8 +274,9 @@ export function createEmailNotificationRepository(pool: Queryable): EmailNotific
         card_assigned: boolean;
         card_comment: boolean;
         comment_mention: boolean;
+        due_soon?: boolean;
       }>(
-        `SELECT card_assigned, card_comment, comment_mention
+        `SELECT card_assigned, card_comment, comment_mention, due_soon
          FROM email_notification_preferences
          WHERE user_id = $1`,
         [command.recipientUserId],
@@ -282,6 +290,9 @@ export function createEmailNotificationRepository(pool: Queryable): EmailNotific
           return { allow: false, code: 'PREFERENCE_DISABLED' };
         }
         if (command.type === 'comment_mention' && !pref.comment_mention) {
+          return { allow: false, code: 'PREFERENCE_DISABLED' };
+        }
+        if (command.type === 'card_due_soon' && pref.due_soon === false) {
           return { allow: false, code: 'PREFERENCE_DISABLED' };
         }
       }

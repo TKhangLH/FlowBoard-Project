@@ -4,6 +4,7 @@ export interface EmailNotificationPreferencesDto {
   cardAssigned: boolean;
   cardComment: boolean;
   commentMention: boolean;
+  dueSoon?: boolean;
   updatedAt: string | null;
 }
 
@@ -11,12 +12,14 @@ export interface UpdateEmailNotificationPreferencesInput {
   cardAssigned?: boolean;
   cardComment?: boolean;
   commentMention?: boolean;
+  dueSoon?: boolean;
 }
 
 export interface NotificationRecipient {
   userId: string;
   email: string;
   fullName: string;
+  emailEnabled?: boolean;
 }
 
 export interface CardNotificationContext {
