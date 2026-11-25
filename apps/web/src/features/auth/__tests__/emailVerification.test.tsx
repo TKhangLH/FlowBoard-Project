@@ -190,7 +190,7 @@ describe('[QA Independent Acceptance Test] [PBI-044] Xác minh Email (Email Veri
       expect(screen.getByRole('button', { name: /Vào bảng làm việc/i })).toBeDefined()
     })
 
-    it('QA-TC-09: Hiển thị màn hình lỗi khi token đã hết hạn 24 giờ hoặc không hợp lệ (400 Bad Request)', async () => {
+    it('QA-TC-09: Hiển thị màn hình lỗi khi token đã hết hạn 10 phút hoặc không hợp lệ (400 Bad Request)', async () => {
       window.history.replaceState(null, '', '/verify-email?token=expired-token')
 
       vi.spyOn(emailVerificationApi, 'verifyEmail').mockRejectedValueOnce(

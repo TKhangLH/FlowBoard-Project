@@ -31,7 +31,7 @@ Feature: Xác minh Email người dùng
     And Trạng thái xác minh email của tài khoản được cập nhật thành đã xác minh
     And Nút "Vào bảng làm việc" được hiển thị
 
-  Scenario: Xác minh thất bại do token hết hạn quá 24 giờ hoặc không hợp lệ
+  Scenario: Xác minh thất bại do token hết hạn quá 10 phút hoặc không hợp lệ
     Given Người dùng có liên kết xác minh chứa token đã hết hạn hoặc không hợp lệ
     When Người dùng truy cập trang "/verify-email" với token này
     Then Hệ thống hiển thị thông báo lỗi: "Token xác minh email không hợp lệ hoặc đã hết hạn."

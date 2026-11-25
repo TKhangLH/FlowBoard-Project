@@ -119,7 +119,7 @@ async function setupFixture() {
 }
 
 describe('[PBI-044] Xác minh Email (Email Verification)', () => {
-  it('Tự động gửi email xác minh khi đăng ký (hạn 24h) và xác minh thành công qua POST /api/auth/verify-email', async () => {
+  it('Tự động gửi email xác minh khi đăng ký (hạn 10 phút) và xác minh thành công qua POST /api/auth/verify-email', async () => {
     const f = await setupFixture();
 
     const regRes = await f.app.inject({
@@ -136,15 +136,15 @@ describe('[PBI-044] Xác minh Email (Email Verification)', () => {
     expect(regRes.statusCode).toBe(201);
     expect(regRes.json().data.user.isEmailVerified).toBe(false);
 
-    // Đã enqueue 1 token có hạn đúng 24 giờ
+    // Đã enqueue 1 token có hạn đúng 10 phút
     expect(f.emailVerificationRepo.sent).toHaveLength(1);
     const issued = f.emailVerificationRepo.sent[0];
-    expect(issued.expiresAt.getTime() - f.now().getTime()).toBe(24 * 60 * 60 * 1000);
+    expect(issued.expiresAt.getTime() - f.now().getTime()).toBe(10 * 60 * 1000);
     // Chỉ lưu hash, không lưu raw token
     expect(f.emailVerificationRepo.tokens.has(digest(issued.token))).toBe(true);
     expect(f.emailVerificationRepo.tokens.has(issued.token)).toBe(false);
 
-    // Template email chứa /verify-email?token=...
+    // Template email chứa /verify-email?token=... và thông báo hạn 10 phút
     const mail = renderEmail(
       {
         type: 'verify_email',
@@ -156,8 +156,11 @@ describe('[PBI-044] Xác minh Email (Email Verification)', () => {
       'https://flowboard-staging.vercel.app',
     );
     expect(mail.actionUrl).toBe(`https://flowboard-staging.vercel.app/verify-email?token=${issued.token}`);
+    expect(mail.text).toContain('10 phút');
+    expect(mail.html).toContain('10 phút');
 
-    // Gọi API xác minh email
+    // Gọi API xác minh email trước thời điểm hết hạn (9 phút 59 giây) -> vẫn hợp lệ
+    f.advanceSeconds(10 * 60 - 1);
     const verifyRes = await f.app.inject({
       method: 'POST',
       url: '/api/auth/verify-email',
@@ -180,7 +183,7 @@ describe('[PBI-044] Xác minh Email (Email Verification)', () => {
     expect(reuseRes.statusCode).toBe(400);
   });
 
-  it('Từ chối token hết hạn sau 24 giờ hoặc sai định dạng', async () => {
+  it('Từ chối token hết hạn sau 10 phút hoặc sai định dạng', async () => {
     const f = await setupFixture();
     await f.app.inject({
       method: 'POST',
@@ -194,8 +197,8 @@ describe('[PBI-044] Xác minh Email (Email Verification)', () => {
     });
     const issued = f.emailVerificationRepo.sent[0];
 
-    // Qua 24 giờ + 1 giây
-    f.advanceSeconds(24 * 60 * 60 + 1);
+    // Qua 10 phút + 1 giây
+    f.advanceSeconds(10 * 60 + 1);
     const expiredRes = await f.app.inject({
       method: 'POST',
       url: '/api/auth/verify-email',

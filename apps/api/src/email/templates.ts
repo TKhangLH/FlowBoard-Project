@@ -23,7 +23,7 @@ export function renderEmail(command: EmailCommand, appUrl: string) {
     content = 'Vui lòng xác minh địa chỉ email của bạn để kích hoạt đầy đủ tính năng tài khoản FlowBoard.';
     url = new URL('/verify-email', appUrl);
     url.searchParams.set('token', command.token);
-    expiry = 'Liên kết xác minh có hiệu lực trong vòng 24 giờ. Vui lòng sử dụng trước khi hết hạn.';
+    expiry = 'Liên kết xác minh có hiệu lực trong vòng 10 phút. Vui lòng sử dụng trước khi hết hạn.';
   } else if (command.type === 'invitation') {
     const resource = command.scopeType === 'workspace' ? 'Workspace' : 'Board';
     subject = `Lời mời tham gia ${resource} trên FlowBoard`;
