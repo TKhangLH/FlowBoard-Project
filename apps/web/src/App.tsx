@@ -2,6 +2,7 @@ import { useAuthStore, LoginPage, PasswordRecoveryPage, VerifyEmailPage } from '
 import { WorkspacePage } from './features/workspaces'
 import { BoardLayoutPreview } from './features/boards'
 import { ProfilePage } from './features/profile'
+import { NotificationsPage } from './features/notifications'
 import { isMockMode } from './dataMode'
 import { useState, useEffect } from 'react'
 import { InvitationPage } from './features/invitations/InvitationPage'
@@ -13,17 +14,22 @@ import { useWorkspaceStore } from './features/workspaces/stores/useWorkspaceStor
 const showBoardPreview =
   import.meta.env.DEV && new URLSearchParams(window.location.search).get('preview') === 'boards'
 
+function readLocation() {
+  return {
+    path: window.location.pathname.replace(/\/+$/, ''),
+    cardId: new URLSearchParams(window.location.search).get('cardId'),
+  }
+}
+
 function App() {
   const [invitation, setInvitation] = useState(captureInvitation)
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated)
   const [passwordResetComplete, setPasswordResetComplete] = useState(false)
-  const [locationPath, setLocationPath] = useState(() =>
-    typeof window !== 'undefined' ? window.location.pathname.replace(/\/+$/, '') : ''
-  )
+  const [{ path, cardId }, setLocation] = useState(readLocation)
 
   useEffect(() => {
     const handlePopState = () => {
-      setLocationPath(window.location.pathname.replace(/\/+$/, ''))
+      setLocation(readLocation())
     }
     window.addEventListener('popstate', handlePopState)
     return () => window.removeEventListener('popstate', handlePopState)
@@ -31,22 +37,22 @@ function App() {
 
   const handlePasswordReset = () => {
     window.history.replaceState(null, '', '/login')
-    setLocationPath('/login')
+    setLocation(readLocation())
     setPasswordResetComplete(true)
   }
   const navigateTo = (path: string) => {
     window.history.pushState(null, '', path)
-    setLocationPath(path)
+    setLocation(readLocation())
   }
 
-  const path = locationPath
   const destination = path.match(/^\/(boards|workspaces)\/([0-9a-f-]{36})$/i)
+  const destinationCardId = destination?.[1].toLowerCase() === 'boards' ? cardId : null
   const acceptInvitation = (accepted: AcceptedInvitation) => {
     const destinationPath = `/${accepted.scopeType === 'board' ? 'boards' : 'workspaces'}/${accepted.scopeId}`
     sessionStorage.setItem('flowboard.invitation.notice', `Bạn đã tham gia ${accepted.name}`)
     void useWorkspaceStore.getState().fetchWorkspaces()
     window.history.replaceState(null, '', destinationPath)
-    setLocationPath(destinationPath)
+    setLocation(readLocation())
     setInvitation(null)
   }
   const content = path === '/forgot-password'
@@ -55,14 +61,20 @@ function App() {
       ? <PasswordRecoveryPage key="reset" mode="reset" onResetSuccess={handlePasswordReset} />
       : invitation
         ? <InvitationPage token={invitation.token} invalid={invitation.invalid} onAccepted={acceptInvitation}
-            onCancel={() => { clearInvitation(); window.history.replaceState(null, '', '/'); setLocationPath('/'); setInvitation(null) }} />
+            onCancel={() => { clearInvitation(); window.history.replaceState(null, '', '/'); setLocation(readLocation()); setInvitation(null) }} />
       : isAuthenticated && destination
-        ? <InvitationDestination key={`${destination[1]}:${destination[2]}`} scope={{ type: destination[1].toLowerCase() === 'boards' ? 'board' : 'workspace', id: destination[2] }} />
+        ? <InvitationDestination key={`${destination[1]}:${destination[2]}:${destinationCardId ?? ''}`}
+            scope={{ type: destination[1].toLowerCase() === 'boards' ? 'board' : 'workspace', id: destination[2] }}
+            cardId={destinationCardId} />
       : path === '/verify-email'
         ? <VerifyEmailPage />
       : path === '/profile'
         ? isAuthenticated
           ? <ProfilePage onBack={() => navigateTo('/')} />
+          : <LoginPage passwordResetComplete={passwordResetComplete} />
+      : path === '/notifications'
+        ? isAuthenticated
+          ? <NotificationsPage onBack={() => navigateTo('/')} />
           : <LoginPage passwordResetComplete={passwordResetComplete} />
         : showBoardPreview
           ? <BoardLayoutPreview />
