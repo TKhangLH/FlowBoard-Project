@@ -1,4 +1,3 @@
-/* Hallmark — component: delete confirmation — genre: modern-minimal — theme: project — redesign: full — modes: light+dark — v2.0.0 */
 /* Critique: restore contrast and action hierarchy; keep content, ids and callbacks. Render verification pending. */
 :root {
   --delete-dialog-overlay: rgb(3 7 18 / 72%);

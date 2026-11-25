@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.pbi046-scripts.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "lib": ["ES2023", "DOM"],
+    "types": ["node", "vite/client"],
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "allowImportingTsExtensions": true
+  },
+  "include": ["integration/browser-entry.tsx", "integration/browser-smoke.ts", "integration/environment.ts", "integration/pbi046.local.test.tsx", "vitest.pbi046.config.ts", "vite.pbi046-browser.config.ts"]
+}

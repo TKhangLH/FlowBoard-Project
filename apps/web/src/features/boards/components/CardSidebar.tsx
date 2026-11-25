@@ -11,26 +11,29 @@ import { useBoardStore } from '../stores/useBoardStore'
 import type { Board, BoardCardItem } from '../types/board.types'
 import { Popover } from './Popover'
 
-type SidebarSection = 'members' | 'labels' | 'dueDate' | 'checklists'
+type SidebarSection = 'members' | 'labels' | 'dueDate' | 'checklists' | 'attachments' | 'cover'
 
-function SidebarButton({ icon, children, onClick, disabled, title, ariaLabel, className = '', ref }: {
+function SidebarButton({ icon, children, onClick, disabled, title, ariaLabel, className = '', ref, expanded, hasPopup }: {
   icon: ReactNode; children: string; onClick?: () => void; disabled?: boolean; title?: string; ariaLabel?: string
   className?: string; ref?: Ref<HTMLButtonElement>
+  expanded?: boolean; hasPopup?: 'dialog'
 }) {
   return <button ref={ref} type="button" className={`flex h-8 w-full items-center gap-2 rounded-md bg-[var(--clr-surface-badge)] px-2 text-left text-sm hover:bg-[var(--clr-surface-hover)] disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
-    onClick={onClick} disabled={disabled} title={title} aria-label={ariaLabel ?? children}>
+    onClick={onClick} disabled={disabled} title={title} aria-label={ariaLabel ?? children} aria-expanded={expanded} aria-haspopup={hasPopup}>
     {icon}
     <span>{children}</span>
   </button>
 }
 
-export function CardSidebar({ board, card, archived, onFocusSection, onError, onMoved }: {
+export function CardSidebar({ board, card, archived, onFocusSection, onError, onMoved, coverAnchorRef, coverOpen }: {
   board: Board
   card: BoardCardItem
   archived: boolean
   onFocusSection: (section: SidebarSection) => void
   onError: (message: string) => void
   onMoved: () => void
+  coverAnchorRef?: Ref<HTMLButtonElement>
+  coverOpen?: boolean
 }) {
   const state = useArchiveState(board.id)
   const canUpdate = canBoard(normalizeBoardRole(board.role), 'card:update')
@@ -86,10 +89,8 @@ export function CardSidebar({ board, card, archived, onFocusSection, onError, on
       <SidebarButton icon={<Tag className={iconClass} aria-hidden="true" />} onClick={() => onFocusSection('labels')}>Nhãn</SidebarButton>
       <SidebarButton icon={<CheckSquare className={iconClass} aria-hidden="true" />} onClick={() => onFocusSection('checklists')}>Checklist</SidebarButton>
       <SidebarButton icon={<CalendarDays className={iconClass} aria-hidden="true" />} ariaLabel="Mở ngày hết hạn" onClick={() => onFocusSection('dueDate')}>Ngày hết hạn</SidebarButton>
-      {/* TODO(BE): Bổ sung API tải lên và gỡ tệp đính kèm của thẻ. */}
-      <SidebarButton icon={<Paperclip className={iconClass} aria-hidden="true" />} disabled title="Sắp có">Đính kèm</SidebarButton>
-      {/* TODO(BE): Bổ sung field và API cập nhật ảnh bìa của thẻ. */}
-      <SidebarButton icon={<Image className={iconClass} aria-hidden="true" />} disabled title="Sắp có">Ảnh bìa</SidebarButton>
+      <SidebarButton icon={<Paperclip className={iconClass} aria-hidden="true" />} onClick={() => onFocusSection('attachments')}>Đính kèm</SidebarButton>
+      <SidebarButton ref={coverAnchorRef} expanded={coverOpen} hasPopup="dialog" icon={<Image className={iconClass} aria-hidden="true" />} onClick={() => onFocusSection('cover')}>Ảnh bìa</SidebarButton>
     </section>
 
     <section className="space-y-2">
