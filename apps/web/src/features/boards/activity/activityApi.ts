@@ -7,10 +7,10 @@ import { useAuthStore } from '../../auth/stores/useAuthStore'
 export const activitySchema = z.object({
   id: z.string().uuid(),
   cardId: z.string().uuid(),
-  actorId: z.string().uuid(),
+  actorId: z.string().uuid().nullable(),
   actorName: z.string(),
   actorAvatarUrl: z.string().nullable().optional(),
-  type: z.enum(['CARD_CREATED', 'CARD_RENAMED', 'CARD_MOVED', 'CARD_DESCRIPTION_UPDATED', 'CARD_DUE_DATE_UPDATED']),
+  type: z.enum(['CARD_CREATED', 'CARD_RENAMED', 'CARD_MOVED', 'CARD_DESCRIPTION_UPDATED', 'CARD_DUE_DATE_UPDATED', 'ATTACHMENT_ADDED', 'ATTACHMENT_REMOVED']),
   content: z.string(),
   metadata: z.record(z.string(), z.unknown()).optional(),
   createdAt: z.iso.datetime(),

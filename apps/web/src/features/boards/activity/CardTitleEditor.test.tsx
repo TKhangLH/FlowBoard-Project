@@ -32,6 +32,7 @@ async function showActivityDetails() {
 function transport(write: (init: RequestInit) => Promise<Response>, activities = () => activityFixture(id)) {
   const fetcher = vi.fn(async (path: string, init: RequestInit) => {
     if (path === `/api/cards/${id}/checklists`) return json({ data: { checklists: [] } })
+    if (path === `/api/cards/${id}/attachments`) return json({ data: { cardId: id, attachments: [], coverAttachment: null } })
     if (path === `/api/cards/${id}/activities?limit=100`) return json({ data: activities() })
     if (path === `/api/cards/${id}` || path === `/api/cards/${id}/due-date`) return write(init)
     throw new Error(`Unexpected request: ${path}`)
@@ -69,7 +70,7 @@ describe('Card Modal title and activity integration (simulated HTTP)', () => {
     expect(screen.getByRole('dialog').getAttribute('aria-labelledby')).toBeTruthy()
     expect(screen.getByRole('dialog', { name: `Chi tiết thẻ: ${newTitle}` })).toBeTruthy()
     expect((screen.getByRole('textbox', { name: 'Tên thẻ' }) as HTMLInputElement).value).toBe(newTitle)
-    expect(card()).toEqual({ id, title: newTitle, position: 'a0', labelIds: ['bug'], dueDate: null })
+    expect(card()).toEqual({ id, title: newTitle, position: 'a0', labelIds: ['bug'], dueDate: null, coverAttachment: null })
     expect(screen.getByText(history[1].content)).toBeTruthy()
     expect(fetcher.mock.calls.filter(([path]) => path.includes('/activities'))).toHaveLength(2)
     expect(fetcher.mock.calls.filter(([, init]) => init.method === 'PATCH')).toHaveLength(1)

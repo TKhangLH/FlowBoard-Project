@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { Image as ImageIcon } from 'lucide-react'
 import { Modal } from '../../../shared/components/Modal'
 import type { Board, BoardCardItem } from '../types/board.types'
 import { CardChecklists } from '../checklists/CardChecklists'
@@ -13,8 +14,10 @@ import { CardHeader } from './CardHeader'
 import { canBoard, normalizeBoardRole } from '../../board-permissions'
 import { useBoardStore } from '../stores/useBoardStore'
 import { CardSidebar } from './CardSidebar'
+import { CardAttachments } from '../attachments/CardAttachments'
+import { CardCover } from '../attachments/CardCover'
 
-type CardPopover = 'members' | 'labels' | 'dueDate' | null
+type CardPopover = 'members' | 'labels' | 'dueDate' | 'cover' | null
 
 function CardDescriptionEditor({ board, card }: { board: Board; card: BoardCardItem }) {
   const canEdit = canBoard(normalizeBoardRole(board.role), 'card:update')
@@ -66,17 +69,17 @@ function CardDescriptionEditor({ board, card }: { board: Board; card: BoardCardI
     {!editing && (
       source.trim()
         ? <div
-            className={canEdit ? 'cursor-text rounded-lg' : undefined}
-            onClick={canEdit ? () => { setDraft(source); setMode('edit'); setEditing(true); setError('') } : undefined}
-          >
-            <CardDescription description={source} />
-          </div>
+          className={canEdit ? 'cursor-text rounded-lg' : undefined}
+          onClick={canEdit ? () => { setDraft(source); setMode('edit'); setEditing(true); setError('') } : undefined}
+        >
+          <CardDescription description={source} />
+        </div>
         : canEdit
           ? <button type="button" onClick={() => { setDraft(source); setMode('edit'); setEditing(true) }}
-              className="w-full rounded-lg border border-dashed px-3 py-3 text-left text-sm text-[var(--clr-text-muted)] hover:bg-[var(--clr-surface-hover)]"
-              style={{ borderColor: 'var(--clr-border)' }}>
-              Thêm mô tả chi tiết hơn...
-            </button>
+            className="w-full rounded-lg border border-dashed px-3 py-3 text-left text-sm text-[var(--clr-text-muted)] hover:bg-[var(--clr-surface-hover)]"
+            style={{ borderColor: 'var(--clr-border)' }}>
+            Thêm mô tả chi tiết hơn...
+          </button>
           : null
     )}
     {editing && canEdit && (
@@ -115,19 +118,19 @@ function CardDescriptionEditor({ board, card }: { board: Board; card: BoardCardI
         </div>
         {mode === 'edit'
           ? <textarea
-              ref={textareaRef}
-              aria-label="Mô tả Markdown"
-              value={draft}
-              onChange={event => {
-                setDraft(event.target.value)
-                event.currentTarget.style.height = '120px'
-                event.currentTarget.style.height = `${Math.min(event.currentTarget.scrollHeight, window.innerHeight * 0.5)}px`
-              }}
-              spellCheck={false}
-              disabled={isSaving}
-              className="card-description__textarea"
-              style={{ minHeight: 120, maxHeight: '50vh', overflowY: 'auto', resize: 'none' }}
-            />
+            ref={textareaRef}
+            aria-label="Mô tả Markdown"
+            value={draft}
+            onChange={event => {
+              setDraft(event.target.value)
+              event.currentTarget.style.height = '120px'
+              event.currentTarget.style.height = `${Math.min(event.currentTarget.scrollHeight, window.innerHeight * 0.5)}px`
+            }}
+            spellCheck={false}
+            disabled={isSaving}
+            className="card-description__textarea"
+            style={{ minHeight: 120, maxHeight: '50vh', overflowY: 'auto', resize: 'none' }}
+          />
           : draft.trim()
             ? <CardDescription description={draft} />
             : <p className="text-sm text-[var(--clr-text-muted)]">Không có nội dung để xem trước.</p>}
@@ -160,6 +163,11 @@ export function CardDetailsModal({ board, card, onClose, children }: {
   const [activePopover, setActivePopover] = useState<CardPopover>(null)
   const [toast, setToast] = useState('')
   const [checklistCreateCardId, setChecklistCreateCardId] = useState<string | null>(null)
+  const [attachmentsOpenCardId, setAttachmentsOpenCardId] = useState<string | null>(null)
+  const [filePickerRequest, setFilePickerRequest] = useState(0)
+  const [attachmentUploadKind, setAttachmentUploadKind] = useState<'file' | 'image'>('file')
+  const nextFilePickerRequest = useRef(0)
+  const coverAnchorRef = useRef<HTMLButtonElement>(null)
   const closeButtonRef = useRef<HTMLButtonElement>(null)
   const archiveState = useArchiveState(board.id)
   const archivedCard = archiveState.data?.cards.find(item => item.id === card.id)
@@ -173,9 +181,30 @@ export function CardDetailsModal({ board, card, onClose, children }: {
   }, [toast])
 
   const setPopoverOpen = (popover: Exclude<CardPopover, null>) => (open: boolean) => setActivePopover(open ? popover : null)
+  const openAttachments = (kind: 'file' | 'image' = 'file') => {
+    setActivePopover(null)
+    setAttachmentUploadKind(kind)
+    setAttachmentsOpenCardId(card.id)
+    setFilePickerRequest(++nextFilePickerRequest.current)
+    document.getElementById('card-attachments')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+  }
 
   return <Modal title={`Chi tiết thẻ: ${card.title}`} onClose={onClose} className="flow-modal--card" hideHeader
     initialFocusRef={closeButtonRef}>
+    {card.coverAttachment && (
+      <div className="relative -mx-5 -mt-5 mb-4 overflow-hidden rounded-t-[0.75rem] bg-[var(--clr-surface-badge)]">
+        <CardCover boardId={board.id} card={card} variant="banner" />
+        <button
+          type="button"
+          aria-label="Thay đổi ảnh bìa"
+          onClick={() => setActivePopover(value => value === 'cover' ? null : 'cover')}
+          className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-md bg-black/60 px-2.5 py-1.5 text-xs font-medium text-white backdrop-blur-sm transition hover:bg-black/80"
+        >
+          <ImageIcon className="h-3.5 w-3.5" aria-hidden="true" />
+          Ảnh bìa
+        </button>
+      </div>
+    )}
     <CardHeader board={board} card={card} listTitle={listTitle} archived={archived} onClose={onClose}
       onSaved={refreshActivities} closeButtonRef={closeButtonRef} />
     <div className="card-detail-layout flex flex-col gap-6 md:flex-row">
@@ -196,16 +225,32 @@ export function CardDetailsModal({ board, card, onClose, children }: {
           <CardChecklists board={board} card={card} createFormOpen={checklistCreateCardId === card.id}
             onCreateFormClose={() => setChecklistCreateCardId(null)} />
         </section>
+        <CardAttachments board={board} card={card} onSaved={refreshActivities} open={attachmentsOpenCardId === card.id}
+          onOpenChange={open => { setAttachmentsOpenCardId(open ? card.id : null); if (!open) setFilePickerRequest(0) }}
+          filePickerRequest={filePickerRequest} onFilePickerHandled={() => setFilePickerRequest(0)}
+          uploadKind={attachmentUploadKind}
+          coverPickerOpen={activePopover === 'cover'} coverAnchorRef={coverAnchorRef}
+          onCoverPickerClose={() => setActivePopover(null)} onAddCoverImage={() => openAttachments('image')} />
         <CardActivity board={board} card={card} activityRevision={activityRevision}>{children}</CardActivity>
       </main>
-      <CardSidebar board={board} card={card} archived={archived} onError={setToast} onMoved={refreshActivities} onFocusSection={section => {
-        if (section === 'members' || section === 'labels' || section === 'dueDate') {
-          setActivePopover(section)
-          return
-        }
-        if (section === 'checklists') setChecklistCreateCardId(card.id)
-        document.getElementById('card-checklists')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
-      }} />
+      <CardSidebar board={board} card={card} archived={archived} onError={setToast} onMoved={refreshActivities}
+        coverAnchorRef={coverAnchorRef} coverOpen={activePopover === 'cover'} onFocusSection={section => {
+          if (section === 'members' || section === 'labels' || section === 'dueDate') {
+            setActivePopover(section)
+            return
+          }
+          if (section === 'attachments') {
+            openAttachments()
+            return
+          }
+          if (section === 'cover') {
+            setFilePickerRequest(0)
+            setActivePopover(value => value === 'cover' ? null : 'cover')
+            return
+          }
+          if (section === 'checklists') setChecklistCreateCardId(card.id)
+          document.getElementById('card-checklists')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+        }} />
     </div>
     {toast && <div role="alert" aria-live="assertive"
       className="absolute right-14 top-3 z-[60] max-w-[min(22rem,calc(100%-5rem))] rounded-lg border px-3 py-2 text-sm shadow-lg"
