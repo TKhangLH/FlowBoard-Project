@@ -4,12 +4,21 @@ import type { Attachment } from './attachment'
 import { getAttachmentUrl, invalidateAttachmentUrls, type AttachmentUrl } from './attachmentUrls'
 import { attachmentSessionRevision, subscribeAttachmentSession } from './attachmentSession'
 
-type ImageProps = { cardId: string; image: Attachment; alt: string; compact?: boolean; boardId: string; retryable?: boolean }
+type ImageProps = {
+  cardId: string
+  image: Attachment
+  alt: string
+  compact?: boolean
+  variant?: 'kanban' | 'compact' | 'banner'
+  boardId: string
+  retryable?: boolean
+}
 export function AttachmentImage(props: ImageProps) {
   const session = useSyncExternalStore(subscribeAttachmentSession, attachmentSessionRevision)
   return <SignedImage key={`${props.cardId}:${props.image.id}:${session}`} {...props} />
 }
-function SignedImage({ cardId, image, alt, compact = false, retryable = true }: ImageProps) {
+function SignedImage({ cardId, image, alt, compact = false, variant, retryable = true }: ImageProps) {
+  const resolvedVariant = variant ?? (compact ? 'compact' : 'kanban')
   const [source, setSource] = useState<AttachmentUrl | null>(null)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
@@ -39,7 +48,13 @@ function SignedImage({ cardId, image, alt, compact = false, retryable = true }: 
   </span>
   if (!source) return <span role="status" className="block text-xs text-[var(--clr-text-muted)]">Đang tải ảnh…</span>
   return <img src={source.url} alt={alt} draggable={false} referrerPolicy="no-referrer"
-    className={compact ? 'h-12 w-20 shrink-0 rounded object-cover' : 'mb-2 max-h-40 w-full rounded object-cover'}
+    className={
+      resolvedVariant === 'compact'
+        ? 'h-12 w-20 shrink-0 rounded object-cover'
+        : resolvedVariant === 'banner'
+          ? 'h-40 w-full object-cover'
+          : '-mx-2 -mt-2 mb-2 h-36 w-[calc(100%+1rem)] max-w-none rounded-t-lg object-cover'
+    }
     onError={() => {
       invalidateAttachmentUrls(cardId, image.id, false, source.url)
       setSource(null)
@@ -47,7 +62,12 @@ function SignedImage({ cardId, image, alt, compact = false, retryable = true }: 
       else setFailed(true)
     }} />
 }
-export function CardCover({ boardId, card, compact = false }: { boardId: string; card: BoardCardItem; compact?: boolean }) {
+export function CardCover({ boardId, card, compact = false, variant }: {
+  boardId: string
+  card: BoardCardItem
+  compact?: boolean
+  variant?: 'kanban' | 'compact' | 'banner'
+}) {
   if (!card.coverAttachment) return null
-  return <AttachmentImage boardId={boardId} cardId={card.id} image={card.coverAttachment} alt={`Ảnh bìa: ${card.title}`} compact={compact} />
+  return <AttachmentImage boardId={boardId} cardId={card.id} image={card.coverAttachment} alt={`Ảnh bìa: ${card.title}`} compact={compact} variant={variant} />
 }

@@ -3,10 +3,10 @@
 html:has(.card-attachments), body:has(.card-attachments) { overflow-x: clip; }
 .card-attachments { min-width: 0; color: var(--attachment-ink); font-family: var(--attachment-font); }
 .card-attachments:focus-visible { outline: 2px solid var(--attachment-focus); outline-offset: 6px; border-radius: 8px; }
-.card-attachments__header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.card-attachments__header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
 .card-attachments__header h3 { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: break-word; font-size: 15px; font-weight: 600; line-height: 1.5; }
 .card-attachments__header h3 > svg { color: var(--attachment-muted); flex-shrink: 0; }
-.attachment-content { display: grid; gap: 16px; min-width: 0; }
+.attachment-content { display: grid; gap: 10px; min-width: 0; }
 .attachment-button { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--attachment-control-height); padding: 8px 12px; border: 1px solid transparent; border-radius: 7px; color: var(--attachment-ink); font-size: 13px; font-weight: 500; line-height: 20px; white-space: nowrap; cursor: pointer; transition: background-color 120ms ease, color 120ms ease; }
 .attachment-button::after { content: ''; position: absolute; inset: -4px 0; }
 .attachment-button > svg { flex-shrink: 0; }
@@ -19,7 +19,7 @@ html:has(.card-attachments), body:has(.card-attachments) { overflow-x: clip; }
 .attachment-button:disabled { opacity: .55; cursor: not-allowed; }
 .attachment-disclosure { color: var(--attachment-muted); }
 .attachment-disclosure[aria-expanded='true'] > svg { transform: rotate(180deg); }
-.attachment-dropzone { position: relative; display: flex; align-items: center; gap: 16px; padding: 20px; border: 1px dashed var(--attachment-edge); border-radius: 10px; background: var(--attachment-subtle); }
+.attachment-dropzone { position: relative; display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px dashed var(--attachment-edge); border-radius: 8px; background: var(--attachment-subtle); }
 .attachment-dropzone[data-dragging='true'] { border-color: var(--attachment-accent); background: var(--attachment-accent-soft); }
 .attachment-dropzone[data-disabled='true'] { opacity: .55; cursor: not-allowed; }
 .attachment-dropzone__icon { display: grid; place-items: center; flex-shrink: 0; color: var(--attachment-muted); }
@@ -30,11 +30,13 @@ html:has(.card-attachments), body:has(.card-attachments) { overflow-x: clip; }
 .attachment-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 .attachment-empty { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 0 2px; color: var(--attachment-muted); font-size: 13px; }
 .attachment-list { padding: 0; margin: 0; list-style: none; min-width: 0; }
-.attachment-row { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 4px 16px; padding: 16px 0; border-bottom: 1px solid var(--attachment-rule); }
+.attachment-button--add { background: var(--clr-surface-badge); padding: 4px 12px; min-height: 30px; font-size: 13px; font-weight: 500; }
+.attachment-button--add:hover { background: var(--clr-surface-hover); }
+.attachment-row { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; padding: 8px 0; border-bottom: 1px solid var(--attachment-rule); }
 .attachment-row:first-child { padding-top: 2px; }
 .attachment-row:last-child { border-bottom: 0; padding-bottom: 2px; }
-.attachment-row__preview { display: grid; place-items: center; align-self: start; width: 96px; min-height: 76px; border-radius: 8px; overflow: hidden; color: var(--attachment-muted); background: var(--attachment-subtle); }
-.attachment-row__preview img { width: 96px; height: 76px; max-height: none; margin: 0; object-fit: contain; border-radius: 0; }
+.attachment-row__preview { display: grid; place-items: center; align-self: center; width: 56px; min-height: 44px; border-radius: 6px; overflow: hidden; color: var(--attachment-muted); background: var(--attachment-subtle); }
+.attachment-row__preview img { width: 56px; height: 44px; max-height: none; margin: 0; object-fit: cover; border-radius: 0; }
 .attachment-row__preview > span { padding: 8px; text-align: center; font-size: 11px; line-height: 1.5; }
 .attachment-row__preview button { position: relative; display: inline-block; min-height: 36px; color: var(--attachment-ink); cursor: pointer; }
 .attachment-row__preview button:focus-visible { outline: 2px solid var(--attachment-focus); outline-offset: 2px; }
@@ -46,7 +48,14 @@ html:has(.card-attachments), body:has(.card-attachments) { overflow-x: clip; }
 .attachment-cover-badge { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; color: var(--attachment-accent); font-size: 11px; font-weight: 600; white-space: nowrap; }
 .attachment-row__meta { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; color: var(--attachment-muted); font-size: 12px; line-height: 1.6; }
 .attachment-row__meta > span, .attachment-row__meta > time { min-width: 0; overflow-wrap: anywhere; }
-.attachment-row__actions { display: flex; flex-wrap: wrap; gap: 2px 4px; margin: 4px 0 0 -12px; }
+.attachment-row__menu-wrap { position: relative; justify-self: end; }
+.attachment-row__more { min-height: 28px; padding: 4px 6px; color: var(--attachment-muted); }
+.attachment-row__more:hover { background: var(--attachment-hover); color: var(--attachment-ink); }
+.attachment-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; min-width: 160px; padding: 4px; border: 1px solid var(--attachment-edge); border-radius: 8px; background: var(--attachment-surface); box-shadow: 0 8px 24px #0006; display: grid; gap: 2px; }
+.attachment-menu__item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 10px; border-radius: 6px; font-size: 13px; text-align: left; color: var(--attachment-ink); cursor: pointer; }
+.attachment-menu__item:hover:not(:disabled) { background: var(--attachment-hover); }
+.attachment-menu__item:disabled { opacity: .5; cursor: not-allowed; }
+.attachment-menu__item--danger { color: var(--attachment-danger); }
 .attachment-confirmation {
   grid-column: 2;
   display: flex;

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { Image as ImageIcon } from 'lucide-react'
 import { Modal } from '../../../shared/components/Modal'
 import type { Board, BoardCardItem } from '../types/board.types'
 import { CardChecklists } from '../checklists/CardChecklists'
@@ -14,6 +15,7 @@ import { canBoard, normalizeBoardRole } from '../../board-permissions'
 import { useBoardStore } from '../stores/useBoardStore'
 import { CardSidebar } from './CardSidebar'
 import { CardAttachments } from '../attachments/CardAttachments'
+import { CardCover } from '../attachments/CardCover'
 
 type CardPopover = 'members' | 'labels' | 'dueDate' | 'cover' | null
 
@@ -189,6 +191,20 @@ export function CardDetailsModal({ board, card, onClose, children }: {
 
   return <Modal title={`Chi tiết thẻ: ${card.title}`} onClose={onClose} className="flow-modal--card" hideHeader
     initialFocusRef={closeButtonRef}>
+    {card.coverAttachment && (
+      <div className="relative -mx-5 -mt-5 mb-4 overflow-hidden rounded-t-[0.75rem] bg-[var(--clr-surface-badge)]">
+        <CardCover boardId={board.id} card={card} variant="banner" />
+        <button
+          type="button"
+          aria-label="Thay đổi ảnh bìa"
+          onClick={() => setActivePopover(value => value === 'cover' ? null : 'cover')}
+          className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-md bg-black/60 px-2.5 py-1.5 text-xs font-medium text-white backdrop-blur-sm transition hover:bg-black/80"
+        >
+          <ImageIcon className="h-3.5 w-3.5" aria-hidden="true" />
+          Ảnh bìa
+        </button>
+      </div>
+    )}
     <CardHeader board={board} card={card} listTitle={listTitle} archived={archived} onClose={onClose}
       onSaved={refreshActivities} closeButtonRef={closeButtonRef} />
     <div className="card-detail-layout flex flex-col gap-6 md:flex-row">
