@@ -1,0 +1,64 @@
+name: PostgreSQL private backup
+
+on:
+  schedule:
+    - cron: '17 19 * * *'
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Approved backup environment
+        type: choice
+        options: [staging, prod]
+        default: staging
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: database-backup-${{ inputs.environment || 'prod' }}
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    # Lead enables only after reviewing D01–D07 and Environment protection.
+    if: vars.BACKUP_ENABLED == 'true' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: ${{ inputs.environment || 'prod' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @flowboard/api build
+      - name: Install reviewed PostgreSQL client
+        # PGDG is provisioned on the runner; fail rather than fall back to a random client.
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y postgresql-client-18
+          /usr/lib/postgresql/18/bin/pg_dump --version
+      - name: Backup, verify and retain
+        env:
+          BACKUP_ENVIRONMENT: ${{ inputs.environment || 'prod' }}
+          BACKUP_DB_URL: ${{ secrets.BACKUP_DB_URL }}
+          BACKUP_STORAGE_ENDPOINT: ${{ vars.BACKUP_STORAGE_ENDPOINT }}
+          BACKUP_STORAGE_TOKEN: ${{ secrets.BACKUP_STORAGE_TOKEN }}
+          BACKUP_STORAGE_BUCKET: ${{ vars.BACKUP_STORAGE_BUCKET }}
+          ATTACHMENT_BUCKET: ${{ vars.ATTACHMENT_BUCKET }}
+          BACKUP_STORAGE_PREFIX: ${{ vars.BACKUP_STORAGE_PREFIX }}
+          BACKUP_RETENTION_COUNT: ${{ vars.BACKUP_RETENTION_COUNT || '3' }}
+          BACKUP_ENCRYPTION_KEY_REF: ${{ secrets.BACKUP_ENCRYPTION_KEY_REF }}
+          BACKUP_ALERT_WEBHOOK: ${{ secrets.BACKUP_ALERT_WEBHOOK }}
+          BACKUP_PG_BIN: /usr/lib/postgresql/18/bin
+        run: pnpm --filter @flowboard/api backup
+      - name: Record workflow failure
+        if: failure()
+        run: echo 'FAILED PostgreSQL backup workflow; inspect the failed step. GitHub Actions failure notifications must be enabled.' >> "$GITHUB_STEP_SUMMARY"
