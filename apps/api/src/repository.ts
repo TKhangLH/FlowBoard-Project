@@ -213,6 +213,7 @@ export interface AuthTransaction {
   findUser(email: string): Promise<User | undefined>;
   createUser?(input: { fullName: string; email: string; passwordHash: string; now: Date }): Promise<User>;
   updateProfile?(userId: string, input: { fullName?: string; avatarUrl?: string | null; now: Date }): Promise<User | undefined>;
+  enqueueAvatarCleanup?(avatarUrl: string, deleteAfter: Date): Promise<void>;
   updatePassword?(userId: string, input: { passwordHash: string; now: Date }): Promise<User | undefined>;
   lockUser(id: string): Promise<User | undefined>;
   saveAttempt(attempt: Attempt): Promise<void>;
@@ -227,6 +228,13 @@ export interface Repository {
   transaction<T>(work: (tx: AuthTransaction) => Promise<T>): Promise<T>;
   userExists(id: string, authVersion?: number): Promise<boolean>;
   cleanupAttempts(cutoff: Date, now: Date, limit: number): Promise<number>;
+  scheduleAvatarCleanup?(avatarUrl: string, deleteAfter: Date): Promise<void>;
+  cleanupAvatars?(
+    remove: (avatarUrl: string) => Promise<void>,
+    now: Date,
+    limit?: number,
+    onlyUrl?: string,
+  ): Promise<{ deleted: number; failed: number }>;
 }
 
 export type Transaction = AuthTransaction;
