@@ -1,0 +1,32 @@
+name: Install PostgreSQL client 18
+description: Configure signed PGDG for Ubuntu 24.04 and require pg_dump 18.x
+runs:
+  using: composite
+  steps:
+      - name: Install from official PGDG
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -o APT::Update::Error-Mode=any
+          sudo apt-get install -y --no-install-recommends ca-certificates curl
+          sudo install -d -m 0755 /usr/share/postgresql-common/pgdg
+          sudo curl --fail --silent --show-error --location \
+            https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+            -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          sudo chmod 0644 /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
+          sudo apt-get update -o APT::Update::Error-Mode=any
+          sudo apt-get install -y --no-install-recommends postgresql-client-18
+          echo '/usr/lib/postgresql/18/bin' >> "$GITHUB_PATH"
+      - name: Verify PostgreSQL 18
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="/usr/lib/postgresql/18/bin:$PATH"
+          version="$(pg_dump --version)"
+          printf '%s\n' "$version"
+          if [[ ! "$version" =~ ^pg_dump\ \(PostgreSQL\)\ 18\.[0-9]+ ]]; then
+            echo '::error::PostgreSQL pg_dump 18.x is required; refusing to run backup.' >&2
+            exit 1
+          fi
