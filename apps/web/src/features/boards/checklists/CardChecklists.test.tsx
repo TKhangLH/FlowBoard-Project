@@ -6,6 +6,7 @@ import * as dataMode from '../../../dataMode'
 import { useAuthStore } from '../../auth/stores/useAuthStore'
 import { CardDetailsModal } from '../components/CardDetailsModal'
 import { KanbanBoard } from '../components/KanbanBoard'
+import { openCardFromTitle } from '../test-utils/openCardFromTitle'
 import { useBoardStore } from '../stores/useBoardStore'
 import type { Board } from '../types/board.types'
 import type {
@@ -143,7 +144,7 @@ describe('PBI-015 BDD Scenarios — Quản lý Danh sách kiểm tra (Checklist)
       .mockResolvedValueOnce({ data: makeChecklist() })
 
     render(<LiveBoard />)
-    fireEvent.click(screen.getByText('Thiết kế giao diện Đăng nhập'))
+    await openCardFromTitle('Thiết kế giao diện Đăng nhập')
 
     await screen.findByRole('button', { name: 'Checklist' })
     expect(screen.queryByText('Thẻ chưa có danh sách kiểm tra.')).toBeNull()
@@ -188,7 +189,7 @@ describe('PBI-015 BDD Scenarios — Quản lý Danh sách kiểm tra (Checklist)
       })
 
     render(<LiveBoard />)
-    fireEvent.click(screen.getByText('Thiết kế giao diện Đăng nhập'))
+    await openCardFromTitle('Thiết kế giao diện Đăng nhập')
 
     const addItemInput = (await screen.findByLabelText('Thêm mục vào Thiết kế UI')) as HTMLInputElement
 
@@ -248,7 +249,7 @@ describe('PBI-015 BDD Scenarios — Quản lý Danh sách kiểm tra (Checklist)
       })
 
     render(<LiveBoard />)
-    fireEvent.click(screen.getByText('Thiết kế giao diện Đăng nhập'))
+    await openCardFromTitle('Thiết kế giao diện Đăng nhập')
 
     const checkbox = (await screen.findByRole('checkbox', { name: 'Vẽ wireframe' })) as HTMLInputElement
     expect(checkbox.checked).toBe(false)
@@ -296,7 +297,7 @@ describe('PBI-015 BDD Scenarios — Quản lý Danh sách kiểm tra (Checklist)
     )
 
     render(<LiveBoard />)
-    fireEvent.click(screen.getByText('Thiết kế giao diện Đăng nhập'))
+    await openCardFromTitle('Thiết kế giao diện Đăng nhập')
 
     await waitFor(() => {
       expect(screen.getByText('50%')).toBeTruthy()
@@ -316,7 +317,7 @@ describe('PBI-015 BDD Scenarios — Quản lý Danh sách kiểm tra (Checklist)
       .mockResolvedValueOnce({ data: ck2 })
 
     render(<LiveBoard />)
-    fireEvent.click(screen.getByText('Thiết kế giao diện Đăng nhập'))
+    await openCardFromTitle('Thiết kế giao diện Đăng nhập')
 
     await screen.findByRole('button', { name: 'Checklist' })
     expect(screen.queryByText('Thẻ chưa có danh sách kiểm tra.')).toBeNull()
@@ -354,7 +355,7 @@ describe('Phân quyền, khóa thao tác đang gửi, xử lý lỗi và đổi 
     )
 
     render(<LiveBoard />)
-    fireEvent.click(screen.getByText('Thiết kế giao diện Đăng nhập'))
+    await openCardFromTitle('Thiết kế giao diện Đăng nhập')
 
     await screen.findByRole('heading', { name: 'Thiết kế UI' })
     expect(screen.getByRole('button', { name: 'Checklist' })).toBeTruthy()
@@ -373,7 +374,7 @@ describe('Phân quyền, khóa thao tác đang gửi, xử lý lỗi và đổi 
       .mockResolvedValueOnce(makeCardChecklistsDto([makeChecklist()]))
 
     render(<LiveBoard />)
-    fireEvent.click(screen.getByText('Thiết kế giao diện Đăng nhập'))
+    await openCardFromTitle('Thiết kế giao diện Đăng nhập')
 
     const alert = await screen.findByRole('alert')
     expect(alert.textContent).toContain('Đã xảy ra lỗi trong quá trình xử lý danh sách kiểm tra')
@@ -391,7 +392,7 @@ describe('Phân quyền, khóa thao tác đang gửi, xử lý lỗi và đổi 
       .mockResolvedValueOnce({ data: makeChecklist({ title: 'Checklist nháp' }) })
 
     render(<LiveBoard />)
-    fireEvent.click(screen.getByText('Thiết kế giao diện Đăng nhập'))
+    await openCardFromTitle('Thiết kế giao diện Đăng nhập')
     await screen.findByRole('button', { name: 'Checklist' })
     expect(screen.queryByText('Thẻ chưa có danh sách kiểm tra.')).toBeNull()
 
@@ -515,7 +516,7 @@ describe('Phân quyền, khóa thao tác đang gửi, xử lý lỗi và đổi 
       .mockReturnValueOnce(toggleItemDeferred.promise)
 
     render(<LiveBoard />)
-    fireEvent.click(screen.getByText('Thiết kế giao diện Đăng nhập'))
+    await openCardFromTitle('Thiết kế giao diện Đăng nhập')
 
     const dialog = await screen.findByRole('dialog')
     const ck1Box = await within(dialog).findByLabelText('Checklist Thiết kế UI')

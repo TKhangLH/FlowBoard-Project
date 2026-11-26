@@ -13,7 +13,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { useAuthStore } from '../../auth'
-import { PageContainer, PageHeading } from '../../../shared'
+import { AppHeader, PageContainer, PageHeading } from '../../../shared'
 import { userProfileApi } from '../api/userProfileApi'
 import {
   updateNameSchema,
@@ -248,6 +248,7 @@ export function ProfilePage({ onBack }: ProfilePageProps) {
       className="profile-page min-h-screen pb-16"
       style={{ backgroundColor: 'var(--clr-bg)', color: 'var(--clr-text)' }}
     >
+      <AppHeader badge="Hồ sơ cá nhân" />
       <PageContainer width="contained" className="pt-8">
         {/* Nút quay lại */}
         <div className="mb-6">

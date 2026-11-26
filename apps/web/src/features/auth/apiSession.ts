@@ -9,7 +9,7 @@ const listeners = new Set<() => void>()
 export function trackApiSession(store: StoreApi<AuthState>) {
   authStore = store
   store.subscribe((state, previous) => {
-    if (state.user === previous.user && state.isAuthenticated === previous.isAuthenticated
+    if (state.user?.id === previous.user?.id && state.isAuthenticated === previous.isAuthenticated
       && (state.token === previous.token || state.token === publishingToken)) return
     revision++
     listeners.forEach(listener => listener())
