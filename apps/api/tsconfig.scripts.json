@@ -6,6 +6,7 @@
     "scripts/test-pbi004-local.ts",
     "scripts/test-pbi046-local.ts",
     "tests/pbi046-disposable-guard.ts",
+    "scripts/test-pbi047-local.ts",
     "scripts/test-pbi049-local.ts",
     "tests/pbi049-disposable-guard.ts",
     "scripts/test-pbi009-local.ts",

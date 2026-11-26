@@ -23,7 +23,7 @@ export function renderEmail(command: EmailCommand, appUrl: string) {
     content = 'Vui lòng xác minh địa chỉ email của bạn để kích hoạt đầy đủ tính năng tài khoản FlowBoard.';
     url = new URL('/verify-email', appUrl);
     url.searchParams.set('token', command.token);
-    expiry = 'Liên kết xác minh có hiệu lực trong vòng 24 giờ. Vui lòng sử dụng trước khi hết hạn.';
+    expiry = 'Liên kết xác minh có hiệu lực trong vòng 10 phút. Vui lòng sử dụng trước khi hết hạn.';
   } else if (command.type === 'invitation') {
     const resource = command.scopeType === 'workspace' ? 'Workspace' : 'Board';
     subject = `Lời mời tham gia ${resource} trên FlowBoard`;
@@ -43,6 +43,14 @@ export function renderEmail(command: EmailCommand, appUrl: string) {
     subject = `[FlowBoard] Bình luận mới trên thẻ '${command.cardTitle}'`;
     action = 'Xem thẻ';
     content = `${command.actorName} đã bình luận trên thẻ “${command.cardTitle}” trong Board “${command.boardName}”: “${command.commentContent}”`;
+    url = new URL(`/boards/${encodeURIComponent(command.boardId)}`, appUrl);
+    url.searchParams.set('cardId', command.cardId);
+    url.searchParams.set('ref', 'email_notification');
+    expiry = null;
+  } else if (command.type === 'card_due_soon') {
+    subject = `[FlowBoard] Thẻ '${command.cardTitle}' sắp đến hạn chót`;
+    action = 'Xem thẻ';
+    content = `Thẻ “${command.cardTitle}” trong Board “${command.boardName}” sắp đến hạn chót vào ngày mai (${command.dueDate}).`;
     url = new URL(`/boards/${encodeURIComponent(command.boardId)}`, appUrl);
     url.searchParams.set('cardId', command.cardId);
     url.searchParams.set('ref', 'email_notification');

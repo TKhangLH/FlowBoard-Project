@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { apiRequest, ApiError } from '../../../api'
 import { isMockMode } from '../../../dataMode'
-import { useAuthStore } from '../../auth/stores/useAuthStore'
+import { getApiAuthOptions } from '../../auth/stores/useAuthStore'
 import { useBoardStore } from '../stores/useBoardStore'
 import type { BoardLabel } from '../types/board.types'
 
@@ -32,20 +32,7 @@ async function labelRequest<T>(
   init: RequestInit,
   schema: z.ZodType<T>,
 ): Promise<T> {
-  const session = useAuthStore.getState()
-  let token = session.token
-  const isSessionCurrent = () => {
-    const current = useAuthStore.getState()
-    return current.user === session.user && current.isAuthenticated === session.isAuthenticated && current.token === token
-  }
-
-  const response = await apiRequest<unknown>(path, init, {
-    accessToken: token,
-    isSessionCurrent,
-    refreshScope: session,
-    onAccessToken: value => { token = value; useAuthStore.setState({ token: value }) },
-    onUnauthorized: () => useAuthStore.setState({ user: null, token: null, isAuthenticated: false }),
-  })
+  const response = await apiRequest<unknown>(path, init, getApiAuthOptions())
 
   const result = schema.safeParse(response)
   if (!result.success) {

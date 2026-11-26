@@ -4,7 +4,7 @@ import { safeFailure } from '../diagnostics.js';
 import { digest } from '../tokens.js';
 import type { EmailVerificationRepository } from './contracts.js';
 
-export const EMAIL_VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000;
+export const EMAIL_VERIFICATION_TTL_MS = 10 * 60 * 1000;
 export const INVALID_VERIFY_MESSAGE = 'Token xác minh email không hợp lệ hoặc đã hết hạn.';
 export const VERIFY_SUCCESS_MESSAGE = 'Xác minh email thành công.';
 export const RESEND_SUCCESS_MESSAGE =

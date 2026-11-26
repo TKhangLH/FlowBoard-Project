@@ -1,27 +1,13 @@
 import { apiRequest, ApiError } from '../../../api'
-import { useAuthStore } from '../../auth/stores/useAuthStore'
+import { apiSessionRevision } from '../../auth/apiSession'
+import { getApiAuthOptions } from '../../auth/stores/useAuthStore'
 import { tableResponseSchema, type TableCard } from '../table/tableApi'
 import type { CalendarQueryOptions } from './calendarTypes'
 
-let revision = 0
-let refreshing = false
-useAuthStore.subscribe((state, previous) => {
-  if (
-    state.user !== previous.user ||
-    state.isAuthenticated !== previous.isAuthenticated ||
-    (!refreshing && state.token !== previous.token)
-  ) {
-    revision++
-  }
-})
-
-export function calendarSessionRevision() {
-  return revision
-}
+export const calendarSessionRevision = apiSessionRevision
 
 export async function getCalendarCards(boardId: string, options: CalendarQueryOptions = {}) {
-  const session = useAuthStore.getState()
-  const currentRevision = revision
+  const auth = getApiAuthOptions()
 
   const params = new URLSearchParams()
   params.set('archived', 'false')
@@ -36,23 +22,10 @@ export async function getCalendarCards(boardId: string, options: CalendarQueryOp
   const response = await apiRequest<unknown>(
     url,
     { method: 'GET' },
-    {
-      accessToken: session.token,
-      isSessionCurrent: () => revision === currentRevision,
-      refreshScope: `calendar:${currentRevision}`,
-      onAccessToken: token => {
-        refreshing = true
-        try {
-          useAuthStore.setState({ token })
-        } finally {
-          refreshing = false
-        }
-      },
-      onUnauthorized: () => useAuthStore.setState({ user: null, token: null, isAuthenticated: false }),
-    },
+    auth,
   )
 
-  if (revision !== currentRevision) {
+  if (!auth.isSessionCurrent()) {
     throw new ApiError('Phiên đăng nhập đã thay đổi. Vui lòng thử lại.', 409, 'SESSION_CHANGED')
   }
 

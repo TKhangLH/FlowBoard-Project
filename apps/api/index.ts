@@ -1,4 +1,5 @@
 import pg from 'pg';
+import { assertSearchDatabaseReady, createSearchRepository } from './src/search/repository.js';
 import { createAttachmentRepository } from './src/attachments/repository.js';
 import { createAttachmentService } from './src/attachments/service.js';
 import { LocalStorageProvider, SupabaseStorageProvider, readStorageConfig } from './src/attachments/storage.js';
@@ -34,7 +35,10 @@ import { startPasswordResetCleanup } from './src/password-reset/cleanup.js';
 import { createEmailVerificationRepository } from './src/email-verification/repository.js';
 import { createEmailNotificationRepository } from './src/email-notifications/repository.js';
 import { createEmailNotificationService } from './src/email-notifications/service.js';
-import { createDbBoardResourceLookup } from './src/realtime/board-realtime.js';
+import { createInAppNotificationRepository } from './src/notifications/repository.js';
+import { createInAppNotificationService } from './src/notifications/service.js';
+import { startDueSoonNotificationJob } from './src/notifications/due-soon-job.js';
+import { createBoardRealtimeHub, createDbBoardResourceLookup } from './src/realtime/board-realtime.js';
 
 loadEnv({ path: resolve(process.cwd(), '.env') });
 loadEnv({ path: resolve(process.cwd(), '../../.env') });
@@ -50,6 +54,7 @@ async function start() {
   const pool = new pg.Pool({ connectionString: config.databaseUrl, connectionTimeoutMillis: 5000 });
   pool.on('error', () => console.error('Database connection failed (details withheld)'));
   try {
+    await assertSearchDatabaseReady(pool);
     const repo = createRepository(pool);
     const attachmentService = createAttachmentService(createAttachmentRepository(pool), attachmentStorage, storageConfig.allowedMimes,
       () => console.error('Attachment storage cleanup deferred; retry scheduled (details withheld)'));
@@ -69,11 +74,21 @@ async function start() {
     const commentRepo = createCommentPostgresRepository(pool);
     const emailNotificationRepo = createEmailNotificationRepository(pool);
     const notificationEmailService = createEmailService(createEmailQueue(pool, emailConfig), emailConfig);
+    const boardResourceLookup = createDbBoardResourceLookup(pool);
+    const boardRealtime = createBoardRealtimeHub(undefined, boardResourceLookup);
+    const inAppNotificationRepo = createInAppNotificationRepository(pool);
+    const inAppNotificationService = createInAppNotificationService({
+      repo: inAppNotificationRepo,
+      emailService: notificationEmailService,
+      realtimePublisher: boardRealtime,
+    });
     const emailNotificationService = createEmailNotificationService({
       repo: emailNotificationRepo,
       emailService: notificationEmailService,
+      inAppNotifications: inAppNotificationService,
     });
     const app = await buildApp({
+      searchRepo: createSearchRepository(pool),
       config,
       attachmentService,
       localAttachmentStorage: attachmentStorage instanceof LocalStorageProvider ? attachmentStorage : undefined,
@@ -82,6 +97,8 @@ async function start() {
       passwordResetRepo: createPasswordResetRepository(pool, emailConfig),
       emailVerificationRepo: createEmailVerificationRepository(pool, emailConfig),
       emailNotificationService,
+      inAppNotificationService,
+      boardRealtime,
       workspaceRepo,
       boardRepo,
       boardOperationsRepo,
@@ -96,20 +113,23 @@ async function start() {
       activityRepo,
       commentRepo,
       boardRoleReader: dbReaders.roles,
-      boardResourceLookup: createDbBoardResourceLookup(pool),
+      boardResourceLookup,
       logger: true,
     });
     let cleanup: ReturnType<typeof startAttemptCleanup> | undefined;
     let resetCleanup: ReturnType<typeof startPasswordResetCleanup> | undefined;
+    let dueSoonJob: ReturnType<typeof startDueSoonNotificationJob> | undefined;
     app.addHook('onListen', async () => {
       resetCleanup = startPasswordResetCleanup(pool,
         event => app.log.error({ event }, 'Password reset cleanup failed'));
+      dueSoonJob = startDueSoonNotificationJob(inAppNotificationService,
+        event => app.log.error({ event }, 'Due soon notification check failed'));
       cleanup = startAttemptCleanup({ repo, config,
         onDeleted: count => app.log.info({ event: 'login_attempts_cleanup', deleted: count }, 'Attempt cleanup completed'),
         onError: failure => app.log.error({ event: 'login_attempts_cleanup_failed', ...failure }, 'Attempt cleanup failed (details withheld)'),
       });
     });
-    app.addHook('onClose', async () => { await cleanup?.stop(); await resetCleanup?.stop(); await pool.end(); });
+    app.addHook('onClose', async () => { dueSoonJob?.stop(); await cleanup?.stop(); await resetCleanup?.stop(); await pool.end(); });
     // Fastify onClose hooks run in reverse registration order: drain email before Pool.end().
     attachAttachmentCleanup(app, attachmentService);
     attachEmailRuntime(app, pool, emailConfig, emailNotificationRepo.canDeliverNotification);

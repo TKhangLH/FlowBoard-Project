@@ -7,13 +7,15 @@ const updatePreferencesSchema = z
     cardAssigned: z.boolean().optional(),
     cardComment: z.boolean().optional(),
     commentMention: z.boolean().optional(),
+    dueSoon: z.boolean().optional(),
   })
   .strict()
   .refine(
     data =>
       data.cardAssigned !== undefined
       || data.cardComment !== undefined
-      || data.commentMention !== undefined,
+      || data.commentMention !== undefined
+      || data.dueSoon !== undefined,
     { message: 'Vui lòng cung cấp ít nhất một tùy chọn thông báo email để cập nhật.' },
   );
 

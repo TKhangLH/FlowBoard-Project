@@ -11,18 +11,28 @@ export class SupabaseBackupStorage implements BackupStorage {
     const archive = key.endsWith(markerSuffix) ? key.slice(0, -markerSuffix.length) : key;
     if (retention([archive], this.prefix, this.environment, 1).keep.length !== 1) throw new BackupError('OBJECT_SCOPE');
   }
+  private headers(initial?: HeadersInit) {
+    const headers = new Headers(initial);
+    headers.set('apikey', this.token);
+    // New Supabase secret keys are not JWTs. Legacy keys retain their Bearer contract.
+    if (this.token.startsWith('sb_secret_')) headers.delete('authorization');
+    else headers.set('authorization', `Bearer ${this.token}`);
+    return headers;
+  }
   private async request(path: string, init: RequestInit = {}, missing = false, retryRequest = true): Promise<Response> {
     const operation = async () => {
       try {
         const response = await this.fetcher(`${this.endpoint}/storage/v1/${path}`, { ...init, redirect: 'error',
-          signal: AbortSignal.timeout(30000), headers: { ...init.headers, authorization: `Bearer ${this.token}`, apikey: this.token } });
+          signal: AbortSignal.timeout(30000), headers: this.headers(init.headers) });
         if (missing && response.status === 404) return response;
         if (missing && response.status === 400 && init.method === 'HEAD') {
           const probe = await this.fetcher(`${this.endpoint}/storage/v1/${path.replace('object/authenticated/', 'object/info/authenticated/')}`,
-            { redirect: 'error', signal: AbortSignal.timeout(30000), headers: { authorization: `Bearer ${this.token}`, apikey: this.token } });
+            { redirect: 'error', signal: AbortSignal.timeout(30000), headers: this.headers() });
           if (probe.status === 400 || probe.status === 404) {
             const detail = await probe.json();
             if (String(detail.statusCode) === '404' && ['NoSuchKey', 'not_found'].includes(detail.error)) return new Response(null, { status: 404 });
+          } else if (!probe.ok) {
+            throw new BackupError(`HTTP_${probe.status}`, probe.status === 429 || probe.status >= 500);
           }
         }
         if (!response.ok) throw new BackupError(`HTTP_${response.status}`, response.status === 429 || response.status >= 500);

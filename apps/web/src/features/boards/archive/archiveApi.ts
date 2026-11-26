@@ -33,7 +33,7 @@ export async function readActiveBoard(boardId: string, request = tableRequest): 
     if (seen.has(offset)) throw new ApiError('Phân trang thẻ không hợp lệ.', 502, 'INVALID_RESPONSE')
     seen.add(offset)
     const page: z.infer<typeof activePageSchema>['data'] = parse(activePageSchema, await request(
-      `/api/boards/${encodeURIComponent(boardId)}/cards?archived=false&groupBy=list&limit=100&offset=${offset}`,
+      `/api/boards/${encodeURIComponent(boardId)}/cards?archived=false&groupBy=list&includeDescription=true&limit=100&offset=${offset}`,
       { method: 'GET' },
     )).data
     lists = page.lists
@@ -43,6 +43,7 @@ export async function readActiveBoard(boardId: string, request = tableRequest): 
   return lists.map(list => ({ id: list.id, title: list.title, cards: [...cards.values()]
     .filter(card => card.listId === list.id).map(card => ({
       id: card.id, title: card.title, position: card.position, dueDate: card.dueDate,
+      description: card.description,
       coverAttachment: card.coverAttachment ?? null,
       labelIds: card.labels.map(label => label.id),
       assignees: card.assignees.map(person => ({

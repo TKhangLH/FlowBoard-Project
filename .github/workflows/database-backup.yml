@@ -15,39 +15,59 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: database-backup-${{ inputs.environment || 'prod' }}
-  cancel-in-progress: false
-
 jobs:
-  backup:
-    # Lead enables only after reviewing D01–D07 and Environment protection.
-    if: vars.BACKUP_ENABLED == 'true' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+  select:
+    # No database/storage credentials are available to this validation job.
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    environment: ${{ inputs.environment || 'prod' }}
+    outputs:
+      environment: ${{ steps.selection.outputs.environment }}
+      enabled: ${{ steps.selection.outputs.enabled }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - id: selection
+        env:
+          BACKUP_INPUT_ENVIRONMENT: ${{ inputs.environment }}
+          BACKUP_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          BACKUP_STAGING_ENABLED: ${{ vars.BACKUP_STAGING_ENABLED }}
+          BACKUP_PRODUCTION_ENABLED: ${{ vars.BACKUP_PRODUCTION_ENABLED }}
+        run: node .github/scripts/backup-workflow.mjs select
+  backup:
+    needs: select
+    if: needs.select.outputs.enabled == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: ${{ needs.select.outputs.environment }}
+    concurrency:
+      group: database-backup-${{ needs.select.outputs.environment }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        id: checkout
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@v4
+        id: pnpm
         with:
           version: 9
       - uses: actions/setup-node@v4
+        id: node
         with:
           node-version: 22
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @flowboard/api build
+      - id: dependencies
+        run: pnpm install --frozen-lockfile
+      - id: build
+        run: pnpm --filter @flowboard/api build
       - name: Install reviewed PostgreSQL client
-        # PGDG is provisioned on the runner; fail rather than fall back to a random client.
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y postgresql-client-18
-          /usr/lib/postgresql/18/bin/pg_dump --version
+        id: postgres
+        uses: ./.github/actions/setup-postgres-client
       - name: Backup, verify and retain
+        id: runner
         env:
-          BACKUP_ENVIRONMENT: ${{ inputs.environment || 'prod' }}
+          BACKUP_ENVIRONMENT: ${{ needs.select.outputs.environment }}
           BACKUP_DB_URL: ${{ secrets.BACKUP_DB_URL }}
           BACKUP_STORAGE_ENDPOINT: ${{ vars.BACKUP_STORAGE_ENDPOINT }}
           BACKUP_STORAGE_TOKEN: ${{ secrets.BACKUP_STORAGE_TOKEN }}
@@ -59,6 +79,10 @@ jobs:
           BACKUP_ALERT_WEBHOOK: ${{ secrets.BACKUP_ALERT_WEBHOOK }}
           BACKUP_PG_BIN: /usr/lib/postgresql/18/bin
         run: pnpm --filter @flowboard/api backup
-      - name: Record workflow failure
+      - name: Notify preparation failure
         if: failure()
-        run: echo 'FAILED PostgreSQL backup workflow; inspect the failed step. GitHub Actions failure notifications must be enabled.' >> "$GITHUB_STEP_SUMMARY"
+        env:
+          BACKUP_ENVIRONMENT: ${{ needs.select.outputs.environment }}
+          BACKUP_ALERT_WEBHOOK: ${{ secrets.BACKUP_ALERT_WEBHOOK }}
+          BACKUP_STEP_OUTCOMES: ${{ toJSON(steps) }}
+        run: node .github/scripts/backup-workflow.mjs notify

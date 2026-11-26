@@ -9,6 +9,13 @@ const required = (env: NodeJS.ProcessEnv, key: string) => {
   if (!value || value.trim() !== value) throw new BackupError('CONFIGURATION');
   return value;
 };
+function parseBackupUrl(value: string, key: 'BACKUP_DB_URL' | 'BACKUP_STORAGE_ENDPOINT') {
+  try {
+    return new URL(value);
+  } catch {
+    throw new BackupError(`INVALID_${key}`);
+  }
+}
 export function config(env: NodeJS.ProcessEnv) {
   const environment = required(env, 'BACKUP_ENVIRONMENT');
   const countText = env.BACKUP_RETENTION_COUNT ?? '3';
@@ -16,9 +23,9 @@ export function config(env: NodeJS.ProcessEnv) {
   const prefix = required(env, 'BACKUP_STORAGE_PREFIX');
   const bucket = required(env, 'BACKUP_STORAGE_BUCKET');
   const attachments = required(env, 'ATTACHMENT_BUCKET');
-  const endpoint = new URL(required(env, 'BACKUP_STORAGE_ENDPOINT'));
+  const endpoint = parseBackupUrl(required(env, 'BACKUP_STORAGE_ENDPOINT'), 'BACKUP_STORAGE_ENDPOINT');
   const db = required(env, 'BACKUP_DB_URL');
-  const dbUrl = new URL(db);
+  const dbUrl = parseBackupUrl(db, 'BACKUP_DB_URL');
   const token = required(env, 'BACKUP_STORAGE_TOKEN');
   const run = required(env, 'GITHUB_RUN_ID');
   const attempt = required(env, 'GITHUB_RUN_ATTEMPT');
@@ -33,7 +40,9 @@ export function config(env: NodeJS.ProcessEnv) {
 }
 export type BackupConfig = ReturnType<typeof config>;
 export function objectKey(prefix: string, environment: string, date: Date, run: string, attempt: string) {
-  return `${prefix}flowboard_${environment}_${date.toISOString().replace('.000Z', 'Z').replaceAll(':', '-')}_run-${run}_attempt-${attempt}.dump`;
+  // Truncate only the filename timestamp; keep the caller's Date unchanged.
+  // Run/attempt disambiguate concurrent runs; storage refuses differing bytes at an existing key.
+  return `${prefix}flowboard_${environment}_${date.toISOString().replace(/\.\d{3}Z$/, 'Z').replaceAll(':', '-')}_run-${run}_attempt-${attempt}.dump`;
 }
 export function retention(keys: string[], prefix: string, environment: string, count: number) {
   if (!Number.isSafeInteger(count) || count < 1 || !prefix.endsWith('/') || !['prod', 'staging'].includes(environment)) throw new BackupError('RETENTION_CONFIG');

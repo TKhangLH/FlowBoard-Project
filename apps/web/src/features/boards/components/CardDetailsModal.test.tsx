@@ -1,17 +1,22 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CardDetailsModal } from './CardDetailsModal'
 import { KanbanBoard } from './KanbanBoard'
 import type { Board, BoardCardItem } from '../types/board.types'
 import * as dataMode from '../../../dataMode'
 import { useBoardStore } from '../stores/useBoardStore'
+import { useAuthStore } from '../../auth/stores/useAuthStore'
+import { InvitationDestination } from '../../invitations/InvitationDestination'
+import { invitationApi } from '../../invitations/invitationApi'
+import { navigateSearchItem } from '../../search/searchNavigation'
+import { uuid } from '../../search/__tests__/fixtures'
 
 vi.mock('../archive/archiveStore', () => {
   const useArchiveStore = Object.assign(
     (selector?: (state: { boards: Record<string, unknown> }) => unknown) =>
       selector ? selector({ boards: {} }) : { boards: {} },
-    { getState: () => ({ boards: {} }) },
+    { getState: () => ({ boards: {}, refresh: vi.fn() }) },
   )
   return {
     useArchiveState: () => ({ data: null }),
@@ -24,6 +29,7 @@ vi.mock('../assignees/CardMembers', () => ({ CardMembers: () => null }))
 vi.mock('../labels/CardLabels', () => ({ CardLabels: () => null }))
 vi.mock('./CardActivity', () => ({ CardActivity: () => null }))
 vi.mock('./CardSidebar', () => ({ CardSidebar: () => <aside aria-label="Thao tác với thẻ" /> }))
+vi.mock('../hooks/useBoardSocket', () => ({ useBoardSocket: () => undefined }))
 
 const savedShowModal = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'showModal')
 const savedClose = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'close')
@@ -51,6 +57,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
   if (savedShowModal) Object.defineProperty(HTMLDialogElement.prototype, 'showModal', savedShowModal)
   else Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal')
   if (savedClose) Object.defineProperty(HTMLDialogElement.prototype, 'close', savedClose)
@@ -91,6 +98,49 @@ describe('CardDetailsModal responsive layout', () => {
     expect(screen.getByRole('dialog')).toBeTruthy()
     expect(screen.getByText('Mô tả dùng chung').tagName).toBe('STRONG')
     expect(screen.queryByRole('button', { name: /Mở chi tiết thẻ/ })).toBeNull()
+  })
+
+  it('opens a search result with the full saved description from the Board API', async ({ onTestFinished }) => {
+    vi.spyOn(dataMode, 'isMockMode').mockReturnValue(false)
+    vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }))
+    const originalLocation = window.location.href
+    const originalAuth = useAuthStore.getState()
+    const originalBoardState = useBoardStore.getState()
+    onTestFinished(() => {
+      window.history.replaceState(null, '', originalLocation)
+      useAuthStore.setState(originalAuth)
+      useBoardStore.setState(originalBoardState)
+    })
+    const user = { id: uuid(10), name: 'Synthetic', email: 'synthetic@example.test' }
+    useAuthStore.setState({ user, token: 'synthetic', isAuthenticated: true })
+    useBoardStore.setState({ boards: [], currentBoardId: null })
+    const openingText = 'Khởi tạo dự án mẫu.'
+    const finalText = 'Nội dung cuối chỉ có trong mô tả đầy đủ.'
+    const description = `${openingText.repeat(12)}\n\n**${finalText}**`
+    const cardHit = { type: 'card' as const, id: uuid(2), title: 'Thẻ tìm thấy', boardId: uuid(1), boardName: 'Board mẫu',
+      listId: uuid(3), listName: 'Việc cần làm', descriptionSnippet: description.slice(0, 200) }
+    vi.spyOn(invitationApi, 'board').mockResolvedValue({ id: cardHit.boardId, name: cardHit.boardName })
+    vi.spyOn(invitationApi, 'members').mockResolvedValue([{ ...user, fullName: user.name, role: 'Member' }])
+    vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+      const url = new URL(path, window.location.origin)
+      if (url.pathname !== `/api/boards/${cardHit.boardId}/cards`) return Response.json({ data: [] })
+      const savedCard = {
+        id: cardHit.id, title: cardHit.title, listId: cardHit.listId, listTitle: cardHit.listName,
+        position: 'a0', dueDate: null, assignees: [], labels: [],
+        ...(url.searchParams.get('includeDescription') === 'true' ? { description } : {}),
+      }
+      return Response.json({ data: {
+        cards: [savedCard], lists: [{ id: cardHit.listId, title: cardHit.listName, position: 0 }], nextOffset: null,
+      } })
+    }))
+
+    navigateSearchItem(cardHit)
+    render(<InvitationDestination scope={{ type: 'board', id: cardHit.boardId }} cardId={cardHit.id} />)
+
+    const dialog = await screen.findByRole('dialog', { name: `Chi tiết thẻ: ${cardHit.title}` })
+    const details = within(dialog).getByRole('region', { name: 'Mô tả' })
+    expect(within(details).getByText(finalText).tagName).toBe('STRONG')
+    expect(within(details).queryByText('Chưa có mô tả.')).toBeNull()
   })
 
   it('edits, previews, saves, and updates the description in the board store', async () => {

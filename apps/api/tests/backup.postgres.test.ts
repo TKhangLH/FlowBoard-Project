@@ -90,6 +90,37 @@ test('rejects corrupt archive with real pg_restore', async () => {
     await rm(directory, { recursive: true });
   }
 });
+test('real PostgreSQL backup at .123Z uploads, downloads and remains verified in retention', async () => {
+  const c = config({ BACKUP_ENVIRONMENT: 'staging', BACKUP_DB_URL: url, BACKUP_STORAGE_ENDPOINT: 'https://example.invalid',
+    BACKUP_STORAGE_TOKEN: 'fake', BACKUP_STORAGE_BUCKET: 'backups', ATTACHMENT_BUCKET: 'attachments',
+    BACKUP_STORAGE_PREFIX: 'fractional', GITHUB_RUN_ID: '182', GITHUB_RUN_ATTEMPT: '1' });
+  const adapter = new PostgresBackup(url, process.env.PBI004_PG_BIN);
+  const storage = new SupabaseBackupStorage(c.endpoint, c.token, c.bucket, c.prefix, c.environment, fetcher);
+  const result = await runBackup(c, adapter, storage, new Date('2026-11-26T00:00:00.123Z'));
+  expect(result.status).toBe('SUCCESS');
+  expect(result.retained).toBe(1);
+  expect(result.deleted).toBe(0);
+  const key = 'fractional/staging/flowboard_staging_2026-11-26T00-00-00Z_run-182_attempt-1.dump';
+  expect(await storage.verifiedKeys()).toEqual([key]);
+  const response = await fetcher(`https://example.invalid/storage/v1/object/authenticated/backups/${key}`);
+  expect(response.ok).toBe(true);
+  const bytes = Buffer.from(await response.arrayBuffer());
+  const manifest = JSON.parse(objects.get(key + '.verified.json')!.toString());
+  expect(manifest.key).toBe(key);
+  expect(manifest.sha256).toBe(result.sha256);
+  expect(createHash('sha256').update(bytes).digest('hex')).toBe(result.sha256);
+  await storage.verify(key, manifest);
+  const root = await realpath(tmpdir());
+  const directory = await mkdtemp(join(root, 'flowboard-backup-qa-'));
+  try {
+    const path = join(directory, 'fractional.dump');
+    await writeFile(path, bytes);
+    await adapter.validate(path);
+  } finally {
+    if (await realpath(directory) !== directory || dirname(directory) !== root) throw new Error('Temporary scope mismatch');
+    await rm(directory, { recursive: true });
+  }
+});
 test('unreachable loopback database fails before dump', async () => {
   await expect(new PostgresBackup('postgresql://fake@127.0.0.1:1/fake?connect_timeout=1', process.env.PBI004_PG_BIN).precheck()).rejects.toThrow();
 });

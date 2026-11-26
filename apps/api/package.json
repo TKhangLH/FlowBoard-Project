@@ -9,6 +9,7 @@
     "backup": "node dist/src/backup/cli.js",
     "test:pbi004:local": "tsc -p tsconfig.scripts.json && node .cache/script-tools/scripts/test-pbi004-local.js",
     "test:pbi046:local": "tsc -p tsconfig.scripts.json && node .cache/script-tools/scripts/test-pbi046-local.js",
+    "test:pbi047:local": "tsc -p tsconfig.scripts.json && node .cache/script-tools/scripts/test-pbi047-local.js",
     "test:pbi049:local": "tsc -p tsconfig.scripts.json && node .cache/script-tools/scripts/test-pbi049-local.js",
     "dev": "tsx watch index.ts",
     "build": "tsc -p tsconfig.build.json",

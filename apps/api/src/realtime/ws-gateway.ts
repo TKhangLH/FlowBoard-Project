@@ -204,6 +204,13 @@ export function attachWebSocketGateway(app: FastifyInstance, options: WebSocketG
     }
   });
 
+  const unsubscribeUserEvents = options.hub.onUserEvent(({ userId, payload }) => {
+    for (const client of Array.from(clients)) {
+      if (client.userId !== userId) continue;
+      safeSend(client.ws, payload);
+    }
+  });
+
   const heartbeat = setInterval(() => {
     const currentMs = now().getTime();
     for (const client of Array.from(clients)) {
@@ -377,6 +384,7 @@ export function attachWebSocketGateway(app: FastifyInstance, options: WebSocketG
     clearInterval(heartbeat);
     unsubscribeEvents();
     unsubscribeEvict();
+    unsubscribeUserEvents();
     app.server.off('upgrade', onUpgrade);
     for (const client of Array.from(clients)) {
       if (client.ws.readyState === WebSocket.OPEN) {

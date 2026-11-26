@@ -1,4 +1,6 @@
 import Fastify from 'fastify';
+import { searchRoutes } from './search/routes.js';
+import type { SearchRepository } from './search/contracts.js';
 import { attachmentRoutes, localAttachmentRoutes } from './attachments/routes.js';
 import type { AttachmentService } from './attachments/service.js';
 import type { LocalStorageProvider } from './attachments/storage.js';
@@ -12,6 +14,8 @@ import { emailVerificationRoutes } from './email-verification/routes.js';
 import { createEmailVerification } from './email-verification/service.js';
 import type { EmailNotificationService } from './email-notifications/contracts.js';
 import { emailNotificationRoutes } from './email-notifications/routes.js';
+import type { InAppNotificationService } from './notifications/contracts.js';
+import { notificationRoutes } from './notifications/routes.js';
 import { createPasswords } from './password.js';
 import type { Passwords } from './password.js';
 import type { Repository, WorkspaceRepository } from './repository.js';
@@ -62,6 +66,8 @@ import { emailSchema, passwordSchema, PASSWORD_POLICY_MESSAGE } from './auth-val
 import type { PasswordResetRepository } from './password-reset/contracts.js';
 import { createPasswordReset } from './password-reset/service.js';
 import { passwordResetRoutes } from './password-reset/routes.js';
+import type { BoardViewConfigRepository } from './boards/view-configs.contracts.js';
+import { boardViewsRoutes } from './routes/board-views.routes.js';
 
 declare module 'fastify' {
   interface FastifyRequest { userId: string | null }
@@ -93,6 +99,7 @@ const registerSchema = z.object({
 });
 
 export async function buildApp(options: {
+  searchRepo?: SearchRepository;
   attachmentService?: AttachmentService;
   localAttachmentStorage?: LocalStorageProvider;
   config: Config;
@@ -101,8 +108,11 @@ export async function buildApp(options: {
   passwordResetRepo?: PasswordResetRepository;
   emailVerificationRepo?: EmailVerificationRepository;
   emailNotificationService?: EmailNotificationService;
+  inAppNotificationService?: InAppNotificationService;
+  boardRealtime?: BoardRealtimeHub;
   workspaceRepo?: WorkspaceRepository;
   boardRepo?: BoardRepository;
+  boardViewConfigRepo?: BoardViewConfigRepository;
   boardOperationsRepo?: BoardOperationsRepository;
   cardRepo?: CardCreateRepository<string>;
   readCards?: CardRoutesOptions['readCards'];
@@ -135,7 +145,7 @@ export async function buildApp(options: {
   const { config, repo } = options;
   const now = options.now ?? (() => new Date());
   const cardEvents = createCardEventHub();
-  const boardRealtime = createBoardRealtimeHub(now, options.boardResourceLookup);
+  const boardRealtime = options.boardRealtime ?? createBoardRealtimeHub(now, options.boardResourceLookup);
   const app = Fastify({
     // Local signed capabilities include a bounded filename and signature in one path parameter.
     routerOptions: { maxParamLength: 2048 },
@@ -227,6 +237,8 @@ export async function buildApp(options: {
     request.userId = claims.sub;
   });
 
+  if (options.searchRepo) app.register(searchRoutes, { repo: options.searchRepo });
+
   if (options.boardRoleReader) {
     app.register(boardEventRoutes, { hub: cardEvents, roles: options.boardRoleReader, verifySession, now });
     attachWebSocketGateway(app, {
@@ -244,7 +256,12 @@ export async function buildApp(options: {
     app.register(workspaceRoutes, { repo: options.workspaceRepo });
   }
 
-  if (options.invitationService) app.register(invitationRoutes, { service: options.invitationService });
+  if (options.invitationService) {
+    app.register(invitationRoutes, {
+      service: options.invitationService,
+      inAppNotifications: options.inAppNotificationService,
+    });
+  }
 
   if (options.boardRepo) {
     app.register(boardRoutes, { repo: options.boardRepo, workspaceRepo: options.workspaceRepo! });
@@ -254,6 +271,13 @@ export async function buildApp(options: {
 
   if (options.emailNotificationService) {
     app.register(emailNotificationRoutes, { service: options.emailNotificationService });
+  }
+
+  if (options.inAppNotificationService) {
+    app.register(notificationRoutes, { service: options.inAppNotificationService });
+  }
+  if (options.boardViewConfigRepo) {
+    app.register(boardViewsRoutes, { repo: options.boardViewConfigRepo });
   }
 
   if (options.boardOperationsRepo) {

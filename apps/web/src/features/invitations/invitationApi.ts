@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { apiRequest, ApiError } from '../../api'
-import { useAuthStore } from '../auth/stores/useAuthStore'
+import { apiSessionRevision } from '../auth/apiSession'
+import { getApiAuthOptions } from '../auth/stores/useAuthStore'
 
 export type InvitationScope = { type: 'board' | 'workspace'; id: string }
 export type InviteRole = 'Member' | 'Observer' | 'MEMBER'
@@ -20,28 +21,13 @@ export type AcceptedInvitation = z.infer<typeof acceptedSchema>
 export type ScopeMember = { id: string; fullName: string; email: string; role: string }
 export type WorkspaceGuest = { id: string; fullName: string; boards: { id: string; name: string; role: string }[] }
 
-let revision = 0
-let refreshing = false
-useAuthStore.subscribe((state, previous) => {
-  if (state.user !== previous.user || state.isAuthenticated !== previous.isAuthenticated
-    || (!refreshing && state.token !== previous.token)) revision++
-})
-export const invitationSessionRevision = () => revision
+export const invitationSessionRevision = apiSessionRevision
 
 async function request<T>(path: string, init: RequestInit, schema: z.ZodType<T>, publicRead = false): Promise<T> {
-  const session = useAuthStore.getState()
-  const started = revision
-  const isSessionCurrent = () => started === revision
+  const auth = getApiAuthOptions()
   const response = await apiRequest<unknown>(path, { ...init, cache: 'no-store', referrerPolicy: 'no-referrer' },
-    publicRead ? { refreshOnUnauthorized: false } : {
-      accessToken: session.token, isSessionCurrent, refreshScope: `invitations:${started}`,
-      onAccessToken: token => {
-        refreshing = true
-        try { useAuthStore.setState({ token }) } finally { refreshing = false }
-      },
-      onUnauthorized: () => useAuthStore.setState({ user: null, token: null, isAuthenticated: false }),
-    })
-  if (!publicRead && !isSessionCurrent()) throw new ApiError('Phiên đăng nhập đã thay đổi.', 409, 'SESSION_CHANGED')
+    publicRead ? { refreshOnUnauthorized: false } : auth)
+  if (!publicRead && !auth.isSessionCurrent()) throw new ApiError('Phiên đăng nhập đã thay đổi.', 409, 'SESSION_CHANGED')
   const parsed = z.object({ data: schema }).safeParse(response)
   if (!parsed.success) throw new ApiError('Phản hồi lời mời từ máy chủ không hợp lệ.', 502, 'INVALID_RESPONSE')
   return parsed.data.data
@@ -86,13 +72,9 @@ export const invitationApi = {
     return rows.map(row => ({ id: row.userId, role: row.role, ...row.user }))
   },
   async workspaceMembers(id: string): Promise<{ members: ScopeMember[]; guests: WorkspaceGuest[] }> {
-    const session = useAuthStore.getState()
     const response = await apiRequest<unknown>(`/api/workspaces/${encodeURIComponent(id)}/members`, {
       cache: 'no-store', referrerPolicy: 'no-referrer',
-    }, { accessToken: session.token,
-      onAccessToken: token => useAuthStore.setState({ token }),
-      onUnauthorized: () => useAuthStore.setState({ user: null, token: null, isAuthenticated: false }),
-    })
+    }, getApiAuthOptions())
     const schema = z.object({ data: z.object({
       members: z.array(z.object({ userId: z.string().uuid(), role: z.enum(['OWNER', 'ADMIN', 'MEMBER']), user: z.object({ fullName: z.string(), email: z.string() }) })),
       guests: z.array(z.object({ id: z.string().uuid(), fullName: z.string(), boards: z.array(z.object({ id: z.string().uuid(), name: z.string(), role: z.string() })) })),

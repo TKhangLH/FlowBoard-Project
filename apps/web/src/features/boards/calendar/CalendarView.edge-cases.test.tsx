@@ -411,8 +411,10 @@ describe('Senior QA Test Suite: Edge Cases, Boundary Values & Negative Testing (
   // ─────────────────────────────────────────────────────────────────────────────
   // 7. PRECISION TIME PRESERVATION: THẺ CÓ GIỜ LẺ (15:47:33) KÉO SANG NGÀY KHÁC
   // ─────────────────────────────────────────────────────────────────────────────
-  it('TC-EDGE-07 (Boundary / Time Precision): Thẻ có giờ lẻ 15:47:33 khi kéo sang ngày khác bảo toàn chính xác giờ và phút', async () => {
-    // 15:47 local time
+  it('TC-EDGE-07 (Boundary / Time Precision): Thẻ có giờ lẻ 15:47:33 khi kéo sang ngày khác bảo toàn chính xác giờ và phút', async ({ onTestFinished }) => {
+    vi.setSystemTime(new Date(2026, 10, 5, 12))
+    onTestFinished(() => { vi.useRealTimers() })
+
     const initialTime = new Date(2026, 10, 5, 15, 47, 33)
     const cardOddTime = createMockCard(1, {
       title: 'Thẻ Giờ Lẻ',
@@ -420,19 +422,15 @@ describe('Senior QA Test Suite: Edge Cases, Boundary Values & Negative Testing (
     })
     vi.spyOn(api, 'apiRequest').mockResolvedValue(mockPageResponse([cardOddTime]))
 
-    let savedIso = ''
-    vi.spyOn(dueDateApi, 'update').mockImplementation(async (id, newIso) => {
-      savedIso = newIso ?? ''
-      return {
-        id,
-        listId: cardOddTime.listId,
-        title: cardOddTime.title,
-        position: cardOddTime.position,
-        dueDate: newIso,
-        createdAt: '2026-11-01T00:00:00.000Z',
-        updatedAt: '2026-11-12T00:00:00.000Z',
-      }
-    })
+    const updateSpy = vi.spyOn(dueDateApi, 'update').mockImplementation(async (id, newIso) => ({
+      id,
+      listId: cardOddTime.listId,
+      title: cardOddTime.title,
+      position: cardOddTime.position,
+      dueDate: newIso,
+      createdAt: '2026-11-01T00:00:00.000Z',
+      updatedAt: '2026-11-12T00:00:00.000Z',
+    }))
 
     render(<CalendarView boardId="board-test" />)
 
@@ -452,9 +450,7 @@ describe('Senior QA Test Suite: Edge Cases, Boundary Values & Negative Testing (
       })
     })
 
-    const parsedSaved = new Date(savedIso)
-    expect(parsedSaved.getDate()).toBe(25)
-    expect(parsedSaved.getHours()).toBe(initialTime.getHours())
-    expect(parsedSaved.getMinutes()).toBe(initialTime.getMinutes())
+    const expectedDueDate = new Date(2026, 10, 25, 15, 47, 33).toISOString()
+    expect(updateSpy).toHaveBeenCalledExactlyOnceWith(cardOddTime.id, expectedDueDate)
   })
 })
