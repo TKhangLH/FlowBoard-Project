@@ -95,12 +95,22 @@ jobs:
         timeout-minutes: 2
         env:
           STAGING_MIGRATION_DATABASE_URL: ${{ secrets.STAGING_MIGRATION_DATABASE_URL }}
+          STAGING_MIGRATION_CA_CERT: ${{ secrets.STAGING_MIGRATION_CA_CERT }}
           PGSSLMODE: verify-full
-          PGSSLROOTCERT: /etc/ssl/certs/ca-certificates.crt
           PGCONNECT_TIMEOUT: '10'
         run: |
           if [ -z "$STAGING_MIGRATION_DATABASE_URL" ]; then
             echo "::error::Configure STAGING_MIGRATION_DATABASE_URL before deploying Staging."
+            exit 1
+          fi
+          if [ -z "$STAGING_MIGRATION_CA_CERT" ]; then
+            echo "::error::Configure STAGING_MIGRATION_CA_CERT with the Supabase Staging CA certificate."
+            exit 1
+          fi
+          export PGSSLROOTCERT="$RUNNER_TEMP/staging-migration-ca.pem"
+          printf '%s\n' "$STAGING_MIGRATION_CA_CERT" > "$PGSSLROOTCERT"
+          if ! openssl x509 -in "$PGSSLROOTCERT" -noout >/dev/null 2>&1; then
+            echo "::error::STAGING_MIGRATION_CA_CERT must contain a PEM-encoded X.509 certificate."
             exit 1
           fi
           # Report only fixed messages and SQLSTATE. Raw psql output can include connection details.
