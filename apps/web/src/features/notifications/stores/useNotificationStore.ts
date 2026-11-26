@@ -20,7 +20,11 @@ interface NotificationState {
   markAllAsRead: () => Promise<void>
 
   // Realtime updates
-  handleNewNotification: (notification: InAppNotificationDto, unreadCount?: number) => void
+  handleNewNotification: (
+    notification: InAppNotificationDto,
+    unreadCount?: number,
+    isGroupedUpdate?: boolean,
+  ) => void
   handleNotificationRead: (notificationId: string, unreadCount?: number) => void
   handleNotificationReadAll: (unreadCount?: number) => void
 }
@@ -67,8 +71,15 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
       })
       if (requestId !== listRequestId) return
 
+      const merged = reset
+        ? res.items
+        : [
+            ...notifications,
+            ...res.items.filter((item) => !notifications.some((existing) => existing.id === item.id)),
+          ]
+
       set({
-        notifications: reset ? res.items : [...notifications, ...res.items],
+        notifications: merged,
         total: res.total,
         unreadCount: res.unreadCount,
         hasMore: res.hasMore,
@@ -125,27 +136,30 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
     }
   },
 
-  handleNewNotification: (notification, unreadCount) => {
+  handleNewNotification: (notification, unreadCount, isGroupedUpdate = false) => {
     set((state) => {
-      // Chống trùng nếu đã có trong mảng
       const exists = state.notifications.some((n) => n.id === notification.id)
 
       // Nếu đang filter 'read' và notification là unread → không thêm vào list (nhưng vẫn tăng unreadCount)
       const shouldAppendToList = state.filter !== 'read' || notification.isRead
 
-      const nextNotifications = exists
-        ? state.notifications.map((n) => (n.id === notification.id ? notification : n))
-        : shouldAppendToList
-          ? [notification, ...state.notifications]
+      const remaining = state.notifications.filter((n) => n.id !== notification.id)
+      const nextNotifications = shouldAppendToList
+        ? [notification, ...remaining]
+        : exists
+          ? remaining
           : state.notifications
 
+      const shouldIncrementTotal = !exists && !isGroupedUpdate
       const nextUnreadCount =
-        unreadCount !== undefined ? unreadCount : state.unreadCount + (notification.isRead ? 0 : 1)
+        unreadCount !== undefined
+          ? unreadCount
+          : state.unreadCount + (exists || isGroupedUpdate || notification.isRead ? 0 : 1)
 
       return {
         notifications: nextNotifications,
         unreadCount: nextUnreadCount,
-        total: state.total + (exists ? 0 : 1),
+        total: state.total + (shouldIncrementTotal ? 1 : 0),
       }
     })
   },

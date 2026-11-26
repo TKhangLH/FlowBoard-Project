@@ -97,7 +97,7 @@ export function NotificationItem({ notification, onSelect }: NotificationItemPro
             {notification.title}
           </p>
           <span className="text-[11px] shrink-0 text-[var(--clr-text-muted)]">
-            {formatNotificationTime(notification.createdAt)}
+            {formatNotificationTime(notification.updatedAt ?? notification.createdAt)}
           </span>
         </div>
 

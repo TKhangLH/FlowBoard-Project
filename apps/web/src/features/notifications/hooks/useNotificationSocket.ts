@@ -9,6 +9,7 @@ interface NotificationNewPayload {
   type?: string
   notification: InAppNotificationDto
   unreadCount?: number
+  isGroupedUpdate?: boolean
   timestamp?: string
 }
 
@@ -36,7 +37,7 @@ export function useNotificationSocket(enabled = true, listVisible = false) {
       if (data?.notification) {
         useNotificationStore
           .getState()
-          .handleNewNotification(data.notification, data.unreadCount)
+          .handleNewNotification(data.notification, data.unreadCount, data.isGroupedUpdate)
       }
     })
 

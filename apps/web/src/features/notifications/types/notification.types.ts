@@ -18,6 +18,8 @@ export interface InAppNotificationDto {
   isRead: boolean
   readAt: string | null
   createdAt: string
+  updatedAt?: string
+  groupCount?: number
 }
 
 export interface ListNotificationsParams {

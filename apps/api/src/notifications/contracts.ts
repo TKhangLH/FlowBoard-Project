@@ -1,3 +1,5 @@
+import type { NotificationGroupActor } from './coalesce.js';
+
 export type InAppNotificationType =
   | 'card_assigned'
   | 'card_comment'
@@ -18,6 +20,8 @@ export interface InAppNotificationDto {
   isRead: boolean;
   readAt: string | null;
   createdAt: string;
+  updatedAt?: string;
+  groupCount?: number;
 }
 
 export interface CreateInAppNotificationInput {
@@ -30,6 +34,27 @@ export interface CreateInAppNotificationInput {
   cardId?: string | null;
   commentId?: string | null;
   dedupeKey?: string | null;
+  now?: Date;
+}
+
+export interface CoalesceCommentNotificationInput {
+  userId: string;
+  actorUserId: string;
+  actorName: string;
+  boardId: string;
+  cardId: string;
+  cardTitle: string;
+  commentId: string;
+  commentContent: string;
+  dedupeKey: string;
+  now: Date;
+  windowMs: number;
+}
+
+export interface CoalesceCommentNotificationResult {
+  notification: InAppNotificationDto;
+  isGroupedUpdate: boolean;
+  actors?: NotificationGroupActor[];
 }
 
 export interface ListNotificationsQuery {
@@ -67,6 +92,7 @@ export interface InvitationTargetInfo {
 
 export interface InAppNotificationRepository {
   create(input: CreateInAppNotificationInput): Promise<InAppNotificationDto | null>;
+  upsertCoalescedComment(input: CoalesceCommentNotificationInput): Promise<CoalesceCommentNotificationResult | null>;
   listByUser(userId: string, query: ListNotificationsQuery): Promise<ListNotificationsResult>;
   countUnread(userId: string): Promise<number>;
   markAsRead(userId: string, notificationId: string): Promise<InAppNotificationDto | null>;

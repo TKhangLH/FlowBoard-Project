@@ -187,4 +187,80 @@ describe('useNotificationStore', () => {
     expect(useNotificationStore.getState().unreadCount).toBe(1)
     expect(useNotificationStore.getState().total).toBe(1)
   })
+
+  it('handleNewNotification đưa thông báo gộp lên đầu danh sách và giữ nguyên total/unreadCount', () => {
+    const olderComment: InAppNotificationDto = {
+      ...sampleNotification,
+      id: 'n-comment-1',
+      type: 'card_comment',
+      title: 'Bình luận mới trên thẻ',
+      message: "Admin User đã bình luận trên thẻ 'Card A': Hi",
+      createdAt: '2026-11-24T10:00:00.000Z',
+      updatedAt: '2026-11-24T10:00:00.000Z',
+      groupCount: 1,
+    }
+    const newerAssign: InAppNotificationDto = {
+      ...sampleNotification,
+      id: 'n-assign-2',
+      createdAt: '2026-11-24T10:00:30.000Z',
+    }
+
+    useNotificationStore.setState({
+      filter: 'all',
+      notifications: [newerAssign, olderComment],
+      unreadCount: 2,
+      total: 2,
+    })
+
+    const coalescedUpdate: InAppNotificationDto = {
+      ...olderComment,
+      message: "Admin User và Trần Thị B đã bình luận (2 bình luận) trên thẻ 'Card A'",
+      updatedAt: '2026-11-24T10:01:00.000Z',
+      groupCount: 2,
+    }
+
+    useNotificationStore.getState().handleNewNotification(coalescedUpdate, 2, true)
+
+    const state = useNotificationStore.getState()
+    expect(state.notifications.map((n) => n.id)).toEqual(['n-comment-1', 'n-assign-2'])
+    expect(state.notifications[0].message).toContain('Admin User và Trần Thị B')
+    expect(state.notifications[0].groupCount).toBe(2)
+    expect(state.total).toBe(2)
+    expect(state.unreadCount).toBe(2)
+  })
+
+  it('handleNewNotification với isGroupedUpdate=true từ trang sau không tăng total và loadMore không bị trùng', async () => {
+    useNotificationStore.setState({
+      filter: 'all',
+      notifications: [sampleNotification],
+      unreadCount: 2,
+      total: 2,
+      hasMore: true,
+    })
+
+    const promotedFromPage2: InAppNotificationDto = {
+      ...sampleNotification,
+      id: 'n-page-2',
+      type: 'card_comment',
+      message: "Admin User đã bình luận 2 lần trên thẻ 'Card A'",
+      updatedAt: '2026-11-24T10:01:30.000Z',
+      groupCount: 2,
+    }
+
+    useNotificationStore.getState().handleNewNotification(promotedFromPage2, 2, true)
+    expect(useNotificationStore.getState().notifications.map((n) => n.id)).toEqual(['n-page-2', 'n-1'])
+    expect(useNotificationStore.getState().total).toBe(2)
+
+    vi.spyOn(notificationApi, 'getNotifications').mockResolvedValueOnce({
+      items: [promotedFromPage2],
+      total: 2,
+      unreadCount: 2,
+      limit: 20,
+      offset: 2,
+      hasMore: false,
+    })
+
+    await useNotificationStore.getState().loadMore()
+    expect(useNotificationStore.getState().notifications.map((n) => n.id)).toEqual(['n-page-2', 'n-1'])
+  })
 })

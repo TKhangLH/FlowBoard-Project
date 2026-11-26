@@ -586,10 +586,15 @@ export const notifications = pgTable('notifications', {
   isRead: boolean('is_read').notNull().default(false),
   readAt: time('read_at'),
   dedupeKey: text('dedupe_key'),
+  groupCount: integer('group_count').notNull().default(1),
+  groupActors: jsonb('group_actors').$type<Array<{ id: string; name: string }>>().notNull().default([]),
   createdAt: time('created_at').notNull().defaultNow(),
+  updatedAt: time('updated_at').notNull().defaultNow(),
 }, t => [
   index('idx_notifications_user_created').on(t.userId, t.createdAt, t.id),
+  index('idx_notifications_user_updated').on(t.userId, t.updatedAt, t.id),
   index('idx_notifications_user_unread').on(t.userId).where(sql`${t.isRead} = false`),
+  index('idx_notifications_comment_coalesce').on(t.userId, t.cardId, t.createdAt).where(sql`${t.type} = 'card_comment' AND ${t.isRead} = false`),
   uniqueIndex('notifications_dedupe_key_unique').on(t.dedupeKey).where(sql`${t.dedupeKey} IS NOT NULL`),
   check('notifications_type_valid', sql`${t.type} IN ('card_assigned', 'card_comment', 'comment_mention', 'invitation', 'due_soon')`),
 ]);

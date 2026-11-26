@@ -11,7 +11,13 @@ import { createEmailNotificationService } from '../src/email-notifications/servi
 import type { CardAssigneeRepository } from '../src/cards/card.assignees.contracts.js';
 import type { CommentRepository } from '../src/comments/comment.contracts.js';
 import type { InvitationService } from '../src/invitations/service.js';
+import {
+  formatCoalescedCommentMessage,
+  mergeGroupActors,
+  type NotificationGroupActor,
+} from '../src/notifications/coalesce.js';
 import type {
+  CoalesceCommentNotificationInput,
   CreateInAppNotificationInput,
   DueSoonCandidate,
   InAppNotificationDto,
@@ -44,8 +50,15 @@ function createFastPasswords(): Passwords {
 }
 
 function createInMemoryInAppRepo(dueSoonCandidates: DueSoonCandidate[] = []) {
-  const items: Array<InAppNotificationDto & { dedupeKey?: string | null }> = [];
+  type StoredNotification = InAppNotificationDto & {
+    dedupeKey?: string | null;
+    groupActors?: NotificationGroupActor[];
+    _seq: number;
+  };
+  const items: StoredNotification[] = [];
   let seq = 0;
+
+  const stripInternal = ({ dedupeKey: _d, groupActors: _g, _seq: _s, ...dto }: StoredNotification): InAppNotificationDto => dto;
 
   const repo: InAppNotificationRepository = {
     async create(input: CreateInAppNotificationInput) {
@@ -53,7 +66,8 @@ function createInMemoryInAppRepo(dueSoonCandidates: DueSoonCandidate[] = []) {
         return null;
       }
       seq += 1;
-      const created: InAppNotificationDto & { dedupeKey?: string | null } = {
+      const timestamp = (input.now ?? new Date(Date.UTC(2026, 10, 24, 10, 0, seq))).toISOString();
+      const created: StoredNotification = {
         id: randomUUID(),
         userId: input.userId,
         actorUserId: input.actorUserId ?? null,
@@ -65,24 +79,93 @@ function createInMemoryInAppRepo(dueSoonCandidates: DueSoonCandidate[] = []) {
         commentId: input.commentId ?? null,
         isRead: false,
         readAt: null,
-        createdAt: new Date(Date.UTC(2026, 10, 24, 10, 0, seq)).toISOString(),
+        createdAt: timestamp,
+        updatedAt: timestamp,
+        groupCount: 1,
         dedupeKey: input.dedupeKey ?? null,
+        _seq: seq,
       };
       items.push(created);
-      const { dedupeKey: _ignored, ...dto } = created;
-      return dto;
+      return stripInternal(created);
+    },
+    async upsertCoalescedComment(input: CoalesceCommentNotificationInput) {
+      if (items.some(i => i.dedupeKey === input.dedupeKey)) {
+        return null;
+      }
+      const windowStartMs = input.now.getTime() - input.windowMs;
+      const existing = [...items]
+        .filter(i => (
+          i.userId === input.userId
+          && i.cardId === input.cardId
+          && i.type === 'card_comment'
+          && !i.isRead
+          && new Date(i.createdAt).getTime() >= windowStartMs
+        ))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b._seq - a._seq)[0];
+
+      if (existing) {
+        seq += 1;
+        const actors = mergeGroupActors(existing.groupActors ?? [], {
+          id: input.actorUserId,
+          name: input.actorName,
+        });
+        const nextCount = (existing.groupCount ?? 1) + 1;
+        existing.actorUserId = input.actorUserId;
+        existing.commentId = input.commentId;
+        existing.groupActors = actors;
+        existing.groupCount = nextCount;
+        existing.updatedAt = input.now.toISOString();
+        existing._seq = seq;
+        existing.message = formatCoalescedCommentMessage({
+          actors,
+          groupCount: nextCount,
+          cardTitle: input.cardTitle,
+          latestCommentContent: input.commentContent,
+        });
+        return { notification: stripInternal(existing), isGroupedUpdate: true, actors };
+      }
+
+      seq += 1;
+      const actors = [{ id: input.actorUserId, name: input.actorName }];
+      const timestamp = input.now.toISOString();
+      const created: StoredNotification = {
+        id: randomUUID(),
+        userId: input.userId,
+        actorUserId: input.actorUserId,
+        type: 'card_comment',
+        title: 'Bình luận mới trên thẻ',
+        message: formatCoalescedCommentMessage({
+          actors,
+          groupCount: 1,
+          cardTitle: input.cardTitle,
+          latestCommentContent: input.commentContent,
+        }),
+        boardId: input.boardId,
+        cardId: input.cardId,
+        commentId: input.commentId,
+        isRead: false,
+        readAt: null,
+        createdAt: timestamp,
+        updatedAt: timestamp,
+        groupCount: 1,
+        groupActors: actors,
+        dedupeKey: input.dedupeKey,
+        _seq: seq,
+      };
+      items.push(created);
+      return { notification: stripInternal(created), isGroupedUpdate: false, actors };
     },
     async listByUser(userId: string, query: ListNotificationsQuery) {
       const userItems = items
         .filter(i => i.userId === userId)
-        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+        .sort((a, b) => (b.updatedAt ?? b.createdAt).localeCompare(a.updatedAt ?? a.createdAt) || b._seq - a._seq);
       const unreadCount = userItems.filter(i => !i.isRead).length;
       const filtered = query.status === 'unread'
         ? userItems.filter(i => !i.isRead)
         : query.status === 'read'
           ? userItems.filter(i => i.isRead)
           : userItems;
-      const sliced = filtered.slice(query.offset, query.offset + query.limit).map(({ dedupeKey: _d, ...dto }) => dto);
+      const sliced = filtered.slice(query.offset, query.offset + query.limit).map(stripInternal);
       return {
         items: sliced,
         total: filtered.length,
@@ -100,8 +183,7 @@ function createInMemoryInAppRepo(dueSoonCandidates: DueSoonCandidate[] = []) {
       if (!found) return null;
       found.isRead = true;
       found.readAt = found.readAt ?? '2026-11-24T12:00:00.000Z';
-      const { dedupeKey: _d, ...dto } = found;
-      return dto;
+      return stripInternal(found);
     },
     async markAllAsRead(userId: string) {
       let updatedCount = 0;
@@ -159,7 +241,8 @@ async function setupPbi048App(options?: { dueSoonCandidates?: DueSoonCandidate[]
     },
   };
 
-  const boardRealtime = createBoardRealtimeHub(() => new Date('2026-11-24T10:00:00.000Z'));
+  let currentTime = new Date('2026-11-24T10:00:00.000Z');
+  const boardRealtime = createBoardRealtimeHub(() => currentTime);
   boardRealtime.onUserEvent(msg => pushedRealtime.push(msg));
 
   const { repo: inAppRepo, items: storedNotifications } = createInMemoryInAppRepo(options?.dueSoonCandidates);
@@ -167,7 +250,7 @@ async function setupPbi048App(options?: { dueSoonCandidates?: DueSoonCandidate[]
     repo: inAppRepo,
     emailService,
     realtimePublisher: boardRealtime,
-    now: () => new Date('2026-11-24T10:00:00.000Z'),
+    now: () => currentTime,
   });
 
   const emailNotifRepo: EmailNotificationRepository = {
@@ -236,7 +319,7 @@ async function setupPbi048App(options?: { dueSoonCandidates?: DueSoonCandidate[]
     repo: emailNotifRepo,
     emailService,
     inAppNotifications: inAppNotificationService,
-    now: () => new Date('2026-11-24T10:00:00.000Z'),
+    now: () => currentTime,
   });
 
   const cardAssigneeRepo: CardAssigneeRepository = {
@@ -259,7 +342,7 @@ async function setupPbi048App(options?: { dueSoonCandidates?: DueSoonCandidate[]
       commentSeq += 1;
       const author = usersById.get(callerId)!;
       return {
-        id: commentSeq === 1 ? COMMENT_1 : COMMENT_2,
+        id: commentSeq === 1 ? COMMENT_1 : commentSeq === 2 ? COMMENT_2 : randomUUID(),
         cardId,
         content,
         isEdited: false,
@@ -336,6 +419,9 @@ async function setupPbi048App(options?: { dueSoonCandidates?: DueSoonCandidate[]
     pushedRealtime,
     storedNotifications,
     inAppNotificationService,
+    advanceSeconds(seconds: number) {
+      currentTime = new Date(currentTime.getTime() + seconds * 1000);
+    },
   };
 }
 
@@ -567,5 +653,288 @@ describe('PBI-048 In-App Realtime Notification Center', () => {
     expect(await pgRepo.countUnread(MEMBER_ID)).toBe(3);
     const read = await pgRepo.markAsRead(MEMBER_ID, notifId);
     expect(read?.isRead).toBe(true);
+  });
+
+  it('coalesces comments from 1 or multiple users on an assigned card within 2 minutes and splits after read or timeout', async () => {
+    const {
+      app,
+      adminToken,
+      memberToken,
+      userBToken,
+      pushedRealtime,
+      inAppNotificationService,
+      advanceSeconds,
+    } = await setupPbi048App();
+
+    // Assign Member and Trần Thị B (User B) to the card; Admin is also assigned
+    await app.inject({
+      method: 'POST',
+      url: `/api/cards/${CARD_ID}/assignees`,
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: { userIds: [ADMIN_ID, MEMBER_ID, USER_B_ID] },
+    });
+
+    // t = 0s: Admin comments #1
+    const c1 = await app.inject({
+      method: 'POST',
+      url: `/api/cards/${CARD_ID}/comments`,
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: { content: 'Nhờ mọi người xem thẻ này' },
+    });
+    expect(c1.statusCode).toBe(201);
+
+    // t = 30s: Admin comments #2 -> coalesced for Member & User B
+    advanceSeconds(30);
+    const c2 = await app.inject({
+      method: 'POST',
+      url: `/api/cards/${CARD_ID}/comments`,
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: { content: 'Mình vừa cập nhật thêm chi tiết' },
+    });
+    expect(c2.statusCode).toBe(201);
+
+    let memberData = (await app.inject({
+      method: 'GET',
+      url: '/api/notifications',
+      headers: { authorization: `Bearer ${memberToken}` },
+    })).json().data;
+    expect(memberData.unreadCount).toBe(2); // 1 card_assigned + 1 coalesced card_comment
+    expect(memberData.items[0].message).toBe("Admin User đã bình luận 2 lần trên thẻ 'Thiết kế giao diện Đăng nhập'");
+    expect(memberData.items[0].groupCount).toBe(2);
+    expect(memberData.items[0].commentId).toBe(c2.json().data.id);
+
+    // t = 60s: Trần Thị B comments #3 -> Member's notification merges Admin + Trần Thị B; Admin gets separate notification
+    advanceSeconds(30);
+    const c3 = await app.inject({
+      method: 'POST',
+      url: `/api/cards/${CARD_ID}/comments`,
+      headers: { authorization: `Bearer ${userBToken}` },
+      payload: { content: 'Mình đã kiểm tra xong rồi' },
+    });
+    expect(c3.statusCode).toBe(201);
+
+    memberData = (await app.inject({
+      method: 'GET',
+      url: '/api/notifications',
+      headers: { authorization: `Bearer ${memberToken}` },
+    })).json().data;
+    expect(memberData.unreadCount).toBe(2);
+    expect(memberData.items[0].message).toBe("Admin User và Trần Thị B đã bình luận (3 bình luận) trên thẻ 'Thiết kế giao diện Đăng nhập'");
+    expect(memberData.items[0].groupCount).toBe(3);
+
+    const adminData = (await app.inject({
+      method: 'GET',
+      url: '/api/notifications',
+      headers: { authorization: `Bearer ${adminToken}` },
+    })).json().data;
+    expect(adminData.items[0].message).toBe("Trần Thị B đã bình luận trên thẻ 'Thiết kế giao diện Đăng nhập': Mình đã kiểm tra xong rồi");
+
+    // Verify WS pushed isGroupedUpdate: true for coalesced updates
+    const memberWsComments = pushedRealtime.filter(
+      e => e.userId === MEMBER_ID && e.payload.type === 'notification:new' && (e.payload.notification as InAppNotificationDto).type === 'card_comment',
+    );
+    expect(memberWsComments.map(e => e.payload.isGroupedUpdate)).toEqual([false, true, true]);
+
+    // t = 90s: 3rd distinct commenter (User D) comments -> "Admin User, Trần Thị B và 1 người khác..."
+    advanceSeconds(30);
+    await inAppNotificationService.notifyCardComment({
+      cardId: CARD_ID,
+      boardId: BOARD_ID,
+      commentId: randomUUID(),
+      cardTitle: 'Thiết kế giao diện Đăng nhập',
+      commentContent: 'Bổ sung thêm test case',
+      actorUserId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+      actorName: 'Lê Văn D',
+      recipientUserIds: [MEMBER_ID],
+    });
+    memberData = (await app.inject({
+      method: 'GET',
+      url: '/api/notifications',
+      headers: { authorization: `Bearer ${memberToken}` },
+    })).json().data;
+    expect(memberData.items[0].message).toBe("Admin User, Trần Thị B và 1 người khác đã bình luận trên thẻ 'Thiết kế giao diện Đăng nhập'");
+    expect(memberData.items[0].groupCount).toBe(4);
+
+    // t = 125s (> 2 minutes from t=0s createdAt, even though updatedAt was at t=90s): Fixed Window -> creates NEW notification
+    advanceSeconds(35);
+    await app.inject({
+      method: 'POST',
+      url: `/api/cards/${CARD_ID}/comments`,
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: { content: 'Bình luận sau 2 phút' },
+    });
+    memberData = (await app.inject({
+      method: 'GET',
+      url: '/api/notifications',
+      headers: { authorization: `Bearer ${memberToken}` },
+    })).json().data;
+    expect(memberData.unreadCount).toBe(3);
+    expect(memberData.items[0].message).toBe("Admin User đã bình luận trên thẻ 'Thiết kế giao diện Đăng nhập': Bình luận sau 2 phút");
+    expect(memberData.items[0].groupCount).toBe(1);
+
+    // Mark latest notification as read, then comment within 2 minutes -> must create NEW notification
+    await app.inject({
+      method: 'PATCH',
+      url: `/api/notifications/${memberData.items[0].id}/read`,
+      headers: { authorization: `Bearer ${memberToken}` },
+    });
+    advanceSeconds(15);
+    await app.inject({
+      method: 'POST',
+      url: `/api/cards/${CARD_ID}/comments`,
+      headers: { authorization: `Bearer ${userBToken}` },
+      payload: { content: 'Sau khi bạn đã đọc' },
+    });
+    memberData = (await app.inject({
+      method: 'GET',
+      url: '/api/notifications',
+      headers: { authorization: `Bearer ${memberToken}` },
+    })).json().data;
+    expect(memberData.unreadCount).toBe(3);
+    expect(memberData.items[0].message).toBe("Trần Thị B đã bình luận trên thẻ 'Thiết kế giao diện Đăng nhập': Sau khi bạn đã đọc");
+
+    await app.close();
+  });
+
+  it('does not coalesce an assigned user into card_comment when they were already @mentioned on that comment', async () => {
+    const { app, adminToken, userBToken } = await setupPbi048App();
+
+    await app.inject({
+      method: 'POST',
+      url: `/api/cards/${CARD_ID}/assignees`,
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: { userIds: [USER_B_ID] },
+    });
+
+    await app.inject({
+      method: 'POST',
+      url: `/api/cards/${CARD_ID}/comments`,
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: {
+        content: 'Nhờ @Trần Thị B duyệt giúp',
+        mentions: [{ userId: USER_B_ID, start: 4, end: 15 }],
+      },
+    });
+
+    const userBNotifs = (await app.inject({
+      method: 'GET',
+      url: '/api/notifications',
+      headers: { authorization: `Bearer ${userBToken}` },
+    })).json().data;
+
+    expect(userBNotifs.unreadCount).toBe(2); // 1 card_assigned + 1 comment_mention (NO duplicate card_comment)
+    expect(userBNotifs.items.map((i: InAppNotificationDto) => i.type)).toEqual([
+      'comment_mention',
+      'card_assigned',
+    ]);
+
+    await app.close();
+  });
+
+  it('executes Postgres transaction lock and update inside upsertCoalescedComment and rolls back on failure', async () => {
+    const now = new Date('2026-11-24T10:01:00.000Z');
+    const createdAt = '2026-11-24T10:00:00.000Z';
+    const existingId = randomUUID();
+    const clientQuery = vi.fn()
+      .mockResolvedValueOnce({ rows: [] }) // BEGIN
+      .mockResolvedValueOnce({ rows: [] }) // pg_advisory_xact_lock
+      .mockResolvedValueOnce({ rows: [] }) // dedupe check
+      .mockResolvedValueOnce({
+        rows: [{
+          id: existingId,
+          user_id: MEMBER_ID,
+          actor_user_id: ADMIN_ID,
+          type: 'card_comment',
+          title: 'Bình luận mới trên thẻ',
+          message: 'old',
+          board_id: BOARD_ID,
+          card_id: CARD_ID,
+          comment_id: COMMENT_1,
+          is_read: false,
+          read_at: null,
+          created_at: createdAt,
+          updated_at: createdAt,
+          group_count: 1,
+          group_actors: [{ id: ADMIN_ID, name: 'Admin User' }],
+        }],
+      })
+      .mockResolvedValueOnce({
+        rows: [{
+          id: existingId,
+          user_id: MEMBER_ID,
+          actor_user_id: USER_B_ID,
+          type: 'card_comment',
+          title: 'Bình luận mới trên thẻ',
+          message: "Admin User và Trần Thị B đã bình luận (2 bình luận) trên thẻ 'Card X'",
+          board_id: BOARD_ID,
+          card_id: CARD_ID,
+          comment_id: COMMENT_2,
+          is_read: false,
+          read_at: null,
+          created_at: createdAt,
+          updated_at: now.toISOString(),
+          group_count: 2,
+        }],
+      })
+      .mockResolvedValueOnce({ rows: [] }); // COMMIT
+
+    const release = vi.fn();
+    const pgRepo = createInAppNotificationRepository({
+      query: vi.fn(),
+      connect: vi.fn().mockResolvedValue({ query: clientQuery, release }),
+    } as never);
+
+    const res = await pgRepo.upsertCoalescedComment({
+      userId: MEMBER_ID,
+      actorUserId: USER_B_ID,
+      actorName: 'Trần Thị B',
+      boardId: BOARD_ID,
+      cardId: CARD_ID,
+      cardTitle: 'Card X',
+      commentId: COMMENT_2,
+      commentContent: 'Hi',
+      dedupeKey: `inapp:comment-event:${COMMENT_2}:${MEMBER_ID}`,
+      now,
+      windowMs: 120_000,
+    });
+
+    expect(res?.isGroupedUpdate).toBe(true);
+    expect(res?.notification.groupCount).toBe(2);
+    expect(clientQuery.mock.calls.map(c => c[0])).toEqual([
+      'BEGIN',
+      'SELECT pg_advisory_xact_lock(hashtext($1))',
+      'SELECT 1 AS exists FROM notifications WHERE dedupe_key = $1 LIMIT 1',
+      expect.stringContaining('FOR UPDATE'),
+      expect.stringContaining('UPDATE notifications'),
+      'COMMIT',
+    ]);
+    expect(release).toHaveBeenCalledOnce();
+
+    // Error triggers ROLLBACK and still releases client
+    const failingQuery = vi.fn()
+      .mockResolvedValueOnce({ rows: [] }) // BEGIN
+      .mockRejectedValueOnce(new Error('lock failed'))
+      .mockResolvedValueOnce({ rows: [] }); // ROLLBACK
+    const failingRelease = vi.fn();
+    const failingRepo = createInAppNotificationRepository({
+      query: vi.fn(),
+      connect: vi.fn().mockResolvedValue({ query: failingQuery, release: failingRelease }),
+    } as never);
+
+    await expect(failingRepo.upsertCoalescedComment({
+      userId: MEMBER_ID,
+      actorUserId: USER_B_ID,
+      actorName: 'Trần Thị B',
+      boardId: BOARD_ID,
+      cardId: CARD_ID,
+      cardTitle: 'Card X',
+      commentId: COMMENT_2,
+      commentContent: 'Hi',
+      dedupeKey: `inapp:comment-event:${COMMENT_2}:${MEMBER_ID}`,
+      now,
+      windowMs: 120_000,
+    })).rejects.toThrow('lock failed');
+    expect(failingQuery).toHaveBeenCalledWith('ROLLBACK');
+    expect(failingRelease).toHaveBeenCalledOnce();
   });
 });
