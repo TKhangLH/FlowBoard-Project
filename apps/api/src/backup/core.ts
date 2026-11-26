@@ -33,7 +33,9 @@ export function config(env: NodeJS.ProcessEnv) {
 }
 export type BackupConfig = ReturnType<typeof config>;
 export function objectKey(prefix: string, environment: string, date: Date, run: string, attempt: string) {
-  return `${prefix}flowboard_${environment}_${date.toISOString().replace('.000Z', 'Z').replaceAll(':', '-')}_run-${run}_attempt-${attempt}.dump`;
+  // Truncate only the filename timestamp; keep the caller's Date unchanged.
+  // Run/attempt disambiguate concurrent runs; storage refuses differing bytes at an existing key.
+  return `${prefix}flowboard_${environment}_${date.toISOString().replace(/\.\d{3}Z$/, 'Z').replaceAll(':', '-')}_run-${run}_attempt-${attempt}.dump`;
 }
 export function retention(keys: string[], prefix: string, environment: string, count: number) {
   if (!Number.isSafeInteger(count) || count < 1 || !prefix.endsWith('/') || !['prod', 'staging'].includes(environment)) throw new BackupError('RETENTION_CONFIG');
