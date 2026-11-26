@@ -19,6 +19,17 @@ describe('backup contract', () => {
       expect(() => config({ ...fakeEnv(), ...changes })).toThrow();
     }
   });
+  it.each([
+    ['BACKUP_DB_URL', 'postgresql://fake:synthetic#password@localhost/fake'],
+    ['BACKUP_STORAGE_ENDPOINT', 'https://[invalid-synthetic-host'],
+  ])('reports a malformed %s without logging its value', (key, value) => {
+    expect.assertions(1);
+    try {
+      config({ ...fakeEnv(), [key]: value });
+    } catch (error) {
+      expect(safeFailure('CONFIGURATION', error)).toBe(`FAILED CONFIGURATION INVALID_${key}`);
+    }
+  });
   const key = (day: number, run = '12') => objectKey('db/staging/', 'staging', new Date(`2026-11-${String(day).padStart(2, '0')}T02:17:00Z`), run, '1');
   it('includes attempt in deterministic UTC key', () => expect(key(25)).toBe('db/staging/flowboard_staging_2026-11-25T02-17-00Z_run-12_attempt-1.dump'));
   it.each([0, 1, 2, 3, 4, 7])('retains newest three of %i', count => {
