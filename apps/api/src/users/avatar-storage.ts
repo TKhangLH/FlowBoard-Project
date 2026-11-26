@@ -3,6 +3,11 @@ import { AVATAR_MAX_BYTES, type SupportedAvatarMime } from './avatar.js';
 
 export const AVATAR_STORAGE_UNAVAILABLE_MESSAGE = 'Không thể lưu ảnh đại diện. Vui lòng thử lại sau.';
 export const DEFAULT_AVATAR_BUCKET = 'avatars';
+export const REQUIRED_AVATAR_MIME_TYPES: readonly SupportedAvatarMime[] = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+];
 
 const AVATAR_MIME_EXTENSIONS: Record<SupportedAvatarMime, 'jpg' | 'png' | 'webp'> = {
   'image/jpeg': 'jpg',
@@ -30,11 +35,16 @@ export interface AvatarUploadInput {
 }
 
 export interface AvatarStorage {
+  isManagedUrl(url: string): boolean;
   upload(input: AvatarUploadInput): Promise<{ url: string }>;
   deleteByUrl(url: string): Promise<void>;
 }
 
 export class DataUrlAvatarStorage implements AvatarStorage {
+  isManagedUrl(_url: string): boolean {
+    return false;
+  }
+
   async upload({ buffer, mimeType }: AvatarUploadInput): Promise<{ url: string }> {
     return { url: `data:${mimeType};base64,${buffer.toString('base64')}` };
   }
@@ -93,6 +103,13 @@ async function readJsonObject(response: Response): Promise<Record<string, unknow
   }
 }
 
+function isMimeAllowed(allowedList: readonly string[], target: SupportedAvatarMime): boolean {
+  return allowedList.some(entry => {
+    const normalized = entry.trim().toLowerCase();
+    return normalized === target || normalized === 'image/*' || normalized === '*/*';
+  });
+}
+
 export class SupabaseAvatarStorage implements AvatarStorage {
   private readonly originUrl: string;
   private readonly publicPrefix: string;
@@ -134,13 +151,53 @@ export class SupabaseAvatarStorage implements AvatarStorage {
     }
   }
 
+  private assertCompatibleBucketConfig(data: Record<string, unknown> | null): void {
+    if (!data) {
+      throw new Error(`Invalid Supabase avatar bucket '${this.bucket}' configuration: bucket metadata is invalid`);
+    }
+
+    const issues: string[] = [];
+
+    if (data.public !== true) {
+      issues.push('public must be true');
+    }
+
+    const fileSizeLimit = data.file_size_limit;
+    if (fileSizeLimit !== null && fileSizeLimit !== undefined) {
+      if (typeof fileSizeLimit !== 'number' || !Number.isFinite(fileSizeLimit) || fileSizeLimit < AVATAR_MAX_BYTES) {
+        issues.push(
+          `file_size_limit (${String(fileSizeLimit)}) must be unset (null) or at least ${AVATAR_MAX_BYTES} bytes (2 MiB)`,
+        );
+      }
+    }
+
+    const allowedMimeTypes = data.allowed_mime_types;
+    if (allowedMimeTypes !== null && allowedMimeTypes !== undefined) {
+      if (!Array.isArray(allowedMimeTypes) || allowedMimeTypes.some(item => typeof item !== 'string')) {
+        issues.push(
+          `allowed_mime_types must be unset (null) or include ${REQUIRED_AVATAR_MIME_TYPES.join(', ')}`,
+        );
+      } else {
+        const missing = REQUIRED_AVATAR_MIME_TYPES.filter(
+          mime => !isMimeAllowed(allowedMimeTypes as string[], mime),
+        );
+        if (missing.length > 0) {
+          issues.push(
+            `allowed_mime_types is missing required formats: ${missing.join(', ')} (must allow ${REQUIRED_AVATAR_MIME_TYPES.join(', ')} or be unset)`,
+          );
+        }
+      }
+    }
+
+    if (issues.length > 0) {
+      throw new Error(`Invalid Supabase avatar bucket '${this.bucket}' configuration: ${issues.join('; ')}`);
+    }
+  }
+
   async initialize(): Promise<void> {
     const existing = await this.rawRequest(`bucket/${this.bucket}`);
     if (existing.ok) {
-      const data = await readJsonObject(existing);
-      if (data?.public !== true) {
-        throw new Error('Avatar bucket must be public');
-      }
+      this.assertCompatibleBucketConfig(await readJsonObject(existing));
       return;
     }
 
@@ -153,15 +210,18 @@ export class SupabaseAvatarStorage implements AvatarStorage {
           name: this.bucket,
           public: true,
           file_size_limit: AVATAR_MAX_BYTES,
-          allowed_mime_types: ['image/jpeg', 'image/png', 'image/webp'],
+          allowed_mime_types: [...REQUIRED_AVATAR_MIME_TYPES],
         }),
       });
       if (created.ok) return;
 
       if (created.status === 409) {
         const recheck = await this.rawRequest(`bucket/${this.bucket}`);
-        const data = recheck.ok ? await readJsonObject(recheck) : null;
-        if (recheck.ok && data?.public === true) return;
+        if (!recheck.ok) {
+          throw new Error('Failed to verify Supabase avatar bucket after creation conflict');
+        }
+        this.assertCompatibleBucketConfig(await readJsonObject(recheck));
+        return;
       }
       throw new Error('Failed to initialize Supabase avatar bucket');
     }
@@ -173,6 +233,10 @@ export class SupabaseAvatarStorage implements AvatarStorage {
     if (!url.startsWith(this.publicPrefix)) return null;
     const key = url.slice(this.publicPrefix.length);
     return MANAGED_KEY_PATTERN.test(key) ? key : null;
+  }
+
+  isManagedUrl(url: string): boolean {
+    return this.extractManagedKey(url) !== null;
   }
 
   async upload({ userId, buffer, mimeType }: AvatarUploadInput): Promise<{ url: string }> {

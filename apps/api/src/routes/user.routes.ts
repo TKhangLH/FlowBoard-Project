@@ -240,6 +240,24 @@ export async function userRoutes(
   app.post('/api/users/me/change-password', handleChangePassword);
 
   // 4. Upload avatar (<= 2MB, JPG / PNG / WEBP)
+  const drainAvatarCleanup = async (avatarUrl: string) => {
+    if (!avatarStorage.isManagedUrl(avatarUrl)) return;
+    if (repo.cleanupAvatars) {
+      await repo.cleanupAvatars(url => avatarStorage.deleteByUrl(url), now(), 1, avatarUrl).catch(() => {});
+      return;
+    }
+    await avatarStorage.deleteByUrl(avatarUrl).catch(() => {});
+  };
+
+  const cleanupOrScheduleUploadedAvatar = async (avatarUrl: string) => {
+    if (!avatarStorage.isManagedUrl(avatarUrl)) return;
+    try {
+      await avatarStorage.deleteByUrl(avatarUrl);
+    } catch {
+      await repo.scheduleAvatarCleanup?.(avatarUrl, now()).catch(() => {});
+    }
+  };
+
   app.post('/api/users/me/avatar', { bodyLimit: 3 * 1024 * 1024 }, async (request, reply) => {
     const userId = request.userId;
     if (!userId) throw new UserProfileError(401, 'Yêu cầu đăng nhập.');
@@ -275,21 +293,26 @@ export async function userRoutes(
         if (!tx.updateProfile) {
           throw new Error('updateProfile is not implemented on transaction');
         }
+        const time = now();
         previousAvatarUrl = existing.avatarUrl ?? null;
-        return tx.updateProfile(userId, { avatarUrl: uploaded.url, now: now() });
+        const saved = await tx.updateProfile(userId, { avatarUrl: uploaded.url, now: time });
+        if (saved && previousAvatarUrl && previousAvatarUrl !== uploaded.url && avatarStorage.isManagedUrl(previousAvatarUrl)) {
+          await tx.enqueueAvatarCleanup?.(previousAvatarUrl, time);
+        }
+        return saved;
       });
     } catch (error) {
-      await avatarStorage.deleteByUrl(uploaded.url).catch(() => {});
+      await cleanupOrScheduleUploadedAvatar(uploaded.url);
       throw error;
     }
 
     if (!updated) {
-      await avatarStorage.deleteByUrl(uploaded.url).catch(() => {});
+      await cleanupOrScheduleUploadedAvatar(uploaded.url);
       throw new UserProfileError(404, USER_PROFILE_MESSAGES.USER_NOT_FOUND);
     }
 
     if (previousAvatarUrl && previousAvatarUrl !== uploaded.url) {
-      await avatarStorage.deleteByUrl(previousAvatarUrl).catch(() => {});
+      await drainAvatarCleanup(previousAvatarUrl);
     }
 
     return reply.code(200).send({
@@ -310,14 +333,19 @@ export async function userRoutes(
       if (!tx.updateProfile) {
         throw new Error('updateProfile is not implemented on transaction');
       }
+      const time = now();
       previousAvatarUrl = existing.avatarUrl ?? null;
-      return tx.updateProfile(userId, { avatarUrl: null, now: now() });
+      const saved = await tx.updateProfile(userId, { avatarUrl: null, now: time });
+      if (saved && previousAvatarUrl && avatarStorage.isManagedUrl(previousAvatarUrl)) {
+        await tx.enqueueAvatarCleanup?.(previousAvatarUrl, time);
+      }
+      return saved;
     });
 
     if (!updated) throw new UserProfileError(404, USER_PROFILE_MESSAGES.USER_NOT_FOUND);
 
     if (previousAvatarUrl) {
-      await avatarStorage.deleteByUrl(previousAvatarUrl).catch(() => {});
+      await drainAvatarCleanup(previousAvatarUrl);
     }
 
     return reply.code(200).send({

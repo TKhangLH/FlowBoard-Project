@@ -4,6 +4,7 @@ import { createAttachmentRepository } from './src/attachments/repository.js';
 import { createAttachmentService } from './src/attachments/service.js';
 import { LocalStorageProvider, SupabaseStorageProvider, readStorageConfig } from './src/attachments/storage.js';
 import { DataUrlAvatarStorage, SupabaseAvatarStorage, readAvatarStorageConfig } from './src/users/avatar-storage.js';
+import { attachAvatarCleanup } from './src/users/avatar-cleanup-runtime.js';
 import { attachAttachmentCleanup } from './src/attachments/runtime.js';
 import { config as loadEnv } from 'dotenv';
 import { resolve } from 'node:path';
@@ -137,8 +138,9 @@ async function start() {
       });
     });
     app.addHook('onClose', async () => { dueSoonJob?.stop(); await cleanup?.stop(); await resetCleanup?.stop(); await pool.end(); });
-    // Fastify onClose hooks run in reverse registration order: drain email before Pool.end().
+    // Fastify onClose hooks run in reverse registration order: drain email & storage cleanup before Pool.end().
     attachAttachmentCleanup(app, attachmentService);
+    attachAvatarCleanup(app, { repo, avatarStorage });
     attachEmailRuntime(app, pool, emailConfig, emailNotificationRepo.canDeliverNotification);
     for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => { void app.close(); });
     await app.listen({ port: config.port, host: '0.0.0.0' });
