@@ -80,6 +80,7 @@ jobs:
 
   deploy-staging:
     name: Deploy Staging (Render BE & Vercel FE)
+    environment: staging
     needs: [backend-ci, frontend-ci]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
