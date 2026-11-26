@@ -39,6 +39,13 @@ export class SupabaseBackupStorage implements BackupStorage {
     const data = await (await this.request(`bucket/${this.bucket}`)).json();
     if (data.public !== false) throw new BackupError('PRIVATE_BUCKET_REQUIRED');
   }
+  // Read-only PBI-036 access; uses the same scoped private routes and retry policy.
+  async readManifest(key: string): Promise<unknown> {
+    return (await this.request(this.objectPath(key + markerSuffix))).json();
+  }
+  async download(key: string): Promise<Buffer> {
+    return Buffer.from(await (await this.request(this.objectPath(key))).arrayBuffer());
+  }
   async upload(key: string, bytes: Buffer) {
     this.owned(key);
     await retry(async () => {
