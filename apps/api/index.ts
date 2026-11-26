@@ -3,6 +3,7 @@ import { assertSearchDatabaseReady, createSearchRepository } from './src/search/
 import { createAttachmentRepository } from './src/attachments/repository.js';
 import { createAttachmentService } from './src/attachments/service.js';
 import { LocalStorageProvider, SupabaseStorageProvider, readStorageConfig } from './src/attachments/storage.js';
+import { DataUrlAvatarStorage, SupabaseAvatarStorage, readAvatarStorageConfig } from './src/users/avatar-storage.js';
 import { attachAttachmentCleanup } from './src/attachments/runtime.js';
 import { config as loadEnv } from 'dotenv';
 import { resolve } from 'node:path';
@@ -51,6 +52,11 @@ async function start() {
     ? new LocalStorageProvider(storageConfig.directory, storageConfig.baseUrl)
     : new SupabaseStorageProvider(storageConfig.supabaseUrl!, storageConfig.serviceRoleKey!, storageConfig.bucket!);
   if (attachmentStorage instanceof SupabaseStorageProvider) await attachmentStorage.initialize();
+  const avatarStorageConfig = readAvatarStorageConfig(process.env);
+  const avatarStorage = avatarStorageConfig.provider === 'supabase'
+    ? new SupabaseAvatarStorage(avatarStorageConfig.supabaseUrl!, avatarStorageConfig.serviceRoleKey!, avatarStorageConfig.bucket)
+    : new DataUrlAvatarStorage();
+  if (avatarStorage instanceof SupabaseAvatarStorage) await avatarStorage.initialize();
   const pool = new pg.Pool({ connectionString: config.databaseUrl, connectionTimeoutMillis: 5000 });
   pool.on('error', () => console.error('Database connection failed (details withheld)'));
   try {
@@ -92,6 +98,7 @@ async function start() {
       config,
       attachmentService,
       localAttachmentStorage: attachmentStorage instanceof LocalStorageProvider ? attachmentStorage : undefined,
+      avatarStorage,
       repo,
       invitationService: createInvitationService(pool, emailConfig),
       passwordResetRepo: createPasswordResetRepository(pool, emailConfig),
