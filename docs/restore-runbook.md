@@ -1,5 +1,224 @@
 # PBI-036 — Diễn tập khôi phục PostgreSQL
 
+## Giai đoạn 2 — Storage read-only preflight riêng
+
+**BLOCKED đối với Storage thật.** Code và kiểm thử mock được thực hiện trong giai
+đoạn này; không dùng kết quả mock để chứng minh project, bucket hoặc quyền token
+trên dịch vụ thật. Chưa có bằng chứng Lead xác nhận credential/scope và kênh cấp
+token. Không gọi Supabase để thử credential khi gate chưa đủ.
+
+Kiểm thử giai đoạn 2: 59 test mới PASS; tổng restore unit/mock 130 PASS và backup
+compatibility 93 PASS trong regression cuối. Backend regression 1.155 PASS,
+144 SKIP (integration cần opt-in không được tính PASS). Typecheck, build, scripts
+compile và lint exit 0; lint chỉ còn 7 warning có sẵn. Diff whitespace check PASS.
+TDD đã ghi nhận RED khi thiếu module và RED khi manifest đổi sau discovery vẫn
+tải archive; implementation GREEN mà không sửa assertion cũ. Các HTTP và tiến
+trình pg_restore trong test giai đoạn 2 đều là mock; không gọi Storage thật, không
+tải backup thật, không Restore, không migration hoặc khởi động database.
+
+Entrypoint riêng là `scripts/preflight-pbi036-storage.ts`, không import `pg`,
+ứng dụng/API smoke, adapter DB, migrator hoặc restore runner. Không nạp `.env`.
+Parent tạo child environment mới bằng `preflightEnvironment`; chỉ truyền runtime
+PATH/SystemRoot/WINDIR/TEMP/TMP, sáu biến Storage bên dưới, guard encryption và
+các biến evidence/công cụ preflight. Không đọc hoặc chuyển tiếp DATABASE_URL,
+AUTH_TEST_DATABASE_URL, BACKUP_DB_URL, cờ shared DB, token attachments, thông tin
+đăng nhập smoke, NODE_OPTIONS, NODE_PATH hoặc libpq defaults. Operator phải khởi
+chạy từ shell tin cậy, không dùng --env-file/dotenv hay preload qua NODE_OPTIONS.
+
+| Biến | Contract cấu hình preflight |
+| --- | --- |
+| BACKUP_STORAGE_ENDPOINT | HTTPS origin đúng project ref `uqmlelsmgadoxhnxgcck`; không userinfo, query, hash hoặc path phụ |
+| BACKUP_STORAGE_BUCKET | `flowboard-db-backups` |
+| BACKUP_STORAGE_PREFIX | `database-backups`, chưa nối environment |
+| BACKUP_ENVIRONMENT | `staging`; prefix thực tế `database-backups/staging/` |
+| BACKUP_STORAGE_TOKEN | Credential riêng đã được Lead duyệt cho metadata/list/read; không alias từ attachments/Production |
+| ATTACHMENT_BUCKET | Chỉ dùng kiểm tra khác bucket backup |
+| BACKUP_ENCRYPTION_KEY_REF | Phải unset/empty; encrypted archive chưa hỗ trợ |
+| PBI036_PREFLIGHT_PG_BIN | Thư mục công cụ pg_restore 18 tin cậy, dùng để đọc TOC local |
+| PBI036_STORAGE_PROJECT_APPROVAL_REF | Tham chiếu evidence Lead đã đối chiếu project name FlowBoard-Staging và project ref/endpoint |
+| PBI036_STORAGE_CREDENTIAL_APPROVAL_REF | Tham chiếu review credential identity + ACL/RLS/grants, chỉ metadata/list/read cho bucket/prefix này |
+| PBI036_STORAGE_PRIVATE_BUCKET_APPROVAL_REF | Evidence operator đã xác nhận bucket private trước kết nối; API metadata còn kiểm tra lại khi đọc thật |
+| PBI036_STORAGE_SECURE_DELIVERY_REF | Evidence token được cấp qua kênh bảo mật, không chứa token trong ref |
+| PBI036_STORAGE_NETWORK_APPROVAL_REF | Phê duyệt riêng cho lần đọc thật; không cần cho kiểm tra readiness offline |
+
+Các ref là **attestation của operator tới evidence đã được review**, không phải
+xác minh ACL tự động hoặc proof bằng mật mã. Không điền placeholder/giá trị tùy ý
+để vượt gate. Operator/Lead phải review nội dung evidence bên ngoài chương trình;
+thiếu evidence, credential có scope chưa rõ hoặc có quyền ghi/xóa chưa được review
+thì giữ UNVERIFIED/BLOCKED. Không suy luận quyền từ token shape/JWT role hoặc từ
+GET/list thành công. Không thử upload/update/delete để xác minh quyền. Không ghi
+token, ref nhạy cảm hoặc secret vào command line, repo, log hay báo cáo.
+
+### Quy trình và giới hạn HTTP
+
+1. Cấp riêng các biến được duyệt qua process environment/secret manager. Không
+   source root `.env`. Mặc định entrypoint kiểm tra config/evidence offline:
+
+   ```powershell
+   pnpm --filter @flowboard/api preflight:pbi036:storage --check-config
+   ```
+
+   `READY_FOR_REAL_STORAGE_PREFLIGHT` chỉ nghĩa cấu hình và attestation đã đủ về
+   mặt cấu trúc; chưa có HTTP, chưa chứng minh bucket thực tế, credential scope,
+   quyền object read hay archive hợp lệ. Thiếu config/gate thì BLOCKED.
+2. Báo readiness và chờ người dùng phê duyệt đọc thật. Chỉ sau đó mới cấp network
+   approval ref và dùng mode `--read-storage`; không tự chuyển mode. Giai đoạn
+   triển khai hiện tại không chạy mode này và không tải backup thật.
+3. Trong read mode, `guardedStorageFetch` chặn mọi method/URL/body ngoài allowlist,
+   trước gọi network. Chỉ GET metadata `/storage/v1/bucket/flowboard-db-backups`,
+   POST đúng `/storage/v1/object/list/flowboard-db-backups` với prefix chính xác,
+   limit 100/offset hợp lệ/sortBy name asc, GET marker/archive và HEAD archive có
+   key hợp lệ PBI-004 trong đúng prefix. POST khác, PUT/PATCH/DELETE, URL có query,
+   signed URL, object ngoài prefix, route khác và header ghi/override đều bị chặn.
+   Redirect bị từ chối. Không có method upload/update/upsert/remove/retention cleanup
+   trong API preflight. Adapter PBI-004 được giữ nguyên, chỉ các method đọc được gọi.
+4. GET bucket phải trả public=false trước list. Adapter list hết các trang rồi
+   nhận các archive có marker v1 verified, sort theo quy tắc PBI-004 (timestamp,
+   run ID, attempt dạng số). Không tự đổi sang backup cũ khi marker, HEAD, download,
+   checksum hoặc inspection lỗi. Archive mới chưa có verified marker không được chọn.
+5. Đọc lại manifest của backup verified mới nhất, validate trước download để chặn
+   marker thay đổi sau discovery. Kiểm tra key/version/status/format/encryption,
+   archiveBytes và SHA-256. HEAD size phải khớp manifest; bytes tải về phải khớp
+   size và SHA-256 qua `checkArchive`. Không dùng ETag thay SHA-256. Scope tin cậy
+   vẫn phụ thuộc ACL bucket; checksum trong cùng bucket không phải chữ ký độc lập.
+6. Chỉ chấp nhận custom archive PGDMP, dùng pg_restore 18 --version/--list trên
+   file tạm private để kiểm tra TOC, major nguồn/dumper không vượt 18 và extension
+   đã hỗ trợ. Không --dbname, --clean, --create, SQL extraction/execution hoặc DB
+   connection. --list không chứng minh schema/data có thể restore thành công;
+   verification dữ liệu và auth thuộc giai đoạn Restore riêng.
+
+Giới hạn đọc: archive tối đa 256 MiB, manifest 256 KiB, page list 1 MiB, metadata
+bucket 64 KiB; vượt giới hạn thì chặn, không tự tăng. Stream cũng bị giới hạn khi
+không có Content-Length. Archive chỉ tồn tại trong memory và OS temp riêng
+flowboard-storage-preflight-*, file mode 0600/directory 0700 khi OS hỗ trợ. Inspector
+dùng environment runtime tối thiểu, timeout/maxBuffer hữu hạn. Cả inspection thành
+công/lỗi đều dọn file tạm sau kiểm tra canonical path. Cleanup lỗi là FAIL, cần
+operator xử lý theo data handling đã được duyệt; unlink không phải secure erase,
+Windows cần ACL/ổ đĩa phù hợp. Không ghi archive/SQL/user data vào report hoặc repo.
+
+### Mã lỗi và dừng an toàn
+
+Report chỉ gồm status/code từ allowlist, không có token, URI, signed URL, response
+body, object content hoặc raw pg_restore stderr. Process con cũng không được phép
+chuyển tiếp output ngoài envelope này. Chỉ PASS/ARCHIVE_VERIFIED chứng minh lượt
+đọc/kiểm tra archive đã hoàn tất; không đồng nghĩa SAFE TO RESTORE.
+
+| Mã | Ý nghĩa/hành động |
+| --- | --- |
+| CONFIGURATION / SOURCE_SCOPE | Thiếu/sai biến hoặc endpoint/bucket/prefix/env ngoài Staging; không HTTP |
+| APPROVAL_REQUIRED | Thiếu attestation/phê duyệt mạng; không HTTP, chờ Lead |
+| STORAGE_READ_ONLY | Request ngoài allowlist bị chặn trước network |
+| PRIVATE_BUCKET_REQUIRED | Bucket không private; dừng trước list/download |
+| HTTP_401 / HTTP_403 | Thiếu quyền/xác thực; không retry, không thử ghi và không tự thay token |
+| HTTP_404 / STORAGE_NETWORK | Thiếu object hoặc lỗi network; dừng, không fallback |
+| NO_BACKUP | Không có backup verified hợp lệ; không tạo backup mới để lấp evidence |
+| MARKER_INVALID / LIST_INVALID / LIST_LIMIT | Marker/list sai, trùng hoặc vượt giới hạn; dừng |
+| OBJECT_SIZE / ARCHIVE_SIZE / STORAGE_SIZE_LIMIT | Size HEAD/bytes/giới hạn không đạt; dừng |
+| ARCHIVE_CHECKSUM | SHA-256 không khớp; không bypass hoặc chọn bản cũ |
+| ARCHIVE_FORMAT / ARCHIVE_INSPECTION_FAILED | Container/TOC không hợp lệ; không Restore |
+| PG_VERSION_MISMATCH / EXTENSION_UNSUPPORTED | Tool/source/extension chưa hỗ trợ; review riêng |
+| CLEANUP_FAILED | Không chứng minh được cleanup; giữ FAIL và chờ operator |
+| INTERNAL / PROCESS_FAILED | Lỗi chưa phân loại; chỉ report mã an toàn, không in lỗi thô |
+
+Không tự thay config/token, tạo backup, sửa policy, chạy retention hoặc Restore khi
+lỗi. Chuyển sang Restore cần phê duyệt riêng sau real preflight PASS, evidence
+counts cùng snapshot theo AC03, tài khoản/business smoke được duyệt và một cluster
+PostgreSQL 18 disposable mới với guard/identity/empty database PASS. Module Storage
+preflight không thực hiện hoặc tự động kích hoạt bất kỳ bước chuyển tiếp nào.
+
+## Safety preparation — cấu hình riêng, không Restore thật
+
+Không nạp root `.env` vào launcher/CLI. Không chạy `pnpm dev`, `pnpm start`,
+`dotenv/config`, `--env-file` hoặc source toàn bộ file cấu hình để chuẩn bị Restore.
+Root `.env` chứa URL/cờ cho database dùng chung không phải cấu hình PBI-036.
+CLI backup và restore chỉ đọc process environment; `index.ts` của ứng dụng mới
+có đường nạp dotenv. Không gọi entrypoint ứng dụng trong bước chuẩn bị.
+
+Module `src/restore/config.ts` tạo child environment mới bằng allowlist:
+
+| Nhóm | Biến được truyền |
+| --- | --- |
+| Runtime tối thiểu | PATH, SystemRoot, WINDIR, TEMP, TMP |
+| Chỉ khi operator chọn storage drill | BACKUP_STORAGE_ENDPOINT, BACKUP_STORAGE_TOKEN, BACKUP_STORAGE_BUCKET, ATTACHMENT_BUCKET, BACKUP_STORAGE_PREFIX, BACKUP_ENVIRONMENT |
+| Smoke có tài khoản được duyệt | RESTORE_TEST_EMAIL, RESTORE_TEST_PASSWORD |
+| Guard encryption | BACKUP_ENCRYPTION_KEY_REF; nếu có giá trị thì chặn, chưa hỗ trợ |
+
+Không kế thừa DATABASE_URL, AUTH_TEST_DATABASE_URL, BACKUP_DB_URL, bất kỳ cờ
+ALLOW_SHARED_DB nào, libpq defaults, NODE_OPTIONS hoặc cấu hình proxy. Fixture
+mode và safety mode không truyền token Storage hay thông tin tài khoản thật.
+RESTORE_DB_URL, RESTORE_DISPOSABLE_ID, RESTORE_DATA_DIRECTORY và BACKUP_PG_BIN
+được launcher tự tạo cho CLI; không lấy từ cấu hình DB dùng chung. Không tự tạo
+alias từ token card-attachments hoặc sao chép Production credentials.
+
+Operator cấp riêng các biến Storage được duyệt qua process environment/secret
+manager, không lưu giá trị vào repo hay lệnh được ghi log. Với nguồn hiện tại,
+Lead cần xác nhận endpoint/project ref thuộc FlowBoard-Staging, bucket private
+flowboard-db-backups, prefix gốc database-backups và environment staging. Code
+tự ghép database-backups/staging/; không đưa environment vào prefix gốc hai lần.
+ATTACHMENT_BUCKET chỉ phục vụ guard bucket tách biệt. Không cần BACKUP_DB_URL,
+GITHUB_RUN_ID hoặc GITHUB_RUN_ATTEMPT để đọc backup.
+
+Quyền đọc thực tế và scope credential vẫn UNVERIFIED cho đến khi có evidence
+ACL/RLS được Lead duyệt. GET/list thành công không chứng minh không có quyền
+ghi/xóa; không thử upload/delete để kiểm tra quyền. Adapter PBI-004 không đổi;
+CLI PBI-036 chỉ cung cấp bốn phương thức initialize/verifiedKeys/readManifest/
+download cho runner. Đây là giới hạn đường gọi, không phải chứng minh quyền token.
+
+### Kiểm tra local không migration, không Storage
+
+```powershell
+pnpm --filter @flowboard/api test:pbi036:local 'C:/Program Files/PostgreSQL/18/bin' --safety-only
+```
+
+Safety mode chạy `restore.safety.postgres.test.ts`: tám test trên database trống,
+marker sai, đối tượng table/schema/function/type và data directory sai. Chỉ tạo
+DDL fixture tổng hợp trong cluster mới và dọn chính các đối tượng đó; không gọi
+migrator, không đọc file migration, không tải archive hay chạy pg_restore. Suite
+fixture đầy đủ ở mục 1 dùng migrator, nên không chạy khi phạm vi cấm migration.
+Không kết hợp --safety-only với --storage-drill.
+
+Trước tạo database, launcher kiểm tra tất cả công cụ PostgreSQL major 18, data
+directory canonical dưới OS temp riêng, PG_VERSION, postmaster.pid (PID, directory,
+port, loopback, trạng thái ready), process còn sống và executable đúng bộ PostgreSQL
+được chọn. Windows dùng Get-Process chỉ với PID mới và đối chiếu owner/address của
+listener bằng Get-NetTCPConnection; Linux đối chiếu /proc/PID/exe và socket inode
+trong /proc/PID/fd với /proc/net/tcp, tcp6. Cổng phải thuộc chính PID PostgreSQL,
+chỉ có listener 127.0.0.1; không chấp nhận proxy hoặc listener wildcard.
+OS khác hoặc không đọc được danh tính đều chặn. Sau đó đối chiếu server version 18,
+listen_addresses đúng 127.0.0.1, host/port, cluster name, role và thời điểm khởi động
+với PID file. Port 55432 bị chặn cả khi chọn port và khi nhận RESTORE_DB_URL.
+
+Guard Restore kiểm tra lại process/server, marker database và không có đối tượng
+người dùng trước pg_restore. Không chấp nhận cluster chỉ vì có tên hoặc port giống
+fixture. Cleanup chỉ stop cluster khi process và thư mục tạm được xác minh; nếu
+không chứng minh được thì giữ thư mục và báo lỗi, không stop PostgreSQL hiện có.
+Cluster với trust authentication chỉ phù hợp máy local được kiểm soát; không hỗ
+trợ tiến trình local không đáng tin cậy hoặc tài nguyên dùng chung.
+
+Launcher không chuyển tiếp raw stdout/stderr/log server của tiến trình con.
+Success chỉ xuất thông báo mode đã PASS và cleanup đã được xác nhận; failure chỉ
+xuất mã an toàn. Chi tiết report trực tiếp của CLI vẫn theo mục 6; không log secrets.
+Không diễn giải success fixture/safety thành quyền đọc Storage thật hoặc AC03 PASS.
+
+Lượt chuẩn bị ban đầu: unit restore 71/71 PASS; backend regression 1.096 PASS,
+144 SKIP (bao gồm 8 safety integration và 7 fixture integration cần opt-in).
+Typecheck/build/lint exit 0; lint có 7 warning có sẵn. Whitespace check PASS
+cho file tracked và file mới theo quy ước CRLF của repository. Integration safety
+trong sandbox exit 1; yêu cầu chạy
+ngoài sandbox bị từ chối, nên runtime process/cluster verification mới chưa được
+chứng minh và được ghi BLOCKED. Kiểm tra chỉ đọc không thấy thư mục tạm PBI-036
+hoặc postmaster.pid còn sót sau lần chạy thất bại. Không coi integration SKIP hoặc kết quả 7/7 cũ
+là evidence cho guard mới. Chưa chạy Storage thật hoặc Restore thật.
+
+Lượt tiếp theo đã được duyệt đúng một lệnh --safety-only ngoài sandbox: exit 0,
+8/8 safety integration PASS, cluster identity/listener ownership được guard xác
+minh và launcher xác nhận cleanup. Guard chứng minh server major 18; output tổng
+hợp không hiển thị minor nên không xác nhận riêng 18.6 từ output của lượt đó.
+Không chạy thêm lệnh sau integration trong lượt được duyệt; không kết nối Storage
+hoặc Supabase. Trạng thái BLOCKED ở đoạn trước là lịch sử của lần chạy sandbox,
+không phải kết quả integration mới nhất. Giai đoạn 2 chỉ chạy mock, không chạy lại
+cluster và không dùng kết quả local làm evidence quyền Storage thật.
+
 **BLOCKED — chưa hoàn thành, chưa READY FOR HANDOFF.** [Bảng đối chiếu AC và
 điều kiện gỡ chặn](pbi-036-gap-analysis.md) là căn cứ nghiệm thu hiện tại. JSON
 `status: PASS` của runner hiện có chỉ phản ánh kiểm tra kỹ thuật; chưa đủ AC03

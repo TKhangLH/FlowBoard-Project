@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import pg from 'pg';
 import { BackupError } from '../backup/core.js';
 import { archiveCounts, destination, tables, type Counts } from './core.js';
+import { verifyClusterProcess } from './identity.js';
 const exec = promisify(execFile);
 export class PostgresRestore {
   readonly pool: pg.Pool;
@@ -44,13 +45,18 @@ export class PostgresRestore {
     const root = await realpath(tmpdir()); const data = await realpath(this.dataDirectory);
     if (basename(data) !== 'data' || dirname(dirname(data)) !== root || !basename(dirname(data)).startsWith('flowboard-pbi036-')) throw new BackupError('UNSAFE_DESTINATION');
     try {
+      const processIdentity = await verifyClusterProcess(data, this.bin, Number(this.url.port));
       const row = (await this.pool.query(`SELECT current_database() AS db, current_user AS actor,
         current_setting('cluster_name') AS cluster, current_setting('data_directory') AS directory,
+        current_setting('server_version_num') AS version, current_setting('listen_addresses') AS listeners,
+        extract(epoch FROM pg_postmaster_start_time())::bigint AS started,
         host(inet_server_addr()) AS host, inet_server_port() AS port,
         shobj_description(oid, 'pg_database') AS marker FROM pg_database WHERE datname=current_database()`)).rows[0];
       const canonical = (p: string) => process.platform === 'win32' ? p.toLowerCase() : p;
       if (row.db !== this.url.pathname.slice(1) || row.actor !== 'flowboard_disposable' || row.cluster !== `flowboard_pbi036_${this.id}`
         || row.host !== '127.0.0.1' || row.port !== Number(this.url.port) || row.marker !== `pbi036:${this.id}`
+        || Math.floor(Number(row.version) / 10000) !== 18 || row.listeners !== '127.0.0.1'
+        || Math.abs(Number(row.started) - processIdentity.started) > 1
         || canonical(await realpath(row.directory)) !== canonical(data)) throw new BackupError('UNSAFE_DESTINATION');
       const objects = await this.pool.query(`SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
         WHERE n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname !~ '^pg_toast'

@@ -4,6 +4,8 @@ import { safeReport, destination } from './core.js';
 import { PostgresRestore } from './pg.js';
 import { runRestore } from './runner.js';
 import { apiSmoke } from './smoke.js';
+import { storageConfiguration } from './config.js';
+import type { RestoreStorage } from './runner.js';
 
 // No dotenv, source database connection, dump, upload, retention or delete.
 let pg: PostgresRestore | undefined;
@@ -14,15 +16,11 @@ try {
   };
   const uri = required('RESTORE_DB_URL'), id = required('RESTORE_DISPOSABLE_ID');
   destination(uri, id);
-  const endpoint = new URL(required('BACKUP_STORAGE_ENDPOINT'));
-  const bucket = required('BACKUP_STORAGE_BUCKET'), attachments = required('ATTACHMENT_BUCKET');
-  const prefix = required('BACKUP_STORAGE_PREFIX'), environment = required('BACKUP_ENVIRONMENT');
-  if (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password || endpoint.pathname !== '/' || endpoint.search || endpoint.hash
-    || !/^[a-zA-Z0-9_-]+$/.test(bucket) || bucket === attachments
-    || !/^[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/.test(prefix) || !['prod','staging'].includes(environment)
-    || env.BACKUP_ENCRYPTION_KEY_REF) throw new BackupError('CONFIGURATION');
-  const source = { prefix: `${prefix}/${environment}/`, environment };
-  const storage = new SupabaseBackupStorage(endpoint.origin, required('BACKUP_STORAGE_TOKEN'), bucket, source.prefix, environment);
+  const { endpoint, bucket, token, source } = storageConfiguration(env);
+  const adapter = new SupabaseBackupStorage(endpoint, token, bucket, source.prefix, source.environment);
+  // Expose only read methods. PBI004's write/retention contract remains unchanged.
+  const storage: RestoreStorage = { initialize: () => adapter.initialize(), verifiedKeys: () => adapter.verifiedKeys(),
+    readManifest: key => adapter.readManifest(key), download: key => adapter.download(key) };
   pg = new PostgresRestore(uri, id, required('RESTORE_DATA_DIRECTORY'), required('BACKUP_PG_BIN'));
   // Verify identity before reading any archive from storage.
   await pg.guard();

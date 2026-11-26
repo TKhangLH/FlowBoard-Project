@@ -20,7 +20,7 @@ export function destination(uri: string, id: string) {
   try {
     const u = new URL(uri);
     if (!/^[a-f0-9]{32}$/.test(id) || !['postgres:', 'postgresql:'].includes(u.protocol)
-      || u.hostname !== '127.0.0.1' || !u.port || u.username !== 'flowboard_disposable'
+      || u.hostname !== '127.0.0.1' || !u.port || u.port === '55432' || u.username !== 'flowboard_disposable'
       || u.pathname !== `/flowboard_restore_${id}` || u.search || u.hash) throw new Error();
     return u;
   } catch { throw new BackupError('UNSAFE_DESTINATION'); }
