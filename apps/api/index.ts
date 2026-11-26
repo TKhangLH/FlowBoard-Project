@@ -1,4 +1,5 @@
 import pg from 'pg';
+import { createSearchRepository } from './src/search/repository.js';
 import { createAttachmentRepository } from './src/attachments/repository.js';
 import { createAttachmentService } from './src/attachments/service.js';
 import { LocalStorageProvider, SupabaseStorageProvider, readStorageConfig } from './src/attachments/storage.js';
@@ -86,6 +87,7 @@ async function start() {
       inAppNotifications: inAppNotificationService,
     });
     const app = await buildApp({
+      searchRepo: createSearchRepository(pool),
       config,
       attachmentService,
       localAttachmentStorage: attachmentStorage instanceof LocalStorageProvider ? attachmentStorage : undefined,
