@@ -1,5 +1,5 @@
 import pg from 'pg';
-import { createSearchRepository } from './src/search/repository.js';
+import { assertSearchDatabaseReady, createSearchRepository } from './src/search/repository.js';
 import { createAttachmentRepository } from './src/attachments/repository.js';
 import { createAttachmentService } from './src/attachments/service.js';
 import { LocalStorageProvider, SupabaseStorageProvider, readStorageConfig } from './src/attachments/storage.js';
@@ -54,6 +54,7 @@ async function start() {
   const pool = new pg.Pool({ connectionString: config.databaseUrl, connectionTimeoutMillis: 5000 });
   pool.on('error', () => console.error('Database connection failed (details withheld)'));
   try {
+    await assertSearchDatabaseReady(pool);
     const repo = createRepository(pool);
     const attachmentService = createAttachmentService(createAttachmentRepository(pool), attachmentStorage, storageConfig.allowedMimes,
       () => console.error('Attachment storage cleanup deferred; retry scheduled (details withheld)'));

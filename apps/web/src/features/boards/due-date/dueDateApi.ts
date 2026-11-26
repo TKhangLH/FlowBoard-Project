@@ -1,9 +1,8 @@
 import { z } from 'zod'
 import { apiRequest, ApiError } from '../../../api'
-import { useAuthStore } from '../../auth/stores/useAuthStore'
+import { getApiAuthOptions } from '../../auth/stores/useAuthStore'
 import { isMockMode } from '../../../dataMode'
 import { mockDueDateId } from '../../../mock/dueDateIds'
-import { dueDateSessionRevision, setDueDateAccessToken } from './dueDateSession'
 
 const uuid = z.string().uuid()
 const utc = z.iso.datetime()
@@ -42,8 +41,7 @@ export const dueDateApi: DueDateAdapter = {
   async update(cardId, dueDate) {
     const id = uuid.parse(isMockMode() ? mockDueDateId(cardId) : cardId)
     const body = dueDateRequestSchema.parse({ dueDate })
-    const session = useAuthStore.getState()
-    const revision = dueDateSessionRevision()
+    const auth = getApiAuthOptions()
     const response = await apiRequest<unknown>(
       `/api/cards/${encodeURIComponent(id)}/due-date`,
       {
@@ -51,15 +49,9 @@ export const dueDateApi: DueDateAdapter = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       },
-      {
-        accessToken: session.token,
-        isSessionCurrent: () => revision === dueDateSessionRevision(),
-        refreshScope: `due-date:${revision}`,
-        onAccessToken: setDueDateAccessToken,
-        onUnauthorized: () => useAuthStore.setState({ user: null, token: null, isAuthenticated: false }),
-      },
+      auth,
     )
-    if (revision !== dueDateSessionRevision()) {
+    if (!auth.isSessionCurrent()) {
       throw new ApiError('Phiên đăng nhập đã thay đổi. Vui lòng thử lại.', 409, 'SESSION_CHANGED')
     }
     const parsed = dueDateResponseSchema.safeParse(response)

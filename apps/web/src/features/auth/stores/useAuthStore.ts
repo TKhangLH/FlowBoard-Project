@@ -6,6 +6,7 @@ import { AUTH_ERROR_CODES, AUTH_MESSAGES } from '../constants/auth.constants'
 import { apiRequest, ApiError, unwrapAuthResponse } from '../../../api'
 import { isMockMode } from '../../../dataMode'
 import { wsService } from '../../../shared/services/websocket'
+import { apiSessionRevision, trackApiSession } from '../apiSession'
 
 interface AuthSessionResponse {
   user: User
@@ -161,3 +162,14 @@ export const useAuthStore = create<AuthState>()(
     }
   )
 )
+
+trackApiSession(useAuthStore)
+
+export function getApiAuthOptions() {
+  const started = apiSessionRevision()
+  return {
+    accessToken: useAuthStore.getState().token,
+    isSessionCurrent: () => started === apiSessionRevision(),
+    onUnauthorized: () => useAuthStore.setState({ user: null, token: null, isAuthenticated: false }),
+  }
+}

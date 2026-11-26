@@ -1,6 +1,7 @@
 import { isMockMode } from './dataMode'
 import { mockApiRequest } from './mock/mockApi'
 import { getTabClientId } from './shared/utils/tabClientId'
+import { apiSessionRevision, currentApiAccessToken, publishApiAccessToken } from './features/auth/apiSession'
 
 const API_BASE_URL = (
   (import.meta as { env?: { VITE_API_URL?: string } }).env?.VITE_API_URL ?? ''
@@ -31,7 +32,6 @@ interface ApiRequestOptions {
   /** Alternate byte transport; the client still owns headers, session and 401 refresh. */
   transport?: (url: string, init: RequestInit) => Promise<Response>
   isSessionCurrent?: () => boolean
-  refreshScope?: unknown
   accessToken?: string | null
   onAccessToken?: (token: string) => void
   onUnauthorized?: () => void
@@ -48,15 +48,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
-const refreshRequests = new Map<unknown, Promise<string | null>>()
+const refreshRequests = new Map<number, Promise<string | null>>()
 
 // Keep Auth compatibility local; other callers own their data envelopes.
 export function unwrapAuthResponse(payload: unknown): unknown {
   return isRecord(payload) && 'data' in payload ? payload.data : payload
 }
 
-async function refreshAccessToken(scope?: unknown): Promise<string | null> {
-  let refreshRequest = refreshRequests.get(scope)
+async function refreshAccessToken(session: number): Promise<string | null> {
+  let refreshRequest = refreshRequests.get(session)
   if (!refreshRequest) {
     refreshRequest = fetch(resolveApiUrl('/api/auth/refresh'), {
       method: 'POST',
@@ -64,20 +64,20 @@ async function refreshAccessToken(scope?: unknown): Promise<string | null> {
     })
       .then(async (response) => {
         if (!response.ok) return null
-        const session = unwrapAuthResponse(await response.json())
+        const payload = unwrapAuthResponse(await response.json())
         if (
-          isRecord(session) &&
-          'accessToken' in session &&
-          typeof session.accessToken === 'string' && session.accessToken.length > 0
+          isRecord(payload) &&
+          typeof payload.accessToken === 'string' && payload.accessToken.length > 0
         ) {
-          return session.accessToken
+          publishApiAccessToken(session, payload.accessToken)
+          return payload.accessToken
         }
         throw new Error('API refresh response did not contain an access token.')
       })
       .finally(() => {
-        refreshRequests.delete(scope)
+        refreshRequests.delete(session)
       })
-    refreshRequests.set(scope, refreshRequest)
+    refreshRequests.set(session, refreshRequest)
   }
 
   return refreshRequest
@@ -121,8 +121,11 @@ export async function apiRequest<T>(
   init: RequestInit = {},
   options: ApiRequestOptions = {},
 ): Promise<T> {
+  const session = apiSessionRevision()
+  const tokenAtStart = currentApiAccessToken()
+  const canRefresh = options.refreshOnUnauthorized !== false
   const checkSession = () => {
-    if (options.isSessionCurrent && !options.isSessionCurrent()) {
+    if ((canRefresh && apiSessionRevision() !== session) || options.isSessionCurrent?.() === false) {
       throw new ApiError('Phiên đăng nhập đã thay đổi. Vui lòng thử lại.', 409, 'SESSION_CHANGED')
     }
   }
@@ -143,9 +146,14 @@ export async function apiRequest<T>(
 
   let response = await send(options.accessToken)
   checkSession()
-  if (response.status === 401 && options.refreshOnUnauthorized !== false) {
-    const refreshedToken = await refreshAccessToken(options.refreshScope)
+  if (response.status === 401 && canRefresh) {
+    init.signal?.throwIfAborted()
+    // A late 401 can arrive after another request already rotated the token.
+    const currentToken = currentApiAccessToken()
+    const refreshedToken = currentToken && currentToken !== tokenAtStart
+      ? currentToken : await refreshAccessToken(session)
     checkSession()
+    init.signal?.throwIfAborted()
     if (refreshedToken) {
       options.onAccessToken?.(refreshedToken)
       response = await send(refreshedToken)

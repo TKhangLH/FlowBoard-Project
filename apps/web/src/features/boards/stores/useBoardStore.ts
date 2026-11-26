@@ -30,7 +30,7 @@ import {
 } from '../schemas/cardSchema'
 import { isMockMode } from '../../../dataMode'
 import { apiRequest, ApiError } from '../../../api'
-import { useAuthStore } from '../../auth/stores/useAuthStore'
+import { getApiAuthOptions, useAuthStore } from '../../auth/stores/useAuthStore'
 import { canBoard, normalizeBoardRole } from '../../board-permissions'
 import { serverPositionSchema, sortBoardCards } from '../dnd/position'
 import { readActiveBoard } from '../archive/archiveApi'
@@ -828,15 +828,9 @@ export const useBoardStore = create<BoardState>()(
         const key = JSON.stringify([boardId, cardId])
         if (pendingRenames.has(key)) return { success: false, error: 'Đang lưu tên thẻ. Vui lòng chờ.' }
         pendingRenames.add(key)
-        const session = useAuthStore.getState()
-        let token = session.token
+        const auth = getApiAuthOptions()
         let stale = false
-        let refreshing = false
-        const isSessionCurrent = () => !stale && useAuthStore.getState().token === token
-        const stopAuth = useAuthStore.subscribe((state, previous) => {
-          if (state.user !== previous.user || state.isAuthenticated !== previous.isAuthenticated
-            || (!refreshing && state.token !== previous.token)) stale = true
-        })
+        const isSessionCurrent = () => !stale && auth.isSessionCurrent()
         const stopBoard = useBoardStore.subscribe((state, previous) => {
           const latest = state.boards.find(item => item.id === boardId)
           const currentCard = latest?.lists.flatMap(list => list.cards).find(item => item.id === cardId)
@@ -849,12 +843,7 @@ export const useBoardStore = create<BoardState>()(
             '/api/cards/' + encodeURIComponent(cardId),
             { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: parsed.data.title }) },
             {
-              accessToken: token, isSessionCurrent, refreshScope: session,
-              onAccessToken: value => {
-                refreshing = true
-                try { token = value; useAuthStore.setState({ token: value }) } finally { refreshing = false }
-              },
-              onUnauthorized: () => useAuthStore.setState({ user: null, token: null, isAuthenticated: false }),
+              ...auth, isSessionCurrent,
             },
           )
           if (!isSessionCurrent()) throw new ApiError('Thẻ, quyền hoặc phiên đăng nhập đã thay đổi. Vui lòng thử lại.', 409, 'STALE_RESPONSE')
@@ -877,7 +866,7 @@ export const useBoardStore = create<BoardState>()(
         } catch (error) {
           return { success: false, error: error instanceof ApiError ? error.message : getApiErrorMessage(error) }
         } finally {
-          stopAuth(); stopBoard(); pendingRenames.delete(key)
+          stopBoard(); pendingRenames.delete(key)
         }
       },
 

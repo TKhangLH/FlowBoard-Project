@@ -19,6 +19,7 @@ import { readMockBoardCovers } from '../attachments/attachmentFixture'
 import { attachmentSessionRevision } from '../attachments/attachmentSession'
 import { useBoardStore } from '../stores/useBoardStore'
 import { useBoardSocket } from '../hooks/useBoardSocket'
+import { searchMockId } from '../../search/mock/searchFixture'
 import '../board-controls.css'
 
 export interface KanbanBoardProps {
@@ -68,16 +69,24 @@ function KanbanBoardSession({ board, onBack }: KanbanBoardProps) {
   useEffect(() => {
     const handleUrlChange = () => {
       const cardIdFromUrl = new URLSearchParams(window.location.search).get('cardId')
-      if (cardIdFromUrl) {
-        setSelectedCardId(cardIdFromUrl)
-      }
+      setSelectedCardId(cardIdFromUrl)
     }
     window.addEventListener('popstate', handleUrlChange)
     return () => window.removeEventListener('popstate', handleUrlChange)
   }, [])
   const [managingLabels, setManagingLabels] = useState(false)
   const [openMenuListId, setOpenMenuListId] = useState<string | null>(null)
-  const selectedCard = board.lists.flatMap(list => list.cards).find(card => card.id === selectedCardId)
+  const selectedCard = board.lists.filter(list => !list.isArchived).flatMap(list => list.cards)
+    .find(card => !card.isArchived && (card.id === selectedCardId || (isMockMode() && searchMockId(card.id) === selectedCardId)))
+  const closeCard = () => {
+    setSelectedCardId(null)
+    const url = new URL(window.location.href)
+    if (url.searchParams.has('cardId')) {
+      url.searchParams.delete('cardId')
+      window.history.replaceState(null, '', `${url.pathname}${url.search}`)
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    }
+  }
   const normalizedRole = normalizeBoardRole(board.role)
   const canCreateList = canBoard(normalizedRole, 'list:create')
   const canUpdateList = canBoard(normalizedRole, 'list:update')
@@ -126,7 +135,7 @@ function KanbanBoardSession({ board, onBack }: KanbanBoardProps) {
     </div>
     </BoardDragDrop>
     {managingLabels && <LabelManagerModal key={board.id} board={board} onClose={() => setManagingLabels(false)} />}
-    {selectedCard && <CardDetailsModal key={`${board.id}:${selectedCard.id}`} board={board} card={selectedCard} onClose={() => setSelectedCardId(null)} />}
+    {selectedCard && <CardDetailsModal key={`${board.id}:${selectedCard.id}`} board={board} card={selectedCard} onClose={closeCard} />}
     </CardDetailsContext.Provider>
   )
 }

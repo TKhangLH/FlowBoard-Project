@@ -37,6 +37,9 @@ jobs:
       - name: Run API tests
         run: pnpm --filter @flowboard/api test
 
+      - name: Run PBI-047 PostgreSQL tests
+        run: pnpm --filter @flowboard/api test:pbi047:local -- "$(pg_config --bindir)"
+
       - name: Build API
         run: pnpm --filter @flowboard/api build
 
@@ -80,9 +83,31 @@ jobs:
     needs: [backend-ci, frontend-ci]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: false
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Apply PBI-047 migration to Staging
+        timeout-minutes: 2
+        env:
+          STAGING_MIGRATION_DATABASE_URL: ${{ secrets.STAGING_MIGRATION_DATABASE_URL }}
+          PGSSLMODE: verify-full
+          PGSSLROOTCERT: /etc/ssl/certs/ca-certificates.crt
+          PGCONNECT_TIMEOUT: '10'
+        run: |
+          if [ -z "$STAGING_MIGRATION_DATABASE_URL" ]; then
+            echo "::error::Configure STAGING_MIGRATION_DATABASE_URL before deploying Staging."
+            exit 1
+          fi
+          if ! psql --no-psqlrc --no-password --set=ON_ERROR_STOP=1 \
+            --dbname="$STAGING_MIGRATION_DATABASE_URL" \
+            --file=apps/api/drizzle/0015_global_search.sql >/dev/null 2>&1; then
+            echo "::error::PBI-047 migration failed. Check the Staging database connection and migration role permissions."
+            exit 1
+          fi
 
       - name: Trigger Render Staging Deploy Hook
         env:

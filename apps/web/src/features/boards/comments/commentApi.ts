@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { apiRequest, ApiError } from '../../../api'
-import { useAuthStore } from '../../auth/stores/useAuthStore'
+import { apiSessionRevision } from '../../auth/apiSession'
+import { getApiAuthOptions } from '../../auth/stores/useAuthStore'
 import { cardCommentSchema, commentRequestSchema, mentionSuggestionSchema, type MentionSelection, type MentionSuggestion, type CardCommentDto, type CommentDeleteResponseDto } from './comment'
 import { trimMentionDraft } from './mention'
 
@@ -12,43 +13,10 @@ function readData<T>(schema: z.ZodType<T>, response: unknown): T {
   return parsed.data.data
 }
 
-// A logout/login cycle must invalidate old requests even for the same user/token.
-// Refreshing this session's access token does not start a new session.
-let sessionRevision = 0
-export const getCommentSessionRevision = () => sessionRevision
-let refreshingToken = false
-useAuthStore.subscribe((state, previous) => {
-  if (state.user !== previous.user || state.isAuthenticated !== previous.isAuthenticated
-    || (!refreshingToken && state.token !== previous.token)) sessionRevision++
-})
-
-const authOptions = () => {
-  const state = useAuthStore.getState()
-  const revision = sessionRevision
-  return {
-    accessToken: state.token,
-    isSessionCurrent: () => revision === sessionRevision,
-    refreshScope: `comments:${revision}`,
-    onAccessToken: (nextToken: string) => {
-      refreshingToken = true
-      try {
-        useAuthStore.setState({ token: nextToken, isAuthenticated: true })
-      } finally {
-        refreshingToken = false
-      }
-    },
-    onUnauthorized: () => {
-      useAuthStore.setState({
-        user: null,
-        token: null,
-        isAuthenticated: false,
-      })
-    },
-  }
-}
+export const getCommentSessionRevision = apiSessionRevision
 
 async function requestComments(path: string, init: RequestInit): Promise<unknown> {
-  const options = authOptions()
+  const options = getApiAuthOptions()
   const response = await apiRequest<unknown>(path, init, options)
   // Parsing a successful body is asynchronous too; recheck before using its data.
   if (!options.isSessionCurrent()) {

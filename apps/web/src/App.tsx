@@ -10,6 +10,7 @@ import { InvitationDestination } from './features/invitations/InvitationDestinat
 import { captureInvitation, clearInvitation } from './features/invitations/invitationNavigation'
 import type { AcceptedInvitation } from './features/invitations/invitationApi'
 import { useWorkspaceStore } from './features/workspaces/stores/useWorkspaceStore'
+import { useBoardStore } from './features/boards/stores/useBoardStore'
 
 const showBoardPreview =
   import.meta.env.DEV && new URLSearchParams(window.location.search).get('preview') === 'boards'
@@ -29,11 +30,15 @@ function App() {
 
   useEffect(() => {
     const handlePopState = () => {
-      setLocation(readLocation())
+      // Workspace keeps an in-memory Board selection. Returning to its route
+      // must not resurrect the last direct Board destination.
+      const next = readLocation()
+      if (!next.path && path.startsWith('/boards/')) useBoardStore.getState().setCurrentBoardId(null)
+      setLocation(next)
     }
     window.addEventListener('popstate', handlePopState)
     return () => window.removeEventListener('popstate', handlePopState)
-  }, [])
+  }, [path])
 
   const handlePasswordReset = () => {
     window.history.replaceState(null, '', '/login')
@@ -63,7 +68,7 @@ function App() {
         ? <InvitationPage token={invitation.token} invalid={invitation.invalid} onAccepted={acceptInvitation}
             onCancel={() => { clearInvitation(); window.history.replaceState(null, '', '/'); setLocation(readLocation()); setInvitation(null) }} />
       : isAuthenticated && destination
-        ? <InvitationDestination key={`${destination[1]}:${destination[2]}:${destinationCardId ?? ''}`}
+        ? <InvitationDestination key={`${destination[1]}:${destination[2]}`}
             scope={{ type: destination[1].toLowerCase() === 'boards' ? 'board' : 'workspace', id: destination[2] }}
             cardId={destinationCardId} />
       : path === '/verify-email'

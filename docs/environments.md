@@ -39,11 +39,13 @@ Tạo 2 Web Services miễn phí trên Render:
 - `AUTH_COOKIE_SAME_SITE=none` *(bắt buộc khi Frontend trên `*.vercel.app` gọi sang Backend trên `*.onrender.com`)*
 - Nhóm biến Email (`EMAIL_ENV`, `EMAIL_APP_URL`, `EMAIL_PAYLOAD_KEY`, `MAIL_FROM`, `SMTP_*`, `MAIL_QUEUE_*`) theo `.env.example`
 
-### Chạy Drizzle Migration cho từng môi trường
-```powershell
-# Chạy từ apps/api với DATABASE_URL trỏ tới môi trường cần migrate
-pnpm --filter @flowboard/api run db:migrate
-```
+### Migration tìm kiếm trước khi phát hành
+
+- **Staging** áp dụng [0015_global_search.sql](../apps/api/drizzle/0015_global_search.sql) qua [quy trình CI/CD](ci-cd.md) trước khi gửi yêu cầu deploy.
+- **Production** áp dụng cùng file SQL qua quy trình migration được duyệt của môi trường sau khi có schema Board/List/Card và membership, trước khi deploy BE và FE.
+- **Local** áp dụng cùng file SQL lên PostgreSQL dev đã có schema Board/List/Card và membership trước khi khởi động BE.
+
+Khi BE khởi động, nó kiểm tra hàm chuẩn hóa bằng chính kết nối runtime. Role runtime cần `USAGE` trên `public` và schema cài `unaccent`, cùng `EXECUTE` trên hàm chuẩn hóa và `unaccent(regdictionary, text)`. Lệnh `db:migrate` chỉ đối chiếu schema nền local/test và bỏ qua file bổ sung này.
 
 ---
 

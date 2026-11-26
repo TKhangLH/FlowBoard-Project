@@ -11,10 +11,12 @@ import { createTokens } from '../src/tokens.js';
 import { config } from './helpers.js';
 import { requirePbi047Database } from './pbi047-disposable-guard.js';
 import { createCurrentTable } from './invitation.ddl.fixture.js';
-import { createSearchRepository } from '../src/search/repository.js';
+import { assertSearchDatabaseReady, createSearchRepository } from '../src/search/repository.js';
 import { createBoardRepository } from '../src/boards/board.repository.js';
 import { createBoardService } from '../src/boards/board.service.js';
 import { createWorkspaceRepository } from '../src/repository.js';
+import { createCardListReader } from '../src/cards/card-list.js';
+import { createCardPostgresRepository } from '../src/cards/card.repository.js';
 
 describe.skipIf(process.env.PBI047_ALLOW_DISPOSABLE !== 'true')('PBI-047 isolated PostgreSQL API', () => {
   let pool: pg.Pool; let app: FastifyInstance;
@@ -36,8 +38,11 @@ describe.skipIf(process.env.PBI047_ALLOW_DISPOSABLE !== 'true')('PBI-047 isolate
       '0005_gigantic_bucky', '0006_views_schema_and_indexes', '0009_board_archive', '0014_card_attachments']) {
       await pool.query(await readFile(new URL(`../drizzle/${migration}.sql`, import.meta.url), 'utf8'));
     }
+    await expect(assertSearchDatabaseReady(pool)).rejects.toThrow('Apply migration 0015');
     await pool.query(await readFile(new URL('../drizzle/0015_global_search.sql', import.meta.url), 'utf8'));
+    await assertSearchDatabaseReady(pool);
     app = await buildApp({ config: settings, repo: createRepository(pool), searchRepo: createSearchRepository(pool),
+      cardRepo: createCardPostgresRepository(pool), readCards: createCardListReader(pool),
       passwords: { hash: async () => 'synthetic', verify: async () => false } });
     await app.ready();
     token = (await createTokens(settings, () => new Date()).issue(actor)).accessToken;
@@ -59,6 +64,25 @@ describe.skipIf(process.env.PBI047_ALLOW_DISPOSABLE !== 'true')('PBI-047 isolate
   it('requires authentication before searching', async () => {
     expect((await call('q=task', '')).statusCode).toBe(401);
     expect((await call('q=task', 'invalid')).statusCode).toBe(401);
+  });
+  it('loads the full description of a Card found by its description', async () => {
+    const description = 'Khởi tạo dự án mẫu. '.repeat(15) + '\n\nNội dung cuối của mô tả.';
+    await pool.query('UPDATE cards SET description=$1 WHERE list_id=$2', [description, listIds[0]]);
+
+    const search = await call('q=khoi%20tao&type=card');
+    expect(search.statusCode).toBe(200);
+    const [hit] = search.json().data.items;
+    expect(hit).toMatchObject({ boardId: boardIds[0], listId: listIds[0], descriptionSnippet: description.slice(0, 200) });
+
+    const boardCards = `/api/boards/${hit.boardId}/cards?archived=false&groupBy=list`;
+    const headers = { authorization: `Bearer ${token}` };
+    const opened = await app.inject({ url: `${boardCards}&includeDescription=true`, headers });
+    expect(opened.statusCode).toBe(200);
+    expect(opened.json().data.cards).toEqual([expect.objectContaining({ id: hit.id, description })]);
+
+    const standard = await app.inject({ url: boardCards, headers });
+    expect(standard.statusCode).toBe(200);
+    expect(standard.json().data.cards[0]).not.toHaveProperty('description');
   });
   it('BDD 2/7: items, metadata and count exclude private and archived boards', async () => {
     const response = await call('q=task');
@@ -206,7 +230,7 @@ describe.skipIf(process.env.PBI047_ALLOW_DISPOSABLE !== 'true')('PBI-047 isolate
       await client.query('GRANT USAGE ON SCHEMA public, extensions TO pbi047_runtime');
       await client.query('GRANT EXECUTE ON FUNCTION public.flowboard_search_normalize(text), extensions.unaccent(regdictionary,text) TO pbi047_runtime');
       await client.query('SET LOCAL ROLE pbi047_runtime');
-      expect((await client.query("SELECT public.flowboard_search_normalize('ĐĂNG NHẬP') AS value")).rows[0].value).toBe('dang nhap');
+      await assertSearchDatabaseReady(client);
       await client.query('ROLLBACK');
     } finally { await client.query('ROLLBACK'); client.release(); }
   });
