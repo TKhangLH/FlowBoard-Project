@@ -3,6 +3,18 @@ import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type { SearchRepository, SearchResult } from './contracts.js';
 
+export async function assertSearchDatabaseReady(db: Pick<Pool, 'query'>): Promise<void> {
+  try {
+    const { rows } = await db.query<{ normalized: string }>(
+      "SELECT public.flowboard_search_normalize('ĐĂNG NHẬP') AS normalized",
+    );
+    if (rows[0]?.normalized === 'dang nhap') return;
+  } catch {
+    // Keep connection and database error details out of startup logs.
+  }
+  throw new Error('PBI-047 database is not ready. Apply migration 0015 and verify runtime privileges.');
+}
+
 export function createSearchRepository(pool: Pool): SearchRepository {
   const db = drizzle(pool);
   return {

@@ -103,16 +103,15 @@ lower sau unaccent cũng xử lý uppercase tiếng Việt trong cluster C local
    bằng schema thực; `STABLE`, `STRICT`, `SECURITY INVOKER` mặc định, search_path cố định `pg_catalog`.
 4. Chạy lại an toàn; không tạo index, table hay thay đổi dữ liệu ứng dụng.
 
-Không thêm entry vào journal lịch sử đang trộn và không sửa baseline reconciler.
-`db:migrate` hiện KHÔNG tự áp 0015; Lead cần review và đưa SQL này vào pipeline additive
-được nhóm phê duyệt, sau khi schema Board/List/Card đã đầy đủ. Không chạy `db:push` để né quy trình.
+Migration chạy qua [workflow staging](ci-cd.md) trước các lệnh deploy. Nó kiểm tra schema tối thiểu và khóa giao dịch khi có nhiều lần áp dụng đồng thời. Với local và production, áp dụng cùng file qua quy trình tương ứng trong [hướng dẫn môi trường](environments.md).
+`db:migrate` chỉ đối chiếu schema nền local/test và bỏ qua migration bổ sung này.
 
 Tài khoản triển khai cần quyền tạo extension/schema/function nếu chưa có; runtime role cần
 USAGE trên `public` và schema thực của extension, EXECUTE trên wrapper và
 `unaccent(regdictionary,text)`, cùng SELECT các bảng theo chính sách hiện hữu.
 Không giả định tên role hay tự sửa grants trên môi trường dùng chung.
 Test kiểm chứng wrapper dưới role không phải superuser sau khi cấp các quyền trên.
-Lead cần kiểm tra extension schema/quyền thực tế trong môi trường triển khai trước khi mở endpoint.
+BE kiểm tra hàm chuẩn hóa bằng role runtime trước khi lắng nghe HTTP. Nếu hàm thiếu hoặc role runtime không thực thi được, BE dừng khởi động và ghi thông báo cấu hình.
 
 Migration DO là một statement nguyên tử. Test kiểm tra chạy lại, extension ở `extensions`/`public`,
 search_path không chứa hai schema đó, đ/Đ → d, và rollback transaction khôi phục vị trí/wrapper trước đó.
@@ -178,7 +177,7 @@ Hotkey Ctrl/Cmd+K, `/`, keyboard navigation, loading/rỗng/lỗi và dropdown c
 
 - D1–D3 và hành vi boardId đã được người yêu cầu xác nhận; Lead cần đối chiếu sự khác biệt
   với chữ FTS/Board liên quan trong BDD và chốt phối hợp FE, không sửa BDD trong thay đổi này.
-- Review triển khai 0015, extension schema, ownership và grants thực tế; chưa áp Supabase/Staging/Production.
+- Xác nhận lần chạy workflow staging đầu tiên đã áp `0015` và role runtime thực thi được hàm trên Supabase. Production áp dụng migration theo [hướng dẫn môi trường](environments.md).
 - Substring không có index có thể scan nhiều hàng. Chưa đo k6 hoặc EXPLAIN trên dataset quy mô lớn;
   cần benchmark và quyết định index/sprint sau nếu cần. Không tuyên bố đã đạt SLA hiệu năng.
 - Pagination ổn định với dataset cố định; các request trang khác nhau có thể thấy thay đổi dữ liệu đồng thời.

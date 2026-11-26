@@ -213,6 +213,7 @@ export async function mockApiRequest(path: string, init: RequestInit): Promise<R
     const offset = Number(url.searchParams.get('offset') ?? 0)
     let cards = board.lists.flatMap(list => list.cards.map(card => ({
       id: mockDueDateId(card.id), title: card.title,
+      ...(url.searchParams.get('includeDescription') === 'true' ? { description: card.description ?? null } : {}),
       listId: mockDueDateId(list.id), listTitle: list.title, position: card.position ?? 'a0',
       dueDate: card.dueDate ?? null,
       assignees: (card.assignees ?? []).map(person => ({ userId: mockDueDateId(person.id), fullName: person.fullName })),

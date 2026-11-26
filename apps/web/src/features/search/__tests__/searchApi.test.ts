@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { searchApi } from '../searchApi'
 import { searchInputSchema, searchQuerySchema, searchResponseSchema } from '../searchSchema'
 import { useAuthStore } from '../../auth/stores/useAuthStore'
+import { tableRequest } from '../../boards/table/tableApi'
 import { deferred, result, uuid } from './fixtures'
 
 vi.mock('../../../dataMode', () => ({ isMockMode: () => false }))
@@ -45,6 +46,41 @@ describe('search contract and real HTTP adapter', () => {
     expect(fetch.mock.calls[1][0]).toBe('/api/auth/refresh')
     expect(new Headers(fetch.mock.calls[2][1].headers).get('Authorization')).toBe('Bearer synthetic-refreshed')
     expect(useAuthStore.getState().token).toBe('synthetic-refreshed')
+  })
+  it.each(['concurrent', 'late'])('shares refresh with a %s Table request using the same expired token', async timing => {
+    const refresh = deferred<Response>()
+    const expiredTable = deferred<Response>()
+    const tableData = { data: { cards: [], nextOffset: null } }
+    const tablePath = '/api/boards/fixture/cards'
+    const fetch = vi.fn((path: string, init?: RequestInit) => {
+      if (path === '/api/auth/refresh') return refresh.promise.then(response => response.clone())
+      const isTable = path === tablePath
+      const authorization = new Headers(init?.headers).get('Authorization')
+      if (authorization === 'Bearer synthetic-refreshed') {
+        return Promise.resolve(json(isTable ? tableData : { data: result() }))
+      }
+      return isTable ? expiredTable.promise : Promise.resolve(json({}, 401))
+    })
+    vi.stubGlobal('fetch', fetch)
+    const search = searchApi(input, new AbortController().signal)
+    const table = tableRequest(tablePath, { method: 'GET' })
+    const settled = Promise.allSettled([search, table])
+    await vi.waitFor(() => expect(fetch.mock.calls.some(([path]) => path === '/api/auth/refresh')).toBe(true))
+    if (timing === 'concurrent') {
+      expiredTable.resolve(json({}, 401))
+      await Promise.resolve()
+    }
+    refresh.resolve(json({ data: { accessToken: 'synthetic-refreshed' } }))
+    if (timing === 'late') {
+      await search
+      expiredTable.resolve(json({}, 401))
+    }
+    expect(await settled).toEqual([
+      { status: 'fulfilled', value: result() },
+      { status: 'fulfilled', value: tableData },
+    ])
+    expect(fetch.mock.calls.filter(([path]) => path === '/api/auth/refresh')).toHaveLength(1)
+    expect(useAuthStore.getState()).toMatchObject({ isAuthenticated: true, token: 'synthetic-refreshed' })
   })
   it.each([400, 403, 500])('surfaces HTTP %i without mock fallback', async status => {
     const fetch = vi.fn().mockResolvedValue(json({ error: { message: 'Synthetic error' } }, status))

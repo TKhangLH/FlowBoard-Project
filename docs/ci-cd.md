@@ -4,12 +4,15 @@ Workflow `.github/workflows/ci-cd-staging.yml` tự động chạy kiểm tra ch
 
 ## 1. Luồng hoạt động
 - **Khi tạo/cập nhật Pull Request vào `main`:**
-  - `backend-ci`: chạy `lint`, `typecheck`, `test`, `build` cho `@flowboard/api`.
+  - `backend-ci` chạy `lint`, `typecheck`, `test`, `test:pbi047:local` và `build` cho `@flowboard/api`. Test PBI-047 tạo và dọn PostgreSQL cô lập trên runner.
   - `frontend-ci`: chạy `lint`, `typecheck`, `test`, `build` cho `web`.
 - **Khi push/merge vào `main` (sau khi cả 2 job CI đều pass):**
   - `deploy-staging`:
-    1. Gọi Render Deploy Hook để rebuild & deploy Backend Staging (`flowboard-api-staging`).
-    2. Chạy Vercel CLI deploy Frontend Staging (`flowboard-staging`) với `VITE_API_URL`.
+    1. Áp dụng `0015_global_search.sql` lên Supabase Staging. Thiếu cấu hình hoặc lỗi SQL sẽ dừng job trước khi gửi yêu cầu deploy.
+    2. Gọi Render Deploy Hook để rebuild và deploy Backend Staging (`flowboard-api-staging`).
+    3. Chạy Vercel CLI deploy Frontend Staging (`flowboard-staging`) với `VITE_API_URL`.
+
+Để giữ thứ tự trên, cấu hình Render và Vercel Staging deploy qua workflow này. Nếu các dịch vụ tự deploy từ Git, tắt luồng tự deploy để tránh bỏ qua bước migration.
 
 ## 2. Cấu hình GitHub Secrets & Variables
 Vào **Repository → Settings → Secrets and variables → Actions** và thêm:
@@ -17,6 +20,7 @@ Vào **Repository → Settings → Secrets and variables → Actions** và thêm
 ### Secrets (`Repository secrets`)
 | Tên Secret | Cách lấy |
 | --- | --- |
+| `STAGING_MIGRATION_DATABASE_URL` | Kết nối PostgreSQL của riêng dự án Supabase Staging, dùng role sở hữu hàm tìm kiếm hoặc có quyền tạo hàm và cài `unaccent` khi cần. Dùng địa chỉ runner truy cập được và xác minh TLS (`sslmode=verify-full`). |
 | `RENDER_STAGING_DEPLOY_HOOK_URL` | Render Dashboard → `flowboard-api-staging` → **Settings** → **Deploy Hook** |
 | `VERCEL_TOKEN` | Vercel Account Settings → **Tokens** → **Create** |
 | `VERCEL_ORG_ID` | Giá trị `orgId` trong file `apps/web/.vercel/project.json` (hoặc Vercel Team Settings) |

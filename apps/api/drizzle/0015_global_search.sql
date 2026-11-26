@@ -1,9 +1,16 @@
--- PBI-047 additive migration. Review/apply separately; the baseline reconciler
--- intentionally does not run additive migrations. No search index or FTS.
+-- PBI-047 additive migration. Run before deploying the API and web clients.
 -- Preserve any existing unaccent installation, including Supabase extensions.
 DO $migration$
 DECLARE extension_schema text;
 BEGIN
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('flowboard:0015_global_search'));
+  IF pg_catalog.to_regclass('public.boards') IS NULL
+    OR pg_catalog.to_regclass('public.board_members') IS NULL
+    OR pg_catalog.to_regclass('public.workspace_members') IS NULL
+    OR pg_catalog.to_regclass('public.lists') IS NULL
+    OR pg_catalog.to_regclass('public.cards') IS NULL THEN
+    RAISE EXCEPTION '0015_global_search requires the Board, List, Card, and membership schema';
+  END IF;
   SELECT n.nspname INTO extension_schema
   FROM pg_catalog.pg_extension e JOIN pg_catalog.pg_namespace n ON n.oid=e.extnamespace
   WHERE e.extname='unaccent';

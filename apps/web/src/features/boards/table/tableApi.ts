@@ -1,11 +1,13 @@
 import { z } from 'zod'
 import { apiRequest, ApiError } from '../../../api'
-import { useAuthStore } from '../../auth/stores/useAuthStore'
+import { apiSessionRevision, subscribeApiSession } from '../../auth/apiSession'
+import { getApiAuthOptions } from '../../auth/stores/useAuthStore'
 import { attachmentDtoSchema } from '../attachments/attachment'
 
 export const tableCardSchema = z.object({
   id: z.string().uuid(),
   title: z.string(),
+  description: z.string().nullable().optional(),
   listId: z.string().uuid(),
   listTitle: z.string(),
   position: z.string(),
@@ -24,40 +26,13 @@ export const tableResponseSchema = z.object({
 })
 export type TableCard = z.infer<typeof tableCardSchema>
 
-let revision = 0
-let refreshing = false
-const sessionListeners = new Set<() => void>()
-export const subscribeTableSession = (listener: () => void) => {
-  sessionListeners.add(listener)
-  return () => { sessionListeners.delete(listener) }
-}
-export const getTableSessionRevision = () => revision
-useAuthStore.subscribe((state, previous) => {
-  if (state.user !== previous.user || state.isAuthenticated !== previous.isAuthenticated
-    || (!refreshing && state.token !== previous.token)) {
-    revision++
-    sessionListeners.forEach(listener => listener())
-  }
-})
+export const subscribeTableSession = subscribeApiSession
+export const getTableSessionRevision = apiSessionRevision
 
 export async function tableRequest(path: string, init: RequestInit) {
-  const session = useAuthStore.getState()
-  const currentRevision = revision
-  const response = await apiRequest<unknown>(
-    path,
-    init,
-    {
-      accessToken: session.token,
-      isSessionCurrent: () => revision === currentRevision,
-      refreshScope: `table:${currentRevision}`,
-      onAccessToken: token => {
-        refreshing = true
-        try { useAuthStore.setState({ token }) } finally { refreshing = false }
-      },
-      onUnauthorized: () => useAuthStore.setState({ user: null, token: null, isAuthenticated: false }),
-    },
-  )
-  if (revision !== currentRevision) throw new ApiError('Phiên đăng nhập đã thay đổi. Vui lòng thử lại.', 409, 'SESSION_CHANGED')
+  const auth = getApiAuthOptions()
+  const response = await apiRequest<unknown>(path, init, auth)
+  if (!auth.isSessionCurrent()) throw new ApiError('Phiên đăng nhập đã thay đổi. Vui lòng thử lại.', 409, 'SESSION_CHANGED')
   return response
 }
 
