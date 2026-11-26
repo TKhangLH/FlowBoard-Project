@@ -1,0 +1,29 @@
+name: PostgreSQL 18 client check
+
+on:
+  pull_request:
+    paths:
+      - '.github/actions/setup-postgres-client/**'
+      - '.github/tests/postgres-client.test.mjs'
+      - '.github/workflows/database-backup.yml'
+      - '.github/workflows/postgres-client-check.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  client:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Regression checks
+        run: node --test .github/tests/postgres-client.test.mjs
+      - name: Install and verify PostgreSQL 18 without credentials
+        uses: ./.github/actions/setup-postgres-client

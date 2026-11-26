@@ -63,11 +63,7 @@ jobs:
         run: pnpm --filter @flowboard/api build
       - name: Install reviewed PostgreSQL client
         id: postgres
-        # PGDG is provisioned on the runner; fail rather than fall back to a random client.
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y postgresql-client-18
-          /usr/lib/postgresql/18/bin/pg_dump --version
+        uses: ./.github/actions/setup-postgres-client
       - name: Backup, verify and retain
         id: runner
         env:
