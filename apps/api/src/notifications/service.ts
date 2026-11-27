@@ -10,6 +10,7 @@ import type {
 } from './contracts.js';
 
 export const DUE_SOON_WINDOW_MS = 24 * 60 * 60 * 1000;
+export const COMMENT_COALESCE_WINDOW_MS = 2 * 60 * 1000;
 const DUE_SOON_EMAIL_TTL_MS = 60 * 60 * 1000;
 
 export interface InAppNotificationPublisher {
@@ -44,7 +45,7 @@ export function createInAppNotificationService({
   now = () => new Date(),
   log = () => {},
 }: CreateInAppNotificationServiceOptions): InAppNotificationService {
-  const pushRealtime = async (notification: InAppNotificationDto) => {
+  const pushRealtime = async (notification: InAppNotificationDto, isGroupedUpdate = false) => {
     if (!realtimePublisher) return;
     try {
       const unreadCount = await repo.countUnread(notification.userId);
@@ -52,6 +53,7 @@ export function createInAppNotificationService({
         type: 'notification:new',
         notification,
         unreadCount,
+        isGroupedUpdate,
         timestamp: now().toISOString(),
       });
     } catch (error) {
@@ -68,9 +70,9 @@ export function createInAppNotificationService({
       return null;
     }
     try {
-      const created = await repo.create(input);
+      const created = await repo.create({ ...input, now: input.now ?? now() });
       if (created) {
-        await pushRealtime(created);
+        await pushRealtime(created, false);
         void pushNotifications?.notify(created);
       }
       return created;
@@ -126,19 +128,34 @@ export function createInAppNotificationService({
       const excluded = new Set([actorUserId, ...excludeUserIds]);
       const uniqueTargets = [...new Set(recipientUserIds)].filter(id => !excluded.has(id));
       const created: InAppNotificationDto[] = [];
+      const current = now();
       for (const userId of uniqueTargets) {
-        const item = await createAndPush({
-          userId,
-          actorUserId,
-          type: 'card_comment',
-          title: 'Bình luận mới trên thẻ',
-          message: `${actorName} đã bình luận trên thẻ '${cardTitle}': ${commentContent}`,
-          boardId,
-          cardId,
-          commentId,
-          dedupeKey: `inapp:comment-event:${commentId}:${userId}`,
-        });
-        if (item) created.push(item);
+        try {
+          const result = await repo.upsertCoalescedComment({
+            userId,
+            actorUserId,
+            actorName,
+            boardId,
+            cardId,
+            cardTitle,
+            commentId,
+            commentContent,
+            dedupeKey: `inapp:comment-event:${commentId}:${userId}`,
+            now: current,
+            windowMs: COMMENT_COALESCE_WINDOW_MS,
+          });
+          if (result) {
+            await pushRealtime(result.notification, result.isGroupedUpdate);
+            if (!result.isGroupedUpdate) void pushNotifications?.notify(result.notification);
+            created.push(result.notification);
+          }
+        } catch (error) {
+          log({
+            event: 'in_app_notification_coalesce_failed',
+            type: 'card_comment',
+            error: error instanceof Error ? error.message : 'UNKNOWN_ERROR',
+          });
+        }
       }
       return created;
     },
@@ -166,7 +183,8 @@ export function createInAppNotificationService({
           boardId,
           cardId,
           commentId,
-          dedupeKey: `inapp:comment-event:${commentId}:${userId}`,
+          dedupeKey: `inapp:comment-mention:${commentId}:${userId}`,
+          legacyMentionDedupeKey: `inapp:comment-event:${commentId}:${userId}`,
         });
         if (item) created.push(item);
       }

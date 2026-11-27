@@ -104,6 +104,7 @@ export function createEmailNotificationService({
       commentId: string,
       commentContent: string,
       actorUserId: string,
+      mentionedUserIds: readonly string[] = [],
     ): Promise<void> {
       try {
         const context = await repo.findCardCommentContext(cardId, actorUserId);
@@ -119,6 +120,7 @@ export function createEmailNotificationService({
             actorUserId,
             actorName: context.actorName,
             recipientUserIds: context.recipients.map(r => r.userId),
+            excludeUserIds: mentionedUserIds,
           });
         }
 

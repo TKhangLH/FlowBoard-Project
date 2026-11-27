@@ -10,6 +10,7 @@ interface NotificationState {
   isLoading: boolean
   error: string | null
   filter: 'all' | 'unread' | 'read'
+  minimumRevisions: ReadonlyMap<string, number>
 
   // Actions
   setFilter: (filter: 'all' | 'unread' | 'read') => void
@@ -20,13 +21,19 @@ interface NotificationState {
   markAllAsRead: () => Promise<void>
 
   // Realtime updates
-  handleNewNotification: (notification: InAppNotificationDto, unreadCount?: number) => void
+  handleNewNotification: (
+    notification: InAppNotificationDto,
+    unreadCount?: number,
+    isGroupedUpdate?: boolean,
+  ) => void
   handleNotificationRead: (notificationId: string, unreadCount?: number) => void
   handleNotificationReadAll: (unreadCount?: number) => void
+  handleNotificationChanges: (items: Array<{ id: string; revision: number }>, listVisible: boolean) => Promise<void>
 }
 
 const PAGE_SIZE = 20
 let listRequestId = 0
+let countRequestId = 0
 
 export const useNotificationStore = create<NotificationState>((set, get) => ({
   notifications: [],
@@ -36,6 +43,7 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
   isLoading: false,
   error: null,
   filter: 'all',
+  minimumRevisions: new Map(),
 
   setFilter: (filter) => {
     set({ filter })
@@ -43,9 +51,10 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
   },
 
   fetchUnreadCount: async () => {
+    const requestId = ++countRequestId
     try {
       const unreadCount = await notificationApi.getUnreadCount()
-      set({ unreadCount })
+      if (requestId === countRequestId) set({ unreadCount })
     } catch (err) {
       // Bỏ qua lỗi đếm im lặng để không làm gián đoạn header
       console.warn('Không thể tải số thông báo chưa đọc:', err)
@@ -57,6 +66,7 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
     if (isLoading && !reset) return
 
     const requestId = ++listRequestId
+    const unreadRequestId = ++countRequestId
     set({ isLoading: true, error: null })
     try {
       const offset = reset ? 0 : notifications.length
@@ -67,10 +77,21 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
       })
       if (requestId !== listRequestId) return
 
+      const current = new Map(get().notifications.map(item => [item.id, item]))
+      const merged = reset
+        ? res.items.map(item => {
+            const local = current.get(item.id)
+            return local && (local.revision ?? 0) > (item.revision ?? 0) ? local : item
+          })
+        : [
+            ...current.values(),
+            ...res.items.filter(item => !current.has(item.id)),
+          ]
+
       set({
-        notifications: reset ? res.items : [...notifications, ...res.items],
+        notifications: merged,
         total: res.total,
-        unreadCount: res.unreadCount,
+        ...(unreadRequestId === countRequestId ? { unreadCount: res.unreadCount } : {}),
         hasMore: res.hasMore,
         isLoading: false,
       })
@@ -125,32 +146,70 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
     }
   },
 
-  handleNewNotification: (notification, unreadCount) => {
+  handleNotificationChanges: async (items, listVisible) => {
+    set(state => {
+      const minimumRevisions = new Map(state.minimumRevisions)
+      for (const { id, revision } of items) {
+        minimumRevisions.set(id, Math.max(revision, minimumRevisions.get(id) ?? 0))
+      }
+      return { minimumRevisions }
+    })
+    const state = get()
+    if (listVisible || state.notifications.length > 0 || state.isLoading) {
+      await state.fetchNotifications(true)
+    } else {
+      await state.fetchUnreadCount()
+    }
+  },
+
+  handleNewNotification: (notification, unreadCount, isGroupedUpdate = false) => {
     set((state) => {
-      // Chống trùng nếu đã có trong mảng
-      const exists = state.notifications.some((n) => n.id === notification.id)
+      const current = state.notifications.find((n) => n.id === notification.id)
+      const revision = notification.revision ?? 0
+      if (revision < (state.minimumRevisions.get(notification.id) ?? 0)) return state
+      if (current) {
+        // Group size increases with each update even when event timestamps are equal or out of order.
+        const countDifference = (notification.groupCount ?? 1) - (current.groupCount ?? 1)
+        const timeDifference = Date.parse(notification.updatedAt ?? notification.createdAt)
+          - Date.parse(current.updatedAt ?? current.createdAt)
+        const revisionDifference = revision - (current.revision ?? 0)
+        if (revisionDifference < 0 || (revisionDifference === 0
+          && (countDifference < 0 || (countDifference === 0 && timeDifference < 0)))) return state
+      }
+
+      const preserveRead = current?.isRead && !notification.isRead
+      const nextNotification = preserveRead
+        ? { ...notification, isRead: true, readAt: current.readAt }
+        : notification
 
       // Nếu đang filter 'read' và notification là unread → không thêm vào list (nhưng vẫn tăng unreadCount)
-      const shouldAppendToList = state.filter !== 'read' || notification.isRead
+      const shouldAppendToList = state.filter !== 'read' || nextNotification.isRead
 
-      const nextNotifications = exists
-        ? state.notifications.map((n) => (n.id === notification.id ? notification : n))
-        : shouldAppendToList
-          ? [notification, ...state.notifications]
+      const remaining = state.notifications.filter((n) => n.id !== notification.id)
+      const nextNotifications = shouldAppendToList
+        ? [nextNotification, ...remaining]
+        : current
+          ? remaining
           : state.notifications
 
+      const shouldIncrementTotal = !current && !isGroupedUpdate
       const nextUnreadCount =
-        unreadCount !== undefined ? unreadCount : state.unreadCount + (notification.isRead ? 0 : 1)
+        unreadCount !== undefined && !preserveRead
+          ? unreadCount
+          : state.unreadCount + (current || isGroupedUpdate || notification.isRead ? 0 : 1)
+
+      if (unreadCount !== undefined && !preserveRead) countRequestId++
 
       return {
         notifications: nextNotifications,
         unreadCount: nextUnreadCount,
-        total: state.total + (exists ? 0 : 1),
+        total: state.total + (shouldIncrementTotal ? 1 : 0),
       }
     })
   },
 
   handleNotificationRead: (notificationId, unreadCount) => {
+    countRequestId++
     set((state) => {
       const nextUnreadCount =
         unreadCount !== undefined ? unreadCount : Math.max(0, state.unreadCount - 1)
@@ -173,6 +232,7 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
   },
 
   handleNotificationReadAll: (unreadCount = 0) => {
+    countRequestId++
     if (get().filter === 'unread') {
       listRequestId++
       set({ notifications: [], unreadCount, total: unreadCount, hasMore: unreadCount > 0, isLoading: false })

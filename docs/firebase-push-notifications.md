@@ -40,13 +40,13 @@ Nếu API chưa có `FIREBASE_PROJECT_ID`, endpoint bật thông báo sẽ trả
 
 ## 4. Áp dụng migration và chạy
 
-Áp dụng migration bổ sung [0018_firebase_push_installations.sql](../apps/api/drizzle/0018_firebase_push_installations.sql) sau khi bảng `users` tồn tại. Với database local cô lập, khi `LOCAL_DATABASE_URL` đã trỏ đúng database đó trong PowerShell, chạy:
+Áp dụng migration bổ sung [0022_firebase_push_installations.sql](../apps/api/drizzle/0022_firebase_push_installations.sql) sau khi bảng `users` tồn tại. Với database local cô lập, khi `LOCAL_DATABASE_URL` đã trỏ đúng database đó trong PowerShell, chạy:
 
 ```powershell
-psql "$env:LOCAL_DATABASE_URL" --single-transaction --set=ON_ERROR_STOP=1 --file apps/api/drizzle/0018_firebase_push_installations.sql
+psql "$env:LOCAL_DATABASE_URL" --single-transaction --set=ON_ERROR_STOP=1 --file apps/api/drizzle/0022_firebase_push_installations.sql
 ```
 
-Lệnh `pnpm --filter @flowboard/api db:migrate` hiện chỉ đối chiếu schema nền; lệnh đó **không** áp dụng migration 0018. Không dùng `db:push` để bỏ qua review và không chạy SQL trên database dùng chung nếu chưa được duyệt theo quy trình của repo.
+Lệnh `pnpm --filter @flowboard/api db:migrate` hiện chỉ đối chiếu schema nền; lệnh đó **không** áp dụng migration 0022. Không dùng `db:push` để bỏ qua review và không chạy SQL trên database dùng chung nếu chưa được duyệt theo quy trình của repo.
 
 Sau khi frontend được build với cấu hình Firebase và API có quyền gửi FCM:
 

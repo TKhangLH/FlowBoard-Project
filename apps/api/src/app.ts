@@ -25,6 +25,7 @@ import type { BoardRepository } from './boards/board.repository.js';
 import { workspaceRoutes } from './routes/workspace.routes.js';
 import { boardRoutes } from './routes/board.routes.js';
 import { userRoutes } from './routes/user.routes.js';
+import type { AvatarStorage } from './users/avatar-storage.js';
 import { registerMemberRoutes } from './authorization/memberApi.js';
 import type { BoardOperationsRepository } from './authorization/operations.js';
 import type { CardCreateRepository, CardKeyAllocator } from './cards/card.contracts.js';
@@ -104,6 +105,7 @@ export async function buildApp(options: {
   searchRepo?: SearchRepository;
   attachmentService?: AttachmentService;
   localAttachmentStorage?: LocalStorageProvider;
+  avatarStorage?: AvatarStorage;
   config: Config;
   repo: Repository;
   invitationService?: InvitationService;
@@ -270,7 +272,14 @@ export async function buildApp(options: {
     app.register(boardRoutes, { repo: options.boardRepo, workspaceRepo: options.workspaceRepo! });
   }
 
-  app.register(userRoutes, { repo, passwords, tokens, config, now });
+  app.register(userRoutes, {
+    repo,
+    passwords,
+    tokens,
+    config,
+    now,
+    avatarStorage: options.avatarStorage,
+  });
 
   if (options.emailNotificationService) {
     app.register(emailNotificationRoutes, { service: options.emailNotificationService });

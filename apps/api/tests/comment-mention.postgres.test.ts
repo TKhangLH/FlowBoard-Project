@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { drizzle } from 'drizzle-orm/node-postgres';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance, InjectOptions } from 'fastify';
 import { buildApp } from '../src/app.js';
 import { createRepository } from '../src/db/repository.js';
@@ -14,6 +14,13 @@ import { notificationRecipients } from '../src/comments/mention.js';
 import { config, origin } from './helpers.js';
 import { requirePbi049Database } from './pbi049-disposable-guard.js';
 import { createCurrentTable } from './invitation.ddl.fixture.js';
+import type { EmailService } from '../src/email/contracts.js';
+import { createEmailNotificationRepository } from '../src/email-notifications/repository.js';
+import { createEmailNotificationService } from '../src/email-notifications/service.js';
+import { createInAppNotificationRepository } from '../src/notifications/repository.js';
+import { createInAppNotificationService } from '../src/notifications/service.js';
+import { createNotificationLifecycle } from '../src/notifications/lifecycle.js';
+import { createCardAssigneePostgresRepository } from '../src/cards/card.assignees.repository.js';
 
 describe.skipIf(process.env.PBI049_ALLOW_DISPOSABLE !== 'true')('PBI-049 isolated PostgreSQL API', () => {
   let pool: pg.Pool; let app: FastifyInstance;
@@ -24,6 +31,8 @@ describe.skipIf(process.env.PBI049_ALLOW_DISPOSABLE !== 'true')('PBI-049 isolate
   const names = { admin: 'Admin User', member: 'Member User', observer: 'Observer User', target: 'Trần Thị B', outsider: 'Người đã rời' };
   const base = `/api/cards/${cardId}`;
   const content = 'Cần @Trần Thị B kiểm tra.';
+  const enqueueEmail = vi.fn<EmailService['enqueue']>().mockResolvedValue({ jobId: 'synthetic', status: 'accepted' });
+  const notifyUser = vi.fn<(userId: string, payload: Record<string, unknown>) => void>();
   async function call(method: InjectOptions['method'], url: string, payload?: object, who = 'member') {
     return app.inject({ method, url, ...(payload ? { payload } : {}), headers: {
       ...origin, ...(who ? { authorization: `Bearer ${access[who]}` } : {}),
@@ -50,12 +59,26 @@ describe.skipIf(process.env.PBI049_ALLOW_DISPOSABLE !== 'true')('PBI-049 isolate
     }
     // Use actual additive SQL, not a schema-generated substitute for the new table.
     await pool.query(await readFile(new URL('../drizzle/0012_comment_mentions.sql', import.meta.url), 'utf8'));
-    app = await buildApp({ config: settings, repo: createRepository(pool), commentRepo: createCommentPostgresRepository(pool),
+    for (const migration of ['0007_email_jobs', '0013_email_notifications', '0015_in_app_notifications',
+      '0019_notification_comment_coalescing', '0020_notification_coalesced_events', '0021_notification_invalidation']) {
+      await pool.query(await readFile(new URL(`../drizzle/${migration}.sql`, import.meta.url), 'utf8'));
+    }
+    const notificationLifecycle = createNotificationLifecycle({ notifyUser });
+    const inAppNotificationService = createInAppNotificationService({ repo: createInAppNotificationRepository(pool), realtimePublisher: { notifyUser } });
+    app = await buildApp({ config: settings, repo: createRepository(pool),
+      commentRepo: createCommentPostgresRepository(pool, notificationLifecycle),
+      cardAssigneeRepo: createCardAssigneePostgresRepository(pool, notificationLifecycle),
+      inAppNotificationService,
+      emailNotificationService: createEmailNotificationService({
+        repo: createEmailNotificationRepository(pool), emailService: { enqueue: enqueueEmail }, inAppNotifications: inAppNotificationService,
+      }),
       passwords: { hash: async () => 'synthetic', verify: async () => false } });
     await app.ready();
     for (const [who, id] of Object.entries(ids)) access[who] = (await createTokens(settings, () => new Date()).issue(id)).accessToken;
   });
   beforeEach(async () => {
+    enqueueEmail.mockClear();
+    notifyUser.mockClear();
     await pool.query('TRUNCATE users CASCADE');
     const db = drizzle(pool);
     for (const [who, id] of Object.entries(ids)) await db.insert(users).values({ id,
@@ -68,6 +91,151 @@ describe.skipIf(process.env.PBI049_ALLOW_DISPOSABLE !== 'true')('PBI-049 isolate
     await db.insert(cards).values({ id: cardId, listId, title: 'Card', position: 'a0' });
   });
   afterAll(async () => { await app?.close(); await pool?.end(); });
+
+  it('notifies only newly mentioned users on edit, including when two edits retain the same new mention', async () => {
+    const created = await post('@Trần Thị B');
+    enqueueEmail.mockClear();
+    const editedContent = '@Trần Thị B @Admin User @Member User @Admin User';
+    const selections = [...editedContent.matchAll(/@(Trần Thị B|Admin User|Member User)/g)].map(match => ({
+      userId: match[1] === names.target ? ids.target : match[1] === names.admin ? ids.admin : ids.member,
+      start: match.index,
+      end: match.index + match[0].length,
+    }));
+    const results = await Promise.all([1, 2].map(() => call('PATCH', `/api/comments/${created.id}`, {
+      content: editedContent, mentions: selections,
+    })));
+
+    for (const response of results) {
+      expect(response.statusCode).toBe(200);
+      expect(response.json().data.mentions).toHaveLength(4);
+      expect(response.json().data).not.toHaveProperty('newMentionUserIds');
+    }
+    expect(enqueueEmail).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      type: 'comment_mention', recipientUserId: ids.admin, commentContent: editedContent,
+    }));
+    const { rows } = await pool.query('SELECT user_id, type FROM notifications WHERE comment_id = $1', [created.id]);
+    expect(rows).toHaveLength(2);
+    expect(rows).toEqual(expect.arrayContaining([
+      { user_id: ids.admin, type: 'comment_mention' },
+      { user_id: ids.target, type: 'comment_mention' },
+    ]));
+  });
+
+  it('sends a new mention to an assignee who received a regular notification for the same comment', async () => {
+    await pool.query('INSERT INTO card_assignees (card_id, board_id, user_id) VALUES ($1, $2, $3)', [cardId, boardId, ids.target]);
+    const created = await post('Bình luận chưa tag');
+    enqueueEmail.mockClear();
+
+    const edited = await call('PATCH', `/api/comments/${created.id}`, { content: '@Trần Thị B' });
+
+    expect(edited.statusCode).toBe(200);
+    expect(enqueueEmail).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      type: 'comment_mention', recipientUserId: ids.target,
+    }));
+    const { rows } = await pool.query('SELECT type FROM notifications WHERE comment_id = $1 AND user_id = $2 ORDER BY type',
+      [created.id, ids.target]);
+    expect(rows.map(row => row.type)).toEqual(['card_comment', 'comment_mention']);
+  });
+
+  it('does not send a second bell notification for a mention already recorded under the legacy key', async () => {
+    const created = await post('Bình luận chưa tag');
+    await pool.query(`INSERT INTO notifications (user_id, actor_user_id, board_id, card_id, comment_id, type, title, message, dedupe_key)
+      VALUES ($1, $2, $3, $4, $5, 'comment_mention', 'Synthetic', 'Synthetic', $6)`,
+    [ids.target, ids.member, boardId, cardId, created.id, `inapp:comment-event:${created.id}:${ids.target}`]);
+
+    const edited = await call('PATCH', `/api/comments/${created.id}`, { content: '@Trần Thị B' });
+
+    expect(edited.statusCode).toBe(200);
+    const { rows } = await pool.query('SELECT type FROM notifications WHERE comment_id = $1 AND user_id = $2', [created.id, ids.target]);
+    expect(rows).toEqual([{ type: 'comment_mention' }]);
+  });
+
+  async function listNotifications(who: string) {
+    const response = await call('GET', '/api/notifications', undefined, who);
+    expect(response.statusCode).toBe(200);
+    return response.json().data;
+  }
+
+  async function markRead(who: string, id: string) {
+    const response = await call('PATCH', `/api/notifications/${id}/read`, undefined, who);
+    expect(response.statusCode).toBe(200);
+  }
+
+  it('revokes unread assignments and preserves read assignments with a reason and realtime change', async () => {
+    expect((await call('POST', `${base}/assignees`, { userIds: [ids.target, ids.admin] })).statusCode).toBe(200);
+    const [targetItem] = (await listNotifications('target')).items;
+    const [adminItem] = (await listNotifications('admin')).items;
+    await markRead('admin', adminItem.id);
+    notifyUser.mockClear();
+
+    for (const userId of [ids.target, ids.admin]) {
+      expect((await call('DELETE', `${base}/assignees/${userId}`)).statusCode).toBe(200);
+    }
+
+    expect(await listNotifications('target')).toMatchObject({ items: [], unreadCount: 0, total: 0 });
+    expect(await listNotifications('admin')).toMatchObject({ items: [{ id: adminItem.id, isRead: true,
+      invalidationReason: 'assignment_removed' }], unreadCount: 0, total: 1 });
+    expect(notifyUser).toHaveBeenCalledWith(ids.target, { type: 'notification:changed', items: [{ id: targetItem.id, revision: 1 }] });
+    expect((await call('PATCH', `/api/notifications/${targetItem.id}/read`, undefined, 'target')).statusCode).toBe(404);
+  });
+
+  it('revokes a removed unread mention, keeps read history, and allows a later new mention', async () => {
+    const created = await post('@Trần Thị B @Admin User');
+    const [oldTargetItem] = (await listNotifications('target')).items;
+    const [adminItem] = (await listNotifications('admin')).items;
+    await markRead('admin', adminItem.id);
+    expect((await call('PATCH', `/api/comments/${created.id}`, { content: 'Không còn tag', mentions: [] })).statusCode).toBe(200);
+
+    expect(await listNotifications('target')).toMatchObject({ items: [], unreadCount: 0 });
+    expect(await listNotifications('admin')).toMatchObject({ items: [{ id: adminItem.id, isRead: true,
+      invalidationReason: 'mention_removed' }], unreadCount: 0 });
+    expect((await call('PATCH', `/api/comments/${created.id}`, { content: '@Trần Thị B' })).statusCode).toBe(200);
+    const target = await listNotifications('target');
+    expect(target).toMatchObject({ items: [{ type: 'comment_mention', invalidationReason: null }], unreadCount: 1, total: 1 });
+    expect(target.items[0].id).not.toBe(oldTargetItem.id);
+  });
+
+  it('recalculates a comment group after each deletion and revokes only the empty unread group', async () => {
+    await pool.query('INSERT INTO card_assignees (card_id, board_id, user_id) VALUES ($1, $2, $3), ($1, $2, $4)',
+      [cardId, boardId, ids.target, ids.admin]);
+    const first = await post('Bình luận đầu');
+    const middle = await post('Bình luận giữa');
+    const last = await post('@Observer User Bình luận cuối');
+    const [readGroup] = (await listNotifications('admin')).items;
+    const [readMention] = (await listNotifications('observer')).items;
+    const [unreadGroup] = (await listNotifications('target')).items;
+    expect(unreadGroup).toMatchObject({ groupCount: 3, commentId: last.id });
+    await markRead('admin', readGroup.id);
+    await markRead('observer', readMention.id);
+    notifyUser.mockClear();
+
+    expect((await call('DELETE', `/api/comments/${middle.id}`)).statusCode).toBe(200);
+    expect(await listNotifications('target')).toMatchObject({ items: [{ id: unreadGroup.id, groupCount: 2, commentId: last.id }], unreadCount: 1 });
+    expect((await call('DELETE', `/api/comments/${last.id}`)).statusCode).toBe(200);
+    expect(await listNotifications('target')).toMatchObject({ items: [{ id: unreadGroup.id, groupCount: 1,
+      commentId: first.id, updatedAt: first.createdAt }], unreadCount: 1 });
+    expect(await listNotifications('observer')).toMatchObject({ items: [{ id: readMention.id, commentId: null,
+      invalidationReason: 'comment_deleted', message: 'Bình luận đã bị xóa.', isRead: true }] });
+    expect((await call('DELETE', `/api/comments/${first.id}`)).statusCode).toBe(200);
+    expect(await listNotifications('target')).toMatchObject({ items: [], unreadCount: 0, total: 0 });
+    expect(await listNotifications('admin')).toMatchObject({ items: [{ id: readGroup.id, groupCount: 0, commentId: null,
+      invalidationReason: 'comment_deleted', message: 'Bình luận đã bị xóa.', isRead: true }], unreadCount: 0 });
+    expect(notifyUser).toHaveBeenCalledWith(ids.target, { type: 'notification:changed', items: [{ id: unreadGroup.id, revision: 5 }] });
+  });
+
+  it('backfills the original and merged comments from the existing group and event keys', async () => {
+    await pool.query('INSERT INTO card_assignees (card_id, board_id, user_id) VALUES ($1, $2, $3)', [cardId, boardId, ids.target]);
+    const first = await post('Bình luận đầu');
+    const last = await post('Bình luận mới nhất');
+    const [group] = (await listNotifications('target')).items;
+
+    await pool.query('DELETE FROM notification_coalesced_events WHERE notification_id = $1 AND comment_id = $2', [group.id, first.id]);
+    await pool.query('UPDATE notification_coalesced_events SET comment_id = NULL WHERE notification_id = $1', [group.id]);
+    await pool.query(await readFile(new URL('../drizzle/0021_notification_invalidation.sql', import.meta.url), 'utf8'));
+
+    expect((await call('DELETE', `/api/comments/${first.id}`)).statusCode).toBe(200);
+    expect(await listNotifications('target')).toMatchObject({ items: [{ id: group.id, groupCount: 1, commentId: last.id }], unreadCount: 1 });
+  });
 
   it('migration matches Drizzle columns and constraints preserve legacy comments', async () => {
     const meta = getTableConfig(commentMentions);
