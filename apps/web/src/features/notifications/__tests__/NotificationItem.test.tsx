@@ -66,4 +66,13 @@ describe('NotificationItem', () => {
 
     expect(navSpy).toHaveBeenCalledWith(cardNotification, onSelect)
   })
+
+  it.each([
+    ['assignment_removed', 'Bạn không còn được gán vào thẻ này'],
+    ['mention_removed', 'Lượt nhắc đã được gỡ'],
+  ] as const)('hiển thị trạng thái của mục đã đọc khi %s', (invalidationReason, label) => {
+    render(<NotificationItem notification={{ ...cardNotification, isRead: true, invalidationReason }} />)
+    expect(screen.getByText(label)).toBeTruthy()
+    expect(screen.queryByLabelText('Thông báo chưa đọc')).toBeNull()
+  })
 })

@@ -39,6 +39,7 @@ import { createEmailNotificationRepository } from './src/email-notifications/rep
 import { createEmailNotificationService } from './src/email-notifications/service.js';
 import { createInAppNotificationRepository } from './src/notifications/repository.js';
 import { createInAppNotificationService } from './src/notifications/service.js';
+import { createNotificationLifecycle } from './src/notifications/lifecycle.js';
 import { startDueSoonNotificationJob } from './src/notifications/due-soon-job.js';
 import { createBoardRealtimeHub, createDbBoardResourceLookup } from './src/realtime/board-realtime.js';
 
@@ -71,18 +72,19 @@ async function start() {
     const dbReaders = createDbBoardReaders(pool);
     const cardRepo = createCardPostgresRepository(pool);
     const cardAllocator = createFractionalCardKeyAllocator();
-    const cardAssigneeRepo = createCardAssigneePostgresRepository(pool);
     const listRepo = createListPostgresRepository(pool);
     const listAuth = createListBoardAuthorization();
     const listService = createListService(listRepo, listAuth);
     const labelRepo = createLabelRepository(createDatabase(pool));
     const checklistRepo = createChecklistPostgresRepository(pool);
     const activityRepo = createActivityRepository(pool);
-    const commentRepo = createCommentPostgresRepository(pool);
     const emailNotificationRepo = createEmailNotificationRepository(pool);
     const notificationEmailService = createEmailService(createEmailQueue(pool, emailConfig), emailConfig);
     const boardResourceLookup = createDbBoardResourceLookup(pool);
     const boardRealtime = createBoardRealtimeHub(undefined, boardResourceLookup);
+    const notificationLifecycle = createNotificationLifecycle(boardRealtime);
+    const cardAssigneeRepo = createCardAssigneePostgresRepository(pool, notificationLifecycle);
+    const commentRepo = createCommentPostgresRepository(pool, notificationLifecycle);
     const inAppNotificationRepo = createInAppNotificationRepository(pool);
     const inAppNotificationService = createInAppNotificationService({
       repo: inAppNotificationRepo,
