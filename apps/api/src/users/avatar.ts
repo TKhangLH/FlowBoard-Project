@@ -119,10 +119,10 @@ export function extractJsonAvatar(body: unknown): { buffer: Buffer; declaredMime
   };
 }
 
-export function validateAndEncodeAvatar(input: {
+export function validateAvatar(input: {
   buffer: Buffer;
   declaredMime?: string;
-}): { mimeType: SupportedAvatarMime; dataUrl: string } {
+}): { mimeType: SupportedAvatarMime; buffer: Buffer } {
   const { buffer, declaredMime } = input;
 
   if (buffer.byteLength === 0) {
@@ -144,6 +144,17 @@ export function validateAndEncodeAvatar(input: {
 
   return {
     mimeType: detectedMime,
-    dataUrl: `data:${detectedMime};base64,${buffer.toString('base64')}`,
+    buffer,
+  };
+}
+
+export function validateAndEncodeAvatar(input: {
+  buffer: Buffer;
+  declaredMime?: string;
+}): { mimeType: SupportedAvatarMime; dataUrl: string } {
+  const { mimeType, buffer } = validateAvatar(input);
+  return {
+    mimeType,
+    dataUrl: `data:${mimeType};base64,${buffer.toString('base64')}`,
   };
 }

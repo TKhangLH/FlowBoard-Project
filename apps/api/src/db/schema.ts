@@ -586,12 +586,40 @@ export const notifications = pgTable('notifications', {
   isRead: boolean('is_read').notNull().default(false),
   readAt: time('read_at'),
   dedupeKey: text('dedupe_key'),
+  groupCount: integer('group_count').notNull().default(1),
+  groupActors: jsonb('group_actors').$type<Array<{ id: string; name: string }>>().notNull().default([]),
+  invalidationReason: text('invalidation_reason'),
+  revision: integer('revision').notNull().default(0),
   createdAt: time('created_at').notNull().defaultNow(),
+  updatedAt: time('updated_at').notNull().defaultNow(),
 }, t => [
   index('idx_notifications_user_created').on(t.userId, t.createdAt, t.id),
+  index('idx_notifications_user_updated').on(t.userId, t.updatedAt, t.id),
   index('idx_notifications_user_unread').on(t.userId).where(sql`${t.isRead} = false`),
+  index('idx_notifications_comment_coalesce').on(t.userId, t.cardId, t.createdAt).where(sql`${t.type} = 'card_comment' AND ${t.isRead} = false`),
   uniqueIndex('notifications_dedupe_key_unique').on(t.dedupeKey).where(sql`${t.dedupeKey} IS NOT NULL`),
   check('notifications_type_valid', sql`${t.type} IN ('card_assigned', 'card_comment', 'comment_mention', 'invitation', 'due_soon')`),
 ]);
 
 export type NotificationRecord = typeof notifications.$inferSelect;
+
+export const notificationCoalescedEvents = pgTable('notification_coalesced_events', {
+  dedupeKey: text('dedupe_key').primaryKey(),
+  notificationId: uuid('notification_id').notNull().references(() => notifications.id, { onDelete: 'cascade' }),
+  commentId: uuid('comment_id').references(() => cardComments.id, { onDelete: 'set null' }),
+}, t => [
+  index('idx_notification_coalesced_events_notification').on(t.notificationId),
+  index('idx_notification_coalesced_events_comment').on(t.commentId).where(sql`${t.commentId} IS NOT NULL`),
+]).enableRLS();
+
+// Durable retry queue for deleting superseded/removed user avatars from external storage.
+export const avatarCleanupJobs = pgTable('avatar_cleanup_jobs', {
+  avatarUrl: text('avatar_url').primaryKey(),
+  deleteAfter: time('delete_after').notNull().defaultNow(),
+  deletedAt: time('deleted_at'),
+  createdAt: time('created_at').notNull().defaultNow(),
+}, t => [
+  index('avatar_cleanup_jobs_pending_idx').on(t.deleteAfter, t.avatarUrl).where(sql`${t.deletedAt} IS NULL`),
+]);
+
+export type AvatarCleanupJob = typeof avatarCleanupJobs.$inferSelect;

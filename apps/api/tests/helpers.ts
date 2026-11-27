@@ -14,11 +14,47 @@ export class MemoryRepository implements Repository {
   users = new Map<string, User>();
   refresh = new Map<string, Refresh>();
   attempts = new Map<string, Attempt>();
+  avatarCleanupJobs = new Map<string, { avatarUrl: string; deleteAfter: Date; deletedAt: Date | null }>();
   failInsert = false;
   failUse = false;
   failRevoke = false;
   failSave = false;
   private tail = Promise.resolve();
+  async scheduleAvatarCleanup(avatarUrl: string, deleteAfter: Date) {
+    this.avatarCleanupJobs.set(avatarUrl, { avatarUrl, deleteAfter: new Date(deleteAfter.getTime()), deletedAt: null });
+  }
+  async cleanupAvatars(
+    remove: (avatarUrl: string) => Promise<void>,
+    now: Date,
+    limit = 25,
+    onlyUrl?: string,
+  ): Promise<{ deleted: number; failed: number }> {
+    const due = [...this.avatarCleanupJobs.values()]
+      .filter(job => job.deletedAt === null
+        && job.deleteAfter <= now
+        && (!onlyUrl || job.avatarUrl === onlyUrl))
+      .sort((a, b) => a.deleteAfter.getTime() - b.deleteAfter.getTime() || a.avatarUrl.localeCompare(b.avatarUrl))
+      .slice(0, limit);
+
+    let deleted = 0;
+    let failed = 0;
+    for (const job of due) {
+      const stillReferenced = [...this.users.values()].some(u => u.avatarUrl === job.avatarUrl);
+      if (stillReferenced) {
+        job.deletedAt = new Date(now.getTime());
+        continue;
+      }
+      try {
+        await remove(job.avatarUrl);
+        job.deletedAt = new Date(now.getTime());
+        deleted++;
+      } catch {
+        job.deleteAfter = new Date(now.getTime() + 60_000);
+        failed++;
+      }
+    }
+    return { deleted, failed };
+  }
   async userExists(id: string, authVersion?: number) {
     const user = this.users.get(id);
     return !!user && (authVersion === undefined || user.authVersion === authVersion);
@@ -38,7 +74,12 @@ export class MemoryRepository implements Repository {
     let release!: () => void;
     this.tail = new Promise<void>(resolve => { release = resolve; });
     await before;
-    const snapshot = structuredClone({ users: this.users, refresh: this.refresh, attempts: this.attempts });
+    const snapshot = structuredClone({
+      users: this.users,
+      refresh: this.refresh,
+      attempts: this.attempts,
+      avatarCleanupJobs: this.avatarCleanupJobs,
+    });
     try {
       return await work({
         lockAttempt: async (identifierHash, now) => {
@@ -74,6 +115,13 @@ export class MemoryRepository implements Repository {
           if (input.avatarUrl !== undefined) user.avatarUrl = input.avatarUrl;
           user.updatedAt = input.now;
           return structuredClone(user);
+        },
+        enqueueAvatarCleanup: async (avatarUrl, deleteAfter) => {
+          this.avatarCleanupJobs.set(avatarUrl, {
+            avatarUrl,
+            deleteAfter: new Date(deleteAfter.getTime()),
+            deletedAt: null,
+          });
         },
         updatePassword: async (userId, input) => {
           if (this.failSave) throw new Error('Synthetic write failure');
