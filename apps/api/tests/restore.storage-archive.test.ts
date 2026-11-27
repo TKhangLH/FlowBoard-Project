@@ -48,6 +48,22 @@ it('removes the private archive when TOC parsing fails and never exposes raw std
 });
 it('rejects extensions outside the supported Restore scope without executing SQL', async () => {
   state.extension = '3; 3079 1 EXTENSION - unreviewed_extension ';
-  await expect(inspectStorageArchive(bytes, 'synthetic-bin')).rejects.toThrow('EXTENSION_UNSUPPORTED');
+  await expect(inspectStorageArchive(bytes, 'synthetic-bin')).rejects.toMatchObject({
+    code: 'EXTENSION_UNSUPPORTED', unsupportedExtensions: [], hasUnrecognizedExtensions: true,
+  });
+  expect(existsSync(dirname(state.calls[1].args[1]))).toBe(false);
+});
+it('accepts the five reviewed extensions and plpgsql without executing SQL', async () => {
+  state.extension = [
+    '3; 3079 1 EXTENSION - plpgsql',
+    '4; 3079 2 EXTENSION - unaccent ',
+    '5; 3079 3 EXTENSION - uuid-ossp ',
+    '6; 0 0 COMMENT - EXTENSION pgcrypto ',
+    '7; 3079 4 EXTENSION - pg_stat_statements ',
+    '8; 3079 5 EXTENSION - pgcrypto ',
+    '9; 3079 6 EXTENSION - supabase_vault ',
+  ].join('\r\n');
+  await expect(inspectStorageArchive(bytes, 'synthetic-bin')).resolves.toBeUndefined();
+  expect(state.calls.map(call => call.args[0])).toEqual(['--version', '--list']);
   expect(existsSync(dirname(state.calls[1].args[1]))).toBe(false);
 });

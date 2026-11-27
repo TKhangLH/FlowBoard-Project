@@ -90,7 +90,7 @@ là cấu hình riêng của luồng PBI-004. Tài khoản đọc Storage và t�
    vẫn phụ thuộc ACL bucket; checksum trong cùng bucket không phải chữ ký độc lập.
 6. Chỉ chấp nhận custom archive PGDMP, dùng pg_restore 18 --version/--list trên
    file tạm private để kiểm tra TOC, major nguồn/dumper không vượt 18 và extension
-   đã hỗ trợ. Không --dbname, --clean, --create, SQL extraction/execution hoặc DB
+   trong danh sách hỗ trợ. Không --dbname, --clean, --create, SQL extraction/execution hoặc DB
    connection. --list không chứng minh schema/data có thể restore thành công;
    verification dữ liệu và auth thuộc giai đoạn Restore riêng.
 
@@ -105,7 +105,10 @@ Windows cần ACL/ổ đĩa phù hợp. Không ghi archive/SQL/user data vào re
 
 ### Mã lỗi và dừng an toàn
 
-Report chỉ gồm status/code từ allowlist, không có token, URI, signed URL, response
+Report gồm status/code từ allowlist. Với `EXTENSION_UNSUPPORTED`, report có thể
+thêm `unsupportedExtensions` và `hasUnrecognizedExtensions` (còn mục ngoài
+danh mục). Tên ngoài danh sách hỗ trợ không được ghi vào báo cáo.
+Report không có token, URI, signed URL, response
 body, object content hoặc raw pg_restore stderr. Process con cũng không được phép
 chuyển tiếp output ngoài envelope này. Chỉ PASS/ARCHIVE_VERIFIED chứng minh lượt
 đọc/kiểm tra archive đã hoàn tất; không đồng nghĩa SAFE TO RESTORE.
@@ -250,8 +253,11 @@ lockfile. Không mở `.env`, bật shell tracing, in environment, URI hay crede
 
 Archive là SQL thực thi: chỉ dùng backup từ nguồn được tin cậy. Cluster chỉ dành
 cho diễn tập, không mount tài nguyên dùng chung và không cho client khác truy cập.
-Chỉ hỗ trợ extension plpgsql; extension khác trả BLOCKED trước restore. Supabase
-temporary project chưa được adapter này hỗ trợ; không nới guard để thử kết nối.
+Hỗ trợ `plpgsql` và năm extension đã kiểm tra:
+`pg_stat_statements`, `pgcrypto`, `supabase_vault`, `unaccent`, `uuid-ossp`.
+Extension ngoài danh sách bị chặn. Restore còn kiểm tra extension cần thiết có
+sẵn trên PostgreSQL đích và thư viện cần preload đã được nạp.
+Supabase temporary project chưa được adapter này hỗ trợ.
 
 ## 1. Kiểm thử lại toàn quy trình bằng dữ liệu giả
 
@@ -269,6 +275,22 @@ Integration tạo fixture từ migration thật và các nâng cấp auth/profil
 dump fixture chỉ nhằm kiểm thử, giữ archive/manifest v1 trong **storage mock**,
 khôi phục sang database mới, chạy health/login/profile qua HTTP thật.
 Không gọi storage thật; không được dùng kết quả này thay bằng chứng AC01.
+
+Để chạy lại fixture gồm đủ năm extension, dùng PostgreSQL 18 Linux có
+`supabase_vault` 0.3.1 và script cung cấp khóa Vault **giả** đã được chuẩn bị:
+
+```sh
+pnpm --filter @flowboard/api test:pbi036:local /usr/lib/postgresql/18/bin \
+  --vault-key-script=/usr/local/bin/pbi036-synthetic-vault-key
+```
+
+Chế độ này chạy preflight với Storage mô phỏng trước restore, rồi kiểm tra
+bốn bảng, API và khả năng đọc lại giá trị thử nghiệm từ Vault.
+`--vault-key-script` nhận đường dẫn tuyệt đối đến chương trình tin cậy trên
+Linux. Launcher chỉ truyền đường dẫn cho PostgreSQL. Khóa không đi qua argv,
+report hoặc repo. Với dữ liệu thật, operator phải có phương án quản lý khóa
+được duyệt và cấu hình đúng khóa của nguồn khi archive chứa bản ghi Vault.
+Khóa thử nghiệm chỉ dùng với fixture.
 
 Kỳ vọng suite integration không có skip và có thông báo cluster đã dừng/xóa. Mỗi lần chạy lại
 tạo cluster độc lập. Bộ unit thường sẽ skip integration khi chưa có launcher;
@@ -289,7 +311,9 @@ không suy đoán từ attachments hay database:
 | BACKUP_STORAGE_BUCKET | Bucket private backup, khác attachments |
 | ATTACHMENT_BUCKET | Tên bucket attachments dùng để chặn trùng |
 | BACKUP_STORAGE_PREFIX | Prefix PBI-004, không có slash cuối |
-| BACKUP_ENVIRONMENT | `staging` hoặc `prod` chỉ định **nguồn archive**, không phải DB đích |
+| BACKUP_ENVIRONMENT | `staging` chỉ định **nguồn archive** cho diễn tập này |
+| PBI036_APPROVED_BACKUP_KEY | Key đầy đủ của archive Staging đã được duyệt, kết thúc bằng `.dump` |
+| PBI036_APPROVED_BACKUP_SHA256 | SHA-256 gồm 64 ký tự hex chữ thường, lấy từ bằng chứng của lượt backup đã duyệt |
 | RESTORE_TEST_EMAIL / RESTORE_TEST_PASSWORD | Tài khoản kiểm thử được duyệt đã tồn tại trong backup |
 
 Không cấp BACKUP_DB_URL/DATABASE_URL, không chạy lệnh backup để tạo bằng chứng.
@@ -300,15 +324,24 @@ phiên triển khai này chỉ dùng fixture giả, chưa truy cập dữ liệu
 
 ## 3. Chạy restore từ bucket vào cluster mới
 
-Lệnh dưới là hướng dẫn kỹ thuật, **chưa được chạy với nguồn thật**. Chỉ thực hiện
-sau khi operator cấp cấu hình đúng scope, có evidence counts nguồn độc lập và
-quyết định nghiệm thu được Lead duyệt. Hiện process chưa có cấu hình storage nên
-chưa biết bucket có backup hay không:
+Chỉ chạy sau khi operator cấp cấu hình đúng scope, có evidence counts nguồn độc lập
+và Lead duyệt đúng archive. Đặt `BACKUP_ENVIRONMENT=staging` và cấp cặp
+`PBI036_APPROVED_BACKUP_KEY` / `PBI036_APPROVED_BACKUP_SHA256` trước khi chạy.
+Launcher kiểm tra cặp này trước khi tạo cụm. CLI tải đúng manifest theo key,
+so hash manifest với hash đã duyệt, rồi xác minh SHA-256 của bytes tải về trước
+khi gọi PostgreSQL restore:
 
 ```powershell
 pnpm --filter @flowboard/api build
 pnpm --filter @flowboard/api test:pbi036:local 'C:/Program Files/PostgreSQL/18/bin' --storage-drill
 ```
+
+Với archive có `supabase_vault`, dùng PostgreSQL 18 Linux có đủ extension,
+chạy chế độ `--storage-drill` và thêm
+`--vault-key-script=/duong/dan/den/script-cap-khoa-da-duyet`. Máy đích phải
+giữ nguyên các kiểm tra cụm tạm và database trống của launcher. Kết quả preflight
+Storage chỉ xác nhận cấu trúc archive. Việc đọc được bản ghi Vault được kiểm
+tra sau restore và không xuất giá trị đã giải mã.
 
 Mode này không tạo fixture/backup. Launcher tạo DB trống `flowboard_restore_<id>`,
 comment `pbi036:<id>` rồi gọi CLI `pnpm --filter @flowboard/api restore` tương đương
@@ -328,28 +361,26 @@ Lệnh thực tế của executor (connection qua libpq env, không có URI tron
 
 ```text
 pg_restore --list <private-temp-archive>
-pg_restore --data-only --file <private-temp-snapshot.sql> <private-temp-archive>
+pg_restore --data-only --schema=public --table=users --table=workspaces --table=boards --table=cards --file <private-temp-snapshot.sql> <private-temp-archive>
 pg_restore -w --dbname <disposable-db-name> --single-transaction --exit-on-error --no-owner --no-acl <private-temp-archive>
 ```
 
 ## 4. Cách chọn và kiểm chứng
 
-PBI-004 list hết các trang dưới `<prefix>/<environment>/`, chỉ nhận tên archive
-UTC hợp lệ và `.verified.json` đúng manifest v1. Sort timestamp, run ID và attempt
-dạng số giảm dần. Bucket trống, lỗi quyền, metadata lỗi, size sai hoặc archive mới
-nhất hỏng đều FAIL; không tự fallback sang bản cũ. SHA-256 đối chiếu bytes đã tải,
-không dùng ETag. Không có chứng thư/signature độc lập: tin cậy phụ thuộc ACL bucket.
+Preflight Storage liệt kê các archive đã xác minh để kiểm tra bản mới nhất.
+`--storage-drill` đọc trực tiếp archive Staging đã được duyệt và manifest v1
+đi kèm theo key. Thiếu archive, lỗi quyền, manifest sai hoặc sai kích thước/hash
+đều FAIL. SHA-256 được tính từ bytes đã tải. Archive khác không được chọn thay thế.
 
-PBI-004 chưa có row-count metadata. Executor trích COPY text từ **chính archive**,
+Manifest PBI-004 v1 không chứa số đếm. Executor trích COPY text từ **chính archive**,
 đếm đủ bốn block `public.users/workspaces/boards/cards` trước restore. Không đối
 chiếu Production hiện tại. Thiếu/duplicate/incomplete block hoặc định dạng INSERT
 không được hỗ trợ trả BLOCKED `COUNTS_UNAVAILABLE`, không giả định zero.
 
-Đây chỉ là đối chiếu nội bộ archive/restore. Để đạt AC03, cần thêm counts nguồn
-được ghi nhận độc lập trong cùng snapshot với pg_dump và gắn với đúng archive.
-Hiện chưa có evidence này; không chạy COUNT trên Production hiện tại để bổ sung
-cho backup cũ. Thiết kế nâng manifest/snapshot và ảnh hưởng retention đã được ghi
-trong gap analysis, chưa triển khai khi chưa có phê duyệt.
+Để đạt AC03, đối chiếu thêm số đếm thực tế sau restore với số đếm nguồn độc lập
+trong `SNAPSHOT_EVIDENCE` của lượt backup Staging. Dùng dòng có `archiveKey`
+và `sha256` khớp với cặp đã duyệt. Với backup cũ thiếu bằng chứng snapshot,
+không lấy số đếm hiện tại để thay thế.
 
 Sau restore, kiểm tra tồn tại bảng bằng `to_regclass`, rồi thực hiện các truy vấn:
 
@@ -402,7 +433,10 @@ FAIL/BLOCKED đều exit khác 0, không chạy tiếp hoặc tự chọn bản 
 | --- | --- |
 | HTTP_403 / NO_BACKUP / MARKER_INVALID | Kiểm tra quyền/prefix/manifest qua quy trình vận hành; không tạo backup mới để lấp bằng chứng |
 | ARCHIVE_SIZE / ARCHIVE_CHECKSUM | Dừng, điều tra object; không bỏ check |
+| APPROVED_ARCHIVE_REQUIRED / APPROVED_ARCHIVE_CHECKSUM | Kiểm tra đúng key Staging và SHA-256 từ bằng chứng đã duyệt trước khi chạy lại |
 | PG_VERSION_MISMATCH / EXTENSION_UNSUPPORTED | Review client/server/extension trước phát triển adapter |
+| EXTENSION_UNAVAILABLE / EXTENSION_NOT_PRELOADED / VAULT_NOT_CONFIGURED | Chuẩn bị cụm tạm có extension và cấu hình preload/khóa Vault đã duyệt |
+| VAULT_VERIFICATION_FAILED | Dừng nghiệm thu, xác minh phương án cấp khóa Vault. Chỉ kiểm tra thành công/thất bại, không xuất dữ liệu Vault |
 | UNSAFE_DESTINATION / DESTINATION_NOT_EMPTY | Dừng, chạy launcher mới; không xóa bảng để vượt guard |
 | RESTORE_COMMAND_FAILED | Có thể timeout/exit/signal; kiểm tra công cụ trên fixture local, không in raw stderr chứa dữ liệu |
 | COUNT_MISMATCH / COUNTS_UNAVAILABLE | FAIL/BLOCKED; xem schema/định dạng archive, không sửa expected để PASS |

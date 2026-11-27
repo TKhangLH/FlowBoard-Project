@@ -13,27 +13,34 @@ import { apiSmoke } from '../src/restore/smoke.js';
 import { runRestore } from '../src/restore/runner.js';
 import { readRestoreEvidence } from '../src/restore/drill-report.js';
 import { storageConfiguration, isolatedEnvironment } from '../src/restore/config.js';
+import { storagePreflight } from '../src/restore/storage-preflight.js';
 import { createPasswords } from '../src/password.js';
 import { config } from './helpers.js';
 import { syntheticStorageCredentials } from './restore.storage-fixture.js';
 const enabled = process.env.PBI036_ALLOW_DISPOSABLE === 'true';
+const withVault = process.env.PBI036_TEST_VAULT === 'true';
 const test = enabled ? it : it.skip;
 let source: pg.Pool; let restore: PostgresRestore; let uri: string; let directory: string; let id: string;
 const password = randomBytes(24).toString('base64'); const email = 'restore@example.invalid';
-const key = 'db/staging/flowboard_staging_2026-11-25T02-17-00Z_run-10_attempt-1.dump';
+const storageEnv = {
+  BACKUP_STORAGE_ENDPOINT: 'https://uqmlelsmgadoxhnxgcck.supabase.co', BACKUP_STORAGE_BUCKET: 'flowboard-db-backups',
+  BACKUP_STORAGE_PREFIX: 'database-backups', BACKUP_ENVIRONMENT: 'staging', ATTACHMENT_BUCKET: 'attachments',
+  ...syntheticStorageCredentials,
+};
+const key = 'database-backups/staging/flowboard_staging_2026-11-25T02-17-00Z_run-10_attempt-1.dump';
 const objects = new Map<string, Buffer>();
 const fetcher: typeof fetch = async (input, options) => {
   const headers = new Headers(options?.headers);
   expect(headers.get('apikey')).toBe(syntheticStorageCredentials.PBI036_STORAGE_PUBLISHABLE_KEY);
   expect(headers.get('authorization')).toBe(`Bearer ${syntheticStorageCredentials.PBI036_STORAGE_ACCESS_TOKEN}`);
   const path = new URL(String(input)).pathname.replace('/storage/v1/', '');
-  if (path === 'bucket/backups') return Response.json({ public: false });
-  if (path === 'object/list/backups') {
+  if (path === 'bucket/flowboard-db-backups') return Response.json({ public: false });
+  if (path === 'object/list/flowboard-db-backups') {
     const body = JSON.parse(String(options?.body));
     return Response.json([...objects.keys()].sort().slice(body.offset, body.offset + body.limit).map(k => ({ name: k.slice(body.prefix.length) })));
   }
   if (options?.method && options.method !== 'HEAD') throw new Error('Storage writes prohibited');
-  const bytes = objects.get(path.replace('object/authenticated/backups/', ''));
+  const bytes = objects.get(path.replace('object/authenticated/flowboard-db-backups/', ''));
   return bytes ? new Response(options?.method === 'HEAD' ? null : new Uint8Array(bytes), { headers: { 'content-length': String(bytes.length) } }) : new Response(null, { status: 404 });
 };
 beforeAll(async () => {
@@ -47,6 +54,15 @@ beforeAll(async () => {
   const identity = (await source.query("SELECT current_setting('cluster_name') AS cluster, current_setting('data_directory') AS directory")).rows[0];
   expect(identity.cluster).toBe(`flowboard_pbi036_${id}`);
   expect((await realpath(identity.directory)).toLowerCase()).toBe((await realpath(process.env.PBI036_DATA_DIRECTORY!)).toLowerCase());
+  if (withVault) {
+    await source.query(`CREATE SCHEMA extensions;
+      CREATE EXTENSION pg_stat_statements WITH SCHEMA extensions VERSION '1.11';
+      CREATE EXTENSION pgcrypto WITH SCHEMA extensions VERSION '1.3';
+      CREATE EXTENSION unaccent WITH SCHEMA extensions VERSION '1.1';
+      CREATE EXTENSION "uuid-ossp" WITH SCHEMA extensions VERSION '1.1';
+      CREATE EXTENSION supabase_vault VERSION '0.3.1';`);
+    await source.query('SELECT vault.create_secret($1, $2)', ['synthetic-vault-fixture', 'pbi036-fixture']);
+  }
   await migrate(drizzle(source), { migrationsFolder: './drizzle' });
   await source.query(await readFile(new URL('../drizzle/0008_password_reset.sql', import.meta.url), 'utf8'));
   await source.query(await readFile(new URL('../drizzle/0010_user_profile_avatar.sql', import.meta.url), 'utf8'));
@@ -81,20 +97,33 @@ afterAll(async () => {
   }
 });
 test('TC11/17/22/26–28/30 restore downloaded PBI004 bytes and use real HTTP API/auth', async () => {
-  const { endpoint, bucket, credentials, source } = storageConfiguration(isolatedEnvironment({
-    BACKUP_STORAGE_ENDPOINT: 'https://example.invalid', BACKUP_STORAGE_BUCKET: 'backups',
-    BACKUP_STORAGE_PREFIX: 'db', BACKUP_ENVIRONMENT: 'staging', ATTACHMENT_BUCKET: 'attachments',
-    ...syntheticStorageCredentials,
-  }, true));
+  const preflight = await storagePreflight({
+    ...storageEnv, PBI036_PREFLIGHT_PG_BIN: process.env.PBI036_PG_BIN,
+    PBI036_STORAGE_PROJECT_APPROVAL_REF: 'fixture', PBI036_STORAGE_CREDENTIAL_APPROVAL_REF: 'fixture',
+    PBI036_STORAGE_PRIVATE_BUCKET_APPROVAL_REF: 'fixture', PBI036_STORAGE_SECURE_DELIVERY_REF: 'fixture',
+    PBI036_STORAGE_NETWORK_APPROVAL_REF: 'fixture',
+  }, { read: true, fetcher });
+  expect(preflight).toEqual({ status: 'PASS', code: 'ARCHIVE_VERIFIED' });
+  const { endpoint, bucket, credentials, source } = storageConfiguration(isolatedEnvironment(storageEnv, true));
   const storage = new SupabaseBackupStorage(endpoint, credentials, bucket, source.prefix, source.environment, fetcher);
   const report = await runRestore(source, storage, restore, apiSmoke(restore.pool, uri, { email, password }));
   console.log(JSON.stringify({ evidence: 'SYNTHETIC_STORAGE_ONLY', ...report }));
   expect(report.status).toBe('PASS');
   expect(report.tables?.every(t => t.expected === 1 && t.actual === 1 && t.status === 'PASS')).toBe(true);
-  expect(readRestoreEvidence(JSON.stringify(report), { prefix: 'db/staging/', environment: 'staging' })).toMatchObject({
+  expect(readRestoreEvidence(JSON.stringify(report), source)).toMatchObject({
     status: 'PASS', backupKey: key, restoreDurationMs: expect.any(Number),
     smoke: { health: 'PASS', login: 'PASS', profile: 'PASS', business: 'PASS' },
   });
+  if (withVault) {
+    const { rows } = await restore.pool.query(`SELECT
+      (SELECT count(*) >= 0 FROM extensions.pg_stat_statements) AS pgstats,
+      octet_length(extensions.digest('synthetic', 'sha256')) = 32 AS pgcrypto,
+      extensions.unaccent(U&'caf\\00e9') = 'cafe' AS unaccent,
+      extensions.uuid_generate_v4() IS NOT NULL AS uuid,
+      EXISTS (SELECT 1 FROM vault.decrypted_secrets WHERE name = 'pbi036-fixture'
+        AND decrypted_secret = $1 AND secret <> decrypted_secret) AS vault`, ['synthetic-vault-fixture']);
+    expect(rows[0]).toEqual({ pgstats: true, pgcrypto: true, unaccent: true, uuid: true, vault: true });
+  }
 });
 test('TC14 refuses populated actual destination', async () => { await expect(restore.guard()).rejects.toThrow('DESTINATION_NOT_EMPTY'); });
 test('AC03 reads restored workspace through the real authenticated business API', async () => {

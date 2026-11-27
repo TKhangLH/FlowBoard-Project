@@ -1,11 +1,26 @@
 import { expect, it } from 'vitest';
-import { isolatedEnvironment, storageConfiguration, childOutput } from '../src/restore/config.js';
+import { approvedArchive, isolatedEnvironment, storageConfiguration, childOutput } from '../src/restore/config.js';
 import { destination } from '../src/restore/core.js';
 import { pidIdentity } from '../src/restore/identity.js';
 import { syntheticStorageCredentials, syntheticStorageToken } from './restore.storage-fixture.js';
 
 const valid = { BACKUP_STORAGE_ENDPOINT: 'https://example.supabase.co', ...syntheticStorageCredentials,
   BACKUP_STORAGE_BUCKET: 'flowboard-db-backups', BACKUP_STORAGE_PREFIX: 'database-backups', BACKUP_ENVIRONMENT: 'staging', ATTACHMENT_BUCKET: 'attachments' };
+it('requires an exact Staging key and lowercase SHA-256 for an approved archive', () => {
+  const { source } = storageConfiguration(valid);
+  const backupKey = 'database-backups/staging/flowboard_staging_2026-11-25T02-17-00Z_run-1_attempt-1.dump';
+  const sha256 = 'a'.repeat(64);
+  const pin = { PBI036_APPROVED_BACKUP_KEY: backupKey, PBI036_APPROVED_BACKUP_SHA256: sha256 };
+  expect(approvedArchive(isolatedEnvironment({ ...valid, ...pin }, true), source)).toEqual({ backupKey, sha256 });
+  for (const change of [{ PBI036_APPROVED_BACKUP_KEY: undefined }, { PBI036_APPROVED_BACKUP_SHA256: undefined },
+    { PBI036_APPROVED_BACKUP_KEY: backupKey + '.verified.json' },
+    { PBI036_APPROVED_BACKUP_KEY: backupKey.replace('database-backups/', 'attachments/') },
+    { PBI036_APPROVED_BACKUP_SHA256: 'g'.repeat(64) }]) {
+    expect(() => approvedArchive({ ...pin, ...change }, source)).toThrow('APPROVED_ARCHIVE_REQUIRED');
+  }
+  expect(() => approvedArchive(pin, { prefix: 'database-backups/prod/', environment: 'prod' }))
+    .toThrow('APPROVED_ARCHIVE_REQUIRED');
+});
 it('only passes explicitly allowed configuration and never loads shared database settings', () => {
   const polluted = { ...valid, PATH: 'synthetic-path', DATABASE_URL: 'remote-secret', AUTH_TEST_DATABASE_URL: 'remote-secret',
     BACKUP_DB_URL: 'remote-secret', AUTH_ALLOW_SHARED_DB: 'true', FLOWBOARD_TEST_USER_ALLOW_SHARED_DB: 'true',

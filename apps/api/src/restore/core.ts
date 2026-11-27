@@ -7,14 +7,21 @@ export function latest(keys: string[], prefix: string, environment: string) {
   if (!key) throw new BackupError('NO_BACKUP');
   return key;
 }
-export function checkArchive(key: string, value: unknown, bytes: Buffer) {
+export function checkArchiveManifest(key: string, value: unknown, approvedSha256?: string) {
   const m = value as Record<string, unknown> | null;
   if (!m || m.schemaVersion !== 1 || m.key !== key || m.status !== 'verified' || m.encrypted !== false
     || m.archiveFormat !== 'pg_dump-custom' || !Number.isSafeInteger(m.archiveBytes) || Number(m.archiveBytes) < 1
     || typeof m.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(m.sha256)) throw new BackupError('MARKER_INVALID');
-  if (!bytes.length || bytes.length !== m.archiveBytes) throw new BackupError('ARCHIVE_SIZE');
-  if (createHash('sha256').update(bytes).digest('hex') !== m.sha256) throw new BackupError('ARCHIVE_CHECKSUM');
+  if (approvedSha256 !== undefined && m.sha256 !== approvedSha256) throw new BackupError('APPROVED_ARCHIVE_CHECKSUM');
+  return { archiveBytes: Number(m.archiveBytes), sha256: m.sha256 };
+}
+export function checkArchiveBytes(bytes: Buffer, manifest: ReturnType<typeof checkArchiveManifest>) {
+  if (!bytes.length || bytes.length !== manifest.archiveBytes) throw new BackupError('ARCHIVE_SIZE');
+  if (createHash('sha256').update(bytes).digest('hex') !== manifest.sha256) throw new BackupError('ARCHIVE_CHECKSUM');
   if (bytes.subarray(0, 5).toString() !== 'PGDMP') throw new BackupError('ARCHIVE_FORMAT');
+}
+export function checkArchive(key: string, value: unknown, bytes: Buffer) {
+  checkArchiveBytes(bytes, checkArchiveManifest(key, value));
 }
 export function destination(uri: string, id: string) {
   try {

@@ -1,10 +1,24 @@
-import { BackupError } from '../backup/core.js';
+import { BackupError, retention } from '../backup/core.js';
 
 const runtimeKeys = ['PATH', 'SystemRoot', 'WINDIR', 'TEMP', 'TMP'] as const;
 export const storageConnectionKeys = ['BACKUP_STORAGE_ENDPOINT', 'BACKUP_STORAGE_BUCKET', 'ATTACHMENT_BUCKET',
   'BACKUP_STORAGE_PREFIX', 'BACKUP_ENVIRONMENT', 'BACKUP_ENCRYPTION_KEY_REF',
   'PBI036_STORAGE_PUBLISHABLE_KEY', 'PBI036_STORAGE_ACCESS_TOKEN'] as const;
-const storageKeys = [...storageConnectionKeys, 'RESTORE_TEST_EMAIL', 'RESTORE_TEST_PASSWORD'] as const;
+const storageKeys = [...storageConnectionKeys, 'PBI036_APPROVED_BACKUP_KEY', 'PBI036_APPROVED_BACKUP_SHA256',
+  'RESTORE_TEST_EMAIL', 'RESTORE_TEST_PASSWORD'] as const;
+
+export type ApprovedArchive = { backupKey: string; sha256: string };
+export type RestoreSource = { prefix: string; environment: string };
+
+export function approvedArchive(env: NodeJS.ProcessEnv, source: RestoreSource): ApprovedArchive {
+  const backupKey = env.PBI036_APPROVED_BACKUP_KEY;
+  const sha256 = env.PBI036_APPROVED_BACKUP_SHA256;
+  if (source.environment !== 'staging' || !backupKey || !sha256 || !/^[a-f0-9]{64}$/.test(sha256)
+    || retention([backupKey], source.prefix, source.environment, 1).keep[0] !== backupKey) {
+    throw new BackupError('APPROVED_ARCHIVE_REQUIRED');
+  }
+  return { backupKey, sha256 };
+}
 
 // No dotenv, libpq defaults, shared database opt-ins, NODE_OPTIONS or remote DB URLs.
 export function isolatedEnvironment(input: NodeJS.ProcessEnv, storage: boolean): NodeJS.ProcessEnv {
@@ -42,11 +56,11 @@ export function storageConfiguration(env: NodeJS.ProcessEnv) {
   } catch { throw new BackupError('CONFIGURATION'); }
 }
 
-const launcherStages = ['temporary scope', 'PostgreSQL version', 'initdb', 'allocate loopback port',
+const launcherStages = ['temporary scope', 'vault configuration', 'PostgreSQL version', 'initdb', 'allocate loopback port',
   'pg_ctl start', 'cluster process identity', 'cluster SQL identity', 'create disposable database',
   'storage drill', 'fixture integration', 'safety integration', 'close database pool', 'cleanup'] as const;
 const launcherCodes = ['UNSAFE_DESTINATION', 'DESTINATION_UNAVAILABLE', 'PROCESS_INSPECTION_TIMEOUT', 'PROCESS_INSPECTION_FAILED',
-  'STEP_FAILED', 'STEP_TIMEOUT', 'CLEANUP_FAILED', 'INVALID_RESTORE_REPORT'] as const;
+  'STEP_FAILED', 'STEP_TIMEOUT', 'CLEANUP_FAILED', 'INVALID_RESTORE_REPORT', 'VAULT_NOT_CONFIGURED', 'EXTENSION_UNAVAILABLE'] as const;
 const cleanupStates = ['VERIFIED', 'NOT_CREATED', 'UNVERIFIED'] as const;
 export type LauncherFailure = { status: 'FAIL'; stage: typeof launcherStages[number];
   code: typeof launcherCodes[number]; cleanup: typeof cleanupStates[number] };

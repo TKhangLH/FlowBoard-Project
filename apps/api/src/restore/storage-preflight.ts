@@ -3,6 +3,7 @@ import { SupabaseBackupStorage } from '../backup/storage.js';
 import { checkArchive, latest } from './core.js';
 import { storageConfiguration, storageConnectionKeys } from './config.js';
 import { inspectStorageArchive } from './storage-archive.js';
+import { isSupportedExtension, UnsupportedArchiveExtensions } from './extensions.js';
 
 const endpoint = 'https://uqmlelsmgadoxhnxgcck.supabase.co';
 const bucket = 'flowboard-db-backups';
@@ -103,11 +104,21 @@ const safeCodes = new Set(['CONFIGURATION', 'SOURCE_SCOPE', 'APPROVAL_REQUIRED',
   'STORAGE_SIZE_LIMIT', 'PRIVATE_BUCKET_REQUIRED', 'NO_BACKUP', 'MARKER_INVALID', 'OBJECT_SIZE', 'LIST_INVALID', 'LIST_LIMIT',
   'OBJECT_SCOPE', 'ARCHIVE_SIZE', 'ARCHIVE_CHECKSUM', 'ARCHIVE_FORMAT', 'ARCHIVE_INSPECTION_FAILED', 'PG_VERSION_MISMATCH', 'CLEANUP_FAILED',
   'INTERNAL', 'PROCESS_FAILED', 'OFFLINE_CHECK_ONLY', 'ARCHIVE_VERIFIED', 'EXTENSION_UNSUPPORTED']);
-export type StoragePreflightReport = { status: 'PASS' | 'FAIL' | 'BLOCKED' | 'READY_FOR_REAL_STORAGE_PREFLIGHT'; code: string };
+type ExtensionDiagnostics = Pick<UnsupportedArchiveExtensions, 'unsupportedExtensions' | 'hasUnrecognizedExtensions'>;
+export type StoragePreflightReport = { status: 'PASS' | 'FAIL' | 'BLOCKED' | 'READY_FOR_REAL_STORAGE_PREFLIGHT'; code: string }
+  & Partial<ExtensionDiagnostics>;
 export function preflightChildReport(stdout: string): StoragePreflightReport {
   try {
     const report = JSON.parse(stdout);
-    if (report && Object.keys(report).sort().join(',') === 'code,status'
+    const keys = report && Object.keys(report).sort().join(',');
+    if (keys === 'code,hasUnrecognizedExtensions,status,unsupportedExtensions'
+      && report.status === 'FAIL' && report.code === 'EXTENSION_UNSUPPORTED'
+      && Array.isArray(report.unsupportedExtensions)
+      && report.unsupportedExtensions.every(isSupportedExtension)
+      && new Set(report.unsupportedExtensions).size === report.unsupportedExtensions.length
+      && typeof report.hasUnrecognizedExtensions === 'boolean'
+      && (report.unsupportedExtensions.length || report.hasUnrecognizedExtensions)) return report;
+    if (keys === 'code,status'
       && ['PASS', 'FAIL', 'BLOCKED', 'READY_FOR_REAL_STORAGE_PREFLIGHT'].includes(report.status)
       && typeof report.code === 'string' && (safeCodes.has(report.code) || /^HTTP_[1-5]\d\d$/.test(report.code))
       && (report.status !== 'PASS' || report.code === 'ARCHIVE_VERIFIED')
@@ -139,6 +150,10 @@ export async function storagePreflight(input: NodeJS.ProcessEnv, options: {
     await (options.inspect ?? inspectStorageArchive)(bytes, config.bin);
     return { status: 'PASS', code: 'ARCHIVE_VERIFIED' };
   } catch (error) {
+    if (error instanceof UnsupportedArchiveExtensions) {
+      return { status: 'FAIL', code: error.code, unsupportedExtensions: error.unsupportedExtensions,
+        hasUnrecognizedExtensions: error.hasUnrecognizedExtensions };
+    }
     const code = error instanceof BackupError && (safeCodes.has(error.code) || /^HTTP_[1-5]\d\d$/.test(error.code)) ? error.code : 'INTERNAL';
     return { status: configured ? 'FAIL' : 'BLOCKED', code };
   }

@@ -5,6 +5,7 @@ import { basename, dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { BackupError } from '../backup/core.js';
 import { isolatedEnvironment } from './config.js';
+import { archiveExtensions } from './extensions.js';
 const exec = promisify(execFile);
 
 // pg_restore --list reads the TOC. No SQL extraction, execution, database or libpq environment.
@@ -25,9 +26,7 @@ export async function inspectStorageArchive(bytes: Buffer, bin: string) {
     const source = /Dumped from database version: (\d+)\./.exec(result.stdout);
     const dumper = /Dumped by pg_dump version: (\d+)\./.exec(result.stdout);
     if (!source || !dumper || Number(source[1]) > 18 || Number(dumper[1]) > 18) throw new BackupError('PG_VERSION_MISMATCH');
-    for (const line of result.stdout.split('\n')) {
-      if (/; \d+ \d+ EXTENSION /.test(line) && !/ EXTENSION - plpgsql\s/.test(line)) throw new BackupError('EXTENSION_UNSUPPORTED');
-    }
+    archiveExtensions(result.stdout);
   } catch (error) {
     failure = error instanceof BackupError ? error : new BackupError('ARCHIVE_INSPECTION_FAILED');
   }

@@ -1,14 +1,14 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { randomUUID } from 'node:crypto';
-import { appendFile, mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { access, appendFile, mkdtemp, readFile, realpath, rm, stat } from 'node:fs/promises';
+import { constants, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, isAbsolute } from 'node:path';
 import { createServer } from 'node:net';
 import { createRequire } from 'node:module';
 import type { Pool } from 'pg';
-import { isolatedEnvironment, storageConfiguration, childOutput, type LauncherFailure } from '../src/restore/config.js';
+import { approvedArchive, isolatedEnvironment, storageConfiguration, childOutput, type LauncherFailure } from '../src/restore/config.js';
 import { verifyClusterProcess } from '../src/restore/identity.js';
 import { BackupError } from '../src/backup/core.js';
 import { readDrillOutcome, readRestoreEvidence, saveDrillReport, type DrillOutcome } from '../src/restore/drill-report.js';
@@ -16,6 +16,8 @@ import { readDrillOutcome, readRestoreEvidence, saveDrillReport, type DrillOutco
 const exec = promisify(execFile);
 const storageDrill = process.argv.includes('--storage-drill');
 const safetyOnly = process.argv.includes('--safety-only');
+const vaultOption = process.argv.find(arg => arg === '--vault-key-script' || arg.startsWith('--vault-key-script='));
+const vaultArgs = vaultOption ? [vaultOption] : [];
 const bin = process.argv.slice(2).find(arg => !arg.startsWith('--')) ?? (process.platform === 'win32'
   ? 'C:/Program Files/PostgreSQL/18/bin' : '/usr/lib/postgresql/18/bin');
 const executable = (name: string) => join(bin, `${name}${process.platform === 'win32' ? '.exe' : ''}`);
@@ -54,7 +56,7 @@ async function main() {
     return;
   }
   try {
-    await exec(process.execPath, [process.argv[1], bin, '--isolated-child', ...(safetyOnly ? ['--safety-only'] : [])], {
+    await exec(process.execPath, [process.argv[1], bin, '--isolated-child', ...vaultArgs, ...(safetyOnly ? ['--safety-only'] : [])], {
       env: childEnv, windowsHide: true, timeout: 240000, maxBuffer: 2 * 1024 * 1024,
     });
     console.log(`PBI-036 ${safetyOnly ? 'safety integration' : 'fixture integration'} PASS; isolated cluster cleanup verified.`);
@@ -71,18 +73,20 @@ async function runStorageDrill() {
   try {
     if (safetyOnly) throw new BackupError('CONFLICTING_MODES');
     const { source } = storageConfiguration(childEnv);
-    const child = await exec(process.execPath, [process.argv[1], bin, '--isolated-child', '--storage-drill'], {
+    const approved = approvedArchive(childEnv, source);
+    const child = await exec(process.execPath, [process.argv[1], bin, '--isolated-child', '--storage-drill', ...vaultArgs], {
       env: childEnv, windowsHide: true, timeout: 1200000, maxBuffer: 2 * 1024 * 1024,
     }).then(({ stdout }) => ({ stdout, failed: false }), (error: { stdout?: string; code?: number; killed?: boolean; signal?: string }) => {
       if (error.code === 1) return { stdout: error.stdout ?? '', failed: true };
       throw new BackupError(error.killed && error.signal === 'SIGTERM' ? 'STEP_TIMEOUT' : 'ISOLATED_RUN_FAILED');
     });
     const report = readDrillOutcome(child.stdout, source);
-    if (!report || child.failed !== (!!report.failure || report.restore?.status !== 'PASS')) throw new BackupError('INVALID_DRILL_REPORT');
+    if (!report || (report.restore?.backupKey !== undefined && report.restore.backupKey !== approved.backupKey)
+      || child.failed !== (!!report.failure || report.restore?.status !== 'PASS')) throw new BackupError('INVALID_DRILL_REPORT');
     result = report;
   } catch (error) {
     const code = error instanceof BackupError ? error.code : 'ISOLATED_RUN_FAILED';
-    result = code === 'CONFIGURATION' || code === 'CONFLICTING_MODES'
+    result = ['CONFIGURATION', 'CONFLICTING_MODES', 'APPROVED_ARCHIVE_REQUIRED'].includes(code)
       ? { cleanup: 'NOT_CREATED', failure: { stage: 'configuration', code } }
       : { cleanup: 'UNVERIFIED', failure: { stage: 'isolated runner', code } };
   }
@@ -152,17 +156,45 @@ async function runIsolated(): Promise<DrillOutcome> {
 
   try {
     await assertTemporaryScope();
+    stage = 'vault configuration';
+    let vaultKeyScript: string | undefined;
+    if (vaultOption) {
+      const path = vaultOption.slice('--vault-key-script='.length);
+      // Vault invokes this path through a shell. Accept a canonical path without shell syntax.
+      try {
+        if (process.platform !== 'linux' || !/^\/[A-Za-z0-9_./-]+$/.test(path) || await realpath(path) !== path
+          || !(await stat(path)).isFile()) throw new Error();
+        await access(path, constants.X_OK);
+        vaultKeyScript = path;
+      } catch { throw new BackupError('VAULT_NOT_CONFIGURED'); }
+    }
     stage = 'PostgreSQL version';
     for (const name of ['postgres', 'initdb', 'pg_ctl', 'pg_dump', 'pg_restore', 'psql']) {
       const result = await exec(executable(name), ['--version'], { env: childEnv, windowsHide: true, timeout: 10000 });
       if (!/\(PostgreSQL\) 18\./.test(result.stdout)) throw new Error('PostgreSQL 18 required');
+    }
+    const modules = (await exec(executable('pg_config'), ['--pkglibdir'], {
+      env: childEnv, windowsHide: true, timeout: 10000,
+    })).stdout.trim();
+    const libraries: string[] = [];
+    if (existsSync(join(modules, `pg_stat_statements.${process.platform === 'win32' ? 'dll' : 'so'}`))) {
+      libraries.push('pg_stat_statements');
+    }
+    if (vaultKeyScript) {
+      stage = 'vault configuration';
+      if (!existsSync(join(modules, 'supabase_vault.so')) || !libraries.includes('pg_stat_statements')) {
+        throw new BackupError('EXTENSION_UNAVAILABLE');
+      }
+      libraries.push('supabase_vault');
     }
     stage = 'initdb';
     await exec(executable('initdb'), [
       '-D', data, '--username=flowboard_disposable', '--auth=trust', '--no-locale', '--encoding=UTF8',
     ], { env: childEnv, windowsHide: true, timeout: 60000 });
     // PostgreSQL config quoting works on Windows and Unix; pg_ctl -o shell quoting differs.
-    await appendFile(join(data, 'postgresql.conf'), "\nunix_socket_directories = ''\n");
+    await appendFile(join(data, 'postgresql.conf'), "\nunix_socket_directories = ''\n"
+      + `shared_preload_libraries = '${libraries.join(',')}'\n`
+      + (vaultKeyScript ? `vault.getkey_script = '${vaultKeyScript}'\n` : ''));
     stage = 'allocate loopback port';
     const port = await freePort();
     const clusterName = `flowboard_pbi036_${runId}`;
@@ -202,6 +234,7 @@ async function runIsolated(): Promise<DrillOutcome> {
     const guardedEnv = {
       ...childEnv, NODE_ENV: 'test', PBI036_ALLOW_DISPOSABLE: 'true', PBI036_DISPOSABLE_ID: runId, PBI036_PG_BIN: bin, PBI036_DATA_DIRECTORY: data,
       PBI036_TEST_DATABASE_URL: `postgresql://flowboard_disposable@127.0.0.1:${port}/${database}`,
+      ...(vaultKeyScript ? { PBI036_TEST_VAULT: 'true' } : {}),
     };
     if (storageDrill) {
       const target = `flowboard_restore_${runId}`;
@@ -237,7 +270,8 @@ async function runIsolated(): Promise<DrillOutcome> {
     let code: LauncherFailure['code'] = child.killed && child.signal === 'SIGTERM' ? 'STEP_TIMEOUT' : 'STEP_FAILED';
     if (error instanceof BackupError && (error.code === 'UNSAFE_DESTINATION' || error.code === 'DESTINATION_UNAVAILABLE'
       || error.code === 'PROCESS_INSPECTION_TIMEOUT' || error.code === 'PROCESS_INSPECTION_FAILED'
-      || error.code === 'INVALID_RESTORE_REPORT')) {
+      || error.code === 'INVALID_RESTORE_REPORT' || error.code === 'VAULT_NOT_CONFIGURED'
+      || error.code === 'EXTENSION_UNAVAILABLE')) {
       code = error.code;
     }
     failure = { stage, code };

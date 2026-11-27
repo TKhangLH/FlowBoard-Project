@@ -38,3 +38,31 @@ it('TC10 refuses unreviewed extensions before data extraction/writes', async () 
     expect(state.calls.some(c => c.args.includes('--data-only'))).toBe(false);
   } finally { await pg.close(); }
 });
+it.each([
+  { available: [], preload: '', code: 'EXTENSION_UNAVAILABLE' },
+  { available: [{ name: 'supabase_vault' }], preload: '', code: 'VAULT_NOT_CONFIGURED' },
+  { available: [{ name: 'supabase_vault' }], preload: 'supabase_vault', code: 'VAULT_NOT_CONFIGURED' },
+])('blocks Vault before extraction when the destination is not ready ($code)', async ({ available, preload, code }) => {
+  const pg = adapter();
+  state.extension = '3; 3079 1 EXTENSION - supabase_vault';
+  vi.spyOn(pg.pool, 'query').mockResolvedValueOnce({ rows: [{ server_version_num: '180006' }] } as never)
+    .mockResolvedValueOnce({ rows: available } as never)
+    .mockResolvedValueOnce({ rows: [{ shared_preload_libraries: preload }] } as never)
+    .mockResolvedValueOnce({ rows: [{ script: '' }] } as never);
+  try {
+    await expect(pg.inspect('synthetic.dump')).rejects.toThrow(code);
+    expect(state.calls.some(call => call.args.includes('--data-only'))).toBe(false);
+  } finally { await pg.close(); }
+});
+
+it('returns a safe error if restored Vault rows cannot be decrypted', async () => {
+  const pg = adapter();
+  const query = vi.spyOn(pg.pool, 'query').mockImplementation(async (sql) => {
+    if (typeof sql === 'string' && sql.includes('vault.decrypted_secrets')) throw new Error('synthetic private error');
+    return { rowCount: typeof sql === 'string' && sql.includes('pg_extension') ? 1 : 0 } as never;
+  });
+  try {
+    await expect(pg.relations()).rejects.toThrow('VAULT_VERIFICATION_FAILED');
+    expect(query).toHaveBeenLastCalledWith('SELECT count(*) = count(decrypted_secret) AS verified FROM vault.decrypted_secrets');
+  } finally { await pg.close(); }
+});

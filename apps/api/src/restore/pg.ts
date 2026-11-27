@@ -7,6 +7,7 @@ import pg from 'pg';
 import { BackupError } from '../backup/core.js';
 import { archiveCounts, destination, tables, type Counts } from './core.js';
 import { verifyClusterProcess } from './identity.js';
+import { archiveExtensions } from './extensions.js';
 const exec = promisify(execFile);
 export class PostgresRestore {
   readonly pool: pg.Pool;
@@ -34,11 +35,26 @@ export class PostgresRestore {
     const server = Number((await this.pool.query('SHOW server_version_num')).rows[0].server_version_num);
     if (!source || !dumper || !client || Number(client[1]) < Number(dumper[1]) || Number(client[1]) < Math.floor(server / 10000)
       || Math.floor(server / 10000) < Number(source[1])) throw new BackupError('PG_VERSION_MISMATCH');
-    for (const line of list.split('\n')) {
-      if (/; \d+ \d+ EXTENSION /.test(line) && !/ EXTENSION - plpgsql\s/.test(line)) throw new BackupError('EXTENSION_UNSUPPORTED');
+    const extensions = archiveExtensions(list);
+    if (extensions.length) {
+      const available = await this.pool.query<{ name: string }>(
+        'SELECT name FROM pg_catalog.pg_available_extensions WHERE name = ANY($1::text[])', [extensions]);
+      const names = new Set(available.rows.map(row => row.name));
+      if (extensions.some(name => !names.has(name))) throw new BackupError('EXTENSION_UNAVAILABLE');
+      const preload = (await this.pool.query<{ shared_preload_libraries: string }>('SHOW shared_preload_libraries'))
+        .rows[0].shared_preload_libraries.split(',').map(name => name.trim());
+      if (extensions.includes('pg_stat_statements') && !preload.includes('pg_stat_statements')) {
+        throw new BackupError('EXTENSION_NOT_PRELOADED');
+      }
+      if (extensions.includes('supabase_vault') && (!preload.includes('supabase_vault')
+        || !(await this.pool.query("SELECT current_setting('vault.getkey_script', true) AS script")).rows[0].script)) {
+        throw new BackupError('VAULT_NOT_CONFIGURED');
+      }
     }
     const output = join(dirname(path), 'snapshot.sql');
-    await this.command('pg_restore', ['--data-only', '--file', output, path]); await chmod(output, 0o600);
+    await this.command('pg_restore', ['--data-only', '--schema=public', ...tables.map(table => `--table=${table}`),
+      '--file', output, path]);
+    await chmod(output, 0o600);
     return archiveCounts(await readFile(output, 'utf8'));
   }
   async guard() {
@@ -85,6 +101,14 @@ export class PostgresRestore {
     for (const [child, column, parent] of [['workspaces','owner_id','users'], ['boards','workspace_id','workspaces'], ['lists','board_id','boards'], ['cards','list_id','lists']]) {
       const result = await this.pool.query(`SELECT 1 FROM public.${child} c LEFT JOIN public.${parent} p ON c.${column}=p.id WHERE p.id IS NULL LIMIT 1`);
       if (result.rowCount) throw new BackupError('ORPHAN_DATA');
+    }
+    const vault = await this.pool.query("SELECT 1 FROM pg_extension WHERE extname = 'supabase_vault'");
+    if (vault.rowCount) {
+      try {
+        const result = await this.pool.query<{ verified: boolean }>(
+          'SELECT count(*) = count(decrypted_secret) AS verified FROM vault.decrypted_secrets');
+        if (result.rows[0].verified !== true) throw new Error();
+      } catch { throw new BackupError('VAULT_VERIFICATION_FAILED'); }
     }
   }
   async close() { await this.pool.end(); }

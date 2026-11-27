@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import { storagePreflight, preflightEnvironment, guardedStorageFetch, preflightChildReport } from '../src/restore/storage-preflight.js';
 import { syntheticStorageCredentials, syntheticStorageToken } from './restore.storage-fixture.js';
+import { UnsupportedArchiveExtensions } from '../src/restore/extensions.js';
 // The standalone Storage flow must not import application/bootstrap or database adapters.
 vi.mock('pg', () => { throw new Error('Database client imported by Storage preflight'); });
 vi.mock('../src/restore/pg.js', () => { throw new Error('Restore adapter imported by Storage preflight'); });
@@ -152,6 +153,17 @@ it('redacts credentials, URLs, response bodies and evidence refs from every erro
 it.each(['raw synthetic credential', JSON.stringify({ status: 'PASS', code: 'ARCHIVE_VERIFIED', token }),
   JSON.stringify({ status: 'PASS', code: token })])('drops malformed or secret-bearing child output (%#)', output => {
   expect(preflightChildReport(output)).toEqual({ status: 'FAIL', code: 'PROCESS_FAILED' });
+});
+it('passes only approved extension diagnostics across the isolated subprocess boundary', async () => {
+  const f = fixture();
+  f.inspect.mockRejectedValue(new UnsupportedArchiveExtensions());
+  const result = await f.run();
+  const expected = { status: 'FAIL', code: 'EXTENSION_UNSUPPORTED', unsupportedExtensions: [],
+    hasUnrecognizedExtensions: true };
+  expect(result).toEqual(expected);
+  expect(preflightChildReport(JSON.stringify(result))).toEqual(expected);
+  expect(preflightChildReport(JSON.stringify({ ...expected, unsupportedExtensions: ['synthetic-secret'] })))
+    .toEqual({ status: 'FAIL', code: 'PROCESS_FAILED' });
 });
 it('blocks tokens supplied only through legacy backup or attachment configuration', async () => {
   const f = fixture();

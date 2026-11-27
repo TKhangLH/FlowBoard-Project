@@ -2,7 +2,8 @@ import { mkdtemp, writeFile, chmod, rm, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { BackupError } from '../backup/core.js';
-import { checkArchive, compareCounts, latest, safeReport, type Counts } from './core.js';
+import { checkArchiveBytes, checkArchiveManifest, compareCounts, latest, safeReport, type Counts } from './core.js';
+import type { ApprovedArchive, RestoreSource } from './config.js';
 export interface RestoreStorage {
   initialize(): Promise<void>; verifiedKeys(): Promise<string[]>;
   readManifest(key: string): Promise<unknown>; download(key: string): Promise<Buffer>;
@@ -13,7 +14,8 @@ export interface RestorePg {
 }
 export interface SmokeResult { status: 'PASS' | 'FAIL' | 'BLOCKED'; health?: 'PASS' | 'FAIL'; login?: 'PASS' | 'FAIL'; profile?: 'PASS' | 'FAIL'; business?: 'PASS' | 'FAIL' | 'BLOCKED' }
 export type Smoke = () => Promise<SmokeResult>;
-export async function runRestore(source: { prefix: string; environment: string }, storage: RestoreStorage, pg: RestorePg, smoke: Smoke) {
+export async function runRestore(source: RestoreSource, storage: RestoreStorage, pg: RestorePg, smoke: Smoke,
+  approved?: ApprovedArchive) {
   const startedAt = new Date().toISOString(); const start = performance.now();
   let stage = 'DISCOVERY'; let directory: string | undefined;
   let tables: ReturnType<typeof compareCounts> | undefined;
@@ -24,10 +26,11 @@ export async function runRestore(source: { prefix: string; environment: string }
   let result: { status: 'PASS' | 'FAIL' | 'BLOCKED'; code?: string };
   try {
     await storage.initialize();
-    backupKey = latest(await storage.verifiedKeys(), source.prefix, source.environment);
+    backupKey = approved?.backupKey ?? latest(await storage.verifiedKeys(), source.prefix, source.environment);
     stage = 'VALIDATION';
-    const manifest = await storage.readManifest(backupKey); const bytes = await storage.download(backupKey);
-    checkArchive(backupKey, manifest, bytes);
+    const manifest = checkArchiveManifest(backupKey, await storage.readManifest(backupKey), approved?.sha256);
+    const bytes = await storage.download(backupKey);
+    checkArchiveBytes(bytes, manifest);
     directory = await mkdtemp(join(root, 'flowboard-restore-')); await chmod(directory, 0o700);
     const path = join(directory, 'archive.dump'); await writeFile(path, bytes, { mode: 0o600 });
     const expected = await pg.inspect(path);
@@ -42,7 +45,8 @@ export async function runRestore(source: { prefix: string; environment: string }
     await pg.relations();
     stage = 'API_AUTH'; smokeResult = await smoke(); result = { status: smokeResult.status };
   } catch (error) {
-    result = safeReport(error instanceof BackupError && ['COUNTS_UNAVAILABLE', 'EXTENSION_UNSUPPORTED', 'AUTH_UNAVAILABLE'].includes(error.code) ? 'BLOCKED' : 'FAIL', error);
+    result = safeReport(error instanceof BackupError && ['COUNTS_UNAVAILABLE', 'EXTENSION_UNSUPPORTED', 'EXTENSION_UNAVAILABLE',
+      'EXTENSION_NOT_PRELOADED', 'VAULT_NOT_CONFIGURED', 'AUTH_UNAVAILABLE'].includes(error.code) ? 'BLOCKED' : 'FAIL', error);
   }
   // All stage failures are converted above; cleanup runs for both success and failure.
   if (directory) {
