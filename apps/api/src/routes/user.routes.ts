@@ -11,8 +11,13 @@ import {
   AvatarValidationError,
   extractJsonAvatar,
   extractMultipartFile,
-  validateAndEncodeAvatar,
+  validateAvatar,
 } from '../users/avatar.js';
+import {
+  AvatarStorageError,
+  DataUrlAvatarStorage,
+  type AvatarStorage,
+} from '../users/avatar-storage.js';
 
 export const USER_PROFILE_MESSAGES = {
   NAME_EMPTY: 'Tên hiển thị không được để trống',
@@ -69,11 +74,12 @@ export interface UserRoutesOptions {
   tokens: Tokens;
   config: Config;
   now: () => Date;
+  avatarStorage?: AvatarStorage;
 }
 
 export async function userRoutes(
   app: FastifyInstance,
-  { repo, passwords, tokens, config, now }: UserRoutesOptions,
+  { repo, passwords, tokens, config, now, avatarStorage = new DataUrlAvatarStorage() }: UserRoutesOptions,
 ) {
   if (!app.hasDecorator('authenticate')) {
     throw new Error('User routes require existing authentication decorator');
@@ -104,7 +110,11 @@ export async function userRoutes(
   }
 
   app.setErrorHandler((error, request, reply) => {
-    if (error instanceof AvatarValidationError || error instanceof UserProfileError) {
+    if (
+      error instanceof AvatarValidationError
+      || error instanceof UserProfileError
+      || error instanceof AvatarStorageError
+    ) {
       return reply.code(error.statusCode).send({ message: error.message });
     }
     const status = (error as { statusCode?: number; status?: number }).statusCode
@@ -230,6 +240,24 @@ export async function userRoutes(
   app.post('/api/users/me/change-password', handleChangePassword);
 
   // 4. Upload avatar (<= 2MB, JPG / PNG / WEBP)
+  const drainAvatarCleanup = async (avatarUrl: string) => {
+    if (!avatarStorage.isManagedUrl(avatarUrl)) return;
+    if (repo.cleanupAvatars) {
+      await repo.cleanupAvatars(url => avatarStorage.deleteByUrl(url), now(), 1, avatarUrl).catch(() => {});
+      return;
+    }
+    await avatarStorage.deleteByUrl(avatarUrl).catch(() => {});
+  };
+
+  const cleanupOrScheduleUploadedAvatar = async (avatarUrl: string) => {
+    if (!avatarStorage.isManagedUrl(avatarUrl)) return;
+    try {
+      await avatarStorage.deleteByUrl(avatarUrl);
+    } catch {
+      await repo.scheduleAvatarCleanup?.(avatarUrl, now()).catch(() => {});
+    }
+  };
+
   app.post('/api/users/me/avatar', { bodyLimit: 3 * 1024 * 1024 }, async (request, reply) => {
     const userId = request.userId;
     if (!userId) throw new UserProfileError(401, 'Yêu cầu đăng nhập.');
@@ -249,18 +277,43 @@ export async function userRoutes(
       extracted = extractJsonAvatar(request.body);
     }
 
-    const encoded = validateAndEncodeAvatar(extracted);
-
-    const updated = await repo.transaction(async tx => {
-      const existing = await tx.lockUser(userId);
-      if (!existing) throw new UserProfileError(404, USER_PROFILE_MESSAGES.USER_NOT_FOUND);
-      if (!tx.updateProfile) {
-        throw new Error('updateProfile is not implemented on transaction');
-      }
-      return tx.updateProfile(userId, { avatarUrl: encoded.dataUrl, now: now() });
+    const validated = validateAvatar(extracted);
+    const uploaded = await avatarStorage.upload({
+      userId,
+      buffer: validated.buffer,
+      mimeType: validated.mimeType,
     });
 
-    if (!updated) throw new UserProfileError(404, USER_PROFILE_MESSAGES.USER_NOT_FOUND);
+    let previousAvatarUrl: string | null = null;
+    let updated: User | undefined;
+    try {
+      updated = await repo.transaction(async tx => {
+        const existing = await tx.lockUser(userId);
+        if (!existing) throw new UserProfileError(404, USER_PROFILE_MESSAGES.USER_NOT_FOUND);
+        if (!tx.updateProfile) {
+          throw new Error('updateProfile is not implemented on transaction');
+        }
+        const time = now();
+        previousAvatarUrl = existing.avatarUrl ?? null;
+        const saved = await tx.updateProfile(userId, { avatarUrl: uploaded.url, now: time });
+        if (saved && previousAvatarUrl && previousAvatarUrl !== uploaded.url && avatarStorage.isManagedUrl(previousAvatarUrl)) {
+          await tx.enqueueAvatarCleanup?.(previousAvatarUrl, time);
+        }
+        return saved;
+      });
+    } catch (error) {
+      await cleanupOrScheduleUploadedAvatar(uploaded.url);
+      throw error;
+    }
+
+    if (!updated) {
+      await cleanupOrScheduleUploadedAvatar(uploaded.url);
+      throw new UserProfileError(404, USER_PROFILE_MESSAGES.USER_NOT_FOUND);
+    }
+
+    if (previousAvatarUrl && previousAvatarUrl !== uploaded.url) {
+      await drainAvatarCleanup(previousAvatarUrl);
+    }
 
     return reply.code(200).send({
       message: USER_PROFILE_MESSAGES.AVATAR_UPLOADED,
@@ -273,16 +326,27 @@ export async function userRoutes(
     const userId = request.userId;
     if (!userId) throw new UserProfileError(401, 'Yêu cầu đăng nhập.');
 
+    let previousAvatarUrl: string | null = null;
     const updated = await repo.transaction(async tx => {
       const existing = await tx.lockUser(userId);
       if (!existing) throw new UserProfileError(404, USER_PROFILE_MESSAGES.USER_NOT_FOUND);
       if (!tx.updateProfile) {
         throw new Error('updateProfile is not implemented on transaction');
       }
-      return tx.updateProfile(userId, { avatarUrl: null, now: now() });
+      const time = now();
+      previousAvatarUrl = existing.avatarUrl ?? null;
+      const saved = await tx.updateProfile(userId, { avatarUrl: null, now: time });
+      if (saved && previousAvatarUrl && avatarStorage.isManagedUrl(previousAvatarUrl)) {
+        await tx.enqueueAvatarCleanup?.(previousAvatarUrl, time);
+      }
+      return saved;
     });
 
     if (!updated) throw new UserProfileError(404, USER_PROFILE_MESSAGES.USER_NOT_FOUND);
+
+    if (previousAvatarUrl) {
+      await drainAvatarCleanup(previousAvatarUrl);
+    }
 
     return reply.code(200).send({
       message: USER_PROFILE_MESSAGES.UPDATED,

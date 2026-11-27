@@ -10,6 +10,7 @@ interface NotificationNewPayload {
   type?: string
   notification: InAppNotificationDto
   unreadCount?: number
+  isGroupedUpdate?: boolean
   timestamp?: string
 }
 
@@ -26,6 +27,10 @@ interface NotificationReadAllPayload {
   timestamp?: string
 }
 
+interface NotificationChangedPayload {
+  items: Array<{ id: string; revision: number }>
+}
+
 export function useNotificationSocket(enabled = true, listVisible = false) {
   useEffect(() => {
     if (!enabled || isMockMode()) return
@@ -37,7 +42,7 @@ export function useNotificationSocket(enabled = true, listVisible = false) {
       if (data?.notification) {
         useNotificationStore
           .getState()
-          .handleNewNotification(data.notification, data.unreadCount)
+          .handleNewNotification(data.notification, data.unreadCount, data.isGroupedUpdate)
       }
     })
 
@@ -53,6 +58,12 @@ export function useNotificationSocket(enabled = true, listVisible = false) {
       useNotificationStore
         .getState()
         .handleNotificationReadAll(data?.unreadCount ?? 0)
+    })
+
+    const unsubChanged = wsService.on<NotificationChangedPayload>('notification:changed', (data) => {
+      if (data?.items?.length) {
+        void useNotificationStore.getState().handleNotificationChanges(data.items, listVisible)
+      }
     })
 
     const unsubReconnected = wsService.on('connection:reconnected', () => {
@@ -93,6 +104,7 @@ export function useNotificationSocket(enabled = true, listVisible = false) {
       unsubNew()
       unsubRead()
       unsubReadAll()
+      unsubChanged()
       unsubReconnected()
       unsubAuthFail()
     }

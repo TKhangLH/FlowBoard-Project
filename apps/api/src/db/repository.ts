@@ -1,12 +1,93 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type { Pool } from 'pg';
-import { loginAttempts, refreshTokens, users } from './schema.js';
+import { avatarCleanupJobs, loginAttempts, refreshTokens, users } from './schema.js';
 import type { Repository } from '../repository.js';
 
 export function createRepository(pool: Pool): Repository {
   const db = drizzle(pool);
   return {
+    async scheduleAvatarCleanup(avatarUrl, deleteAfter) {
+      await db.insert(avatarCleanupJobs).values({
+        avatarUrl,
+        deleteAfter,
+        deletedAt: null,
+        createdAt: deleteAfter,
+      }).onConflictDoUpdate({
+        target: avatarCleanupJobs.avatarUrl,
+        set: { deleteAfter, deletedAt: null },
+      });
+    },
+    async cleanupAvatars(remove, now, limit = 25, onlyUrl) {
+      if (!Number.isInteger(limit) || limit < 1 || limit > 1000) {
+        throw new Error('Invalid avatar cleanup limit');
+      }
+      let deleted = 0;
+      let failed = 0;
+
+      for (let i = 0; i < limit; i++) {
+        const client = await pool.connect();
+        let found = false;
+        try {
+          await client.query('BEGIN');
+          const { rows } = await client.query<{ avatar_url: string }>(
+            `SELECT avatar_url
+             FROM avatar_cleanup_jobs
+             WHERE delete_after <= $1
+               AND deleted_at IS NULL
+               AND ($2::text IS NULL OR avatar_url = $2)
+             ORDER BY delete_after, avatar_url
+             LIMIT 1
+             FOR UPDATE SKIP LOCKED`,
+            [now, onlyUrl ?? null],
+          );
+          if (rows.length > 0) {
+            found = true;
+            const avatarUrl = rows[0].avatar_url;
+            const live = await client.query(
+              'SELECT id FROM users WHERE avatar_url = $1 LIMIT 1',
+              [avatarUrl],
+            );
+            if (live.rows.length > 0) {
+              await client.query(
+                'UPDATE avatar_cleanup_jobs SET deleted_at = $2 WHERE avatar_url = $1',
+                [avatarUrl, now],
+              );
+            } else {
+              let removed = false;
+              try {
+                await remove(avatarUrl);
+                removed = true;
+              } catch {
+                failed++;
+              }
+              if (removed) {
+                await client.query(
+                  'UPDATE avatar_cleanup_jobs SET deleted_at = $2 WHERE avatar_url = $1',
+                  [avatarUrl, now],
+                );
+                deleted++;
+              } else {
+                const retryAt = new Date(now.getTime() + 60_000);
+                await client.query(
+                  'UPDATE avatar_cleanup_jobs SET delete_after = $2 WHERE avatar_url = $1',
+                  [avatarUrl, retryAt],
+                );
+              }
+            }
+          }
+          await client.query('COMMIT');
+        } catch (error) {
+          await client.query('ROLLBACK').catch(() => {});
+          throw error;
+        } finally {
+          client.release();
+        }
+        if (!found) break;
+      }
+
+      return { deleted, failed };
+    },
     async cleanupAttempts(cutoff, now, limit) {
       if (!Number.isInteger(limit) || limit < 1 || limit > 1000 || cutoff > now) {
         throw new Error('Invalid cleanup bounds');
@@ -64,6 +145,17 @@ export function createRepository(pool: Pool): Repository {
           if (input.avatarUrl !== undefined) patch.avatarUrl = input.avatarUrl;
           const [row] = await dbtx.update(users).set(patch).where(eq(users.id, userId)).returning();
           return row;
+        },
+        async enqueueAvatarCleanup(avatarUrl, deleteAfter) {
+          await dbtx.insert(avatarCleanupJobs).values({
+            avatarUrl,
+            deleteAfter,
+            deletedAt: null,
+            createdAt: deleteAfter,
+          }).onConflictDoUpdate({
+            target: avatarCleanupJobs.avatarUrl,
+            set: { deleteAfter, deletedAt: null },
+          });
         },
         async updatePassword(userId, input) {
           const [row] = await dbtx

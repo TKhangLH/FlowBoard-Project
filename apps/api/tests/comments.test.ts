@@ -186,6 +186,7 @@ async function createFixture(options: FixtureOptions = { callerRole: 'Member' })
         cardId: comment.cardId,
         content: comment.content,
         isEdited: comment.isEdited,
+        newMentionUserIds: [],
         createdAt: comment.createdAt,
         updatedAt: comment.updatedAt,
         author: {
@@ -315,6 +316,7 @@ describe('[PBI-018] Tính năng Bình luận (Comments) trong thẻ', () => {
         res.json().data.id,
         content,
         fixture.users.caller.id,
+        [fixture.users.otherMember.id],
       );
       expect(notifyCommentMention).toHaveBeenCalledWith(
         fixture.cardId,

@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import type { NotificationLifecycle } from '../notifications/lifecycle.js';
 import {
   CardAssigneeError,
   getInitials,
@@ -9,6 +10,7 @@ import {
 
 export function createCardAssigneePostgresRepository(
   pool: Pick<Pool, 'connect' | 'query'>,
+  notificationLifecycle?: NotificationLifecycle,
 ): CardAssigneeRepository {
   return {
     async getAssignableMembers(boardId: string, callerId: string): Promise<AssignableMemberDto[]> {
@@ -141,6 +143,7 @@ export function createCardAssigneePostgresRepository(
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
+        await notificationLifecycle?.lockCard(client, cardId);
 
         const cardRes = await client.query(
           `SELECT c.id, l.board_id
@@ -167,10 +170,11 @@ export function createCardAssigneePostgresRepository(
           throw new CardAssigneeError(403, 'FORBIDDEN', 'Không đủ quyền thực hiện thao tác.');
         }
 
-        await client.query(
+        const removed = await client.query(
           'DELETE FROM card_assignees WHERE card_id = $1 AND user_id = $2',
           [cardId, userId],
         );
+        const notificationChanges = removed.rowCount ? await notificationLifecycle?.unassigned(client, cardId, userId) : undefined;
 
         const assigneesRes = await client.query(
           `SELECT u.id, u.full_name AS "fullName", u.email, u.avatar_url AS "avatarUrl", ca.assigned_at
@@ -182,6 +186,7 @@ export function createCardAssigneePostgresRepository(
         );
 
         await client.query('COMMIT');
+        if (notificationChanges) notificationLifecycle?.publish(notificationChanges);
 
         const assignees: CardAssigneeDto[] = assigneesRes.rows.map(row => {
           const fullName = row.fullName || (row.email ? row.email.split('@')[0] : '');

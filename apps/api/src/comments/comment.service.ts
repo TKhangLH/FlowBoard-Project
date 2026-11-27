@@ -3,6 +3,7 @@ import {
   type CardCommentDto,
   type CommentRepository,
   type CommentService,
+  type UpdatedComment,
 } from './comment.contracts.js';
 import type { MentionSelection } from './mention.js';
 
@@ -29,7 +30,7 @@ export function createCommentService(repository: CommentRepository): CommentServ
       return repository.createComment(cardId, content, actor.userId, mentions);
     },
 
-    async updateComment(actor: { userId: string }, commentId: string, content: string, mentions?: MentionSelection[]): Promise<CardCommentDto> {
+    async updateComment(actor: { userId: string }, commentId: string, content: string, mentions?: MentionSelection[]): Promise<UpdatedComment> {
       assertActor(actor);
       return repository.updateComment(commentId, content, actor.userId, mentions);
     },

@@ -80,6 +80,7 @@ jobs:
 
   deploy-staging:
     name: Deploy Staging (Render BE & Vercel FE)
+    environment: staging
     needs: [backend-ci, frontend-ci]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -94,19 +95,50 @@ jobs:
         timeout-minutes: 2
         env:
           STAGING_MIGRATION_DATABASE_URL: ${{ secrets.STAGING_MIGRATION_DATABASE_URL }}
+          STAGING_MIGRATION_CA_CERT: ${{ secrets.STAGING_MIGRATION_CA_CERT }}
           PGSSLMODE: verify-full
-          PGSSLROOTCERT: /etc/ssl/certs/ca-certificates.crt
           PGCONNECT_TIMEOUT: '10'
         run: |
           if [ -z "$STAGING_MIGRATION_DATABASE_URL" ]; then
             echo "::error::Configure STAGING_MIGRATION_DATABASE_URL before deploying Staging."
             exit 1
           fi
-          if ! psql --no-psqlrc --no-password --set=ON_ERROR_STOP=1 \
-            --dbname="$STAGING_MIGRATION_DATABASE_URL" \
-            --file=apps/api/drizzle/0015_global_search.sql >/dev/null 2>&1; then
-            echo "::error::PBI-047 migration failed. Check the Staging database connection and migration role permissions."
+          if [ -z "$STAGING_MIGRATION_CA_CERT" ]; then
+            echo "::error::Configure STAGING_MIGRATION_CA_CERT with the Supabase Staging CA certificate."
             exit 1
+          fi
+          export PGSSLROOTCERT="$RUNNER_TEMP/staging-migration-ca.pem"
+          printf '%s\n' "$STAGING_MIGRATION_CA_CERT" > "$PGSSLROOTCERT"
+          if ! openssl x509 -in "$PGSSLROOTCERT" -noout >/dev/null 2>&1; then
+            echo "::error::STAGING_MIGRATION_CA_CERT must contain a PEM-encoded X.509 certificate."
+            exit 1
+          fi
+          # Report only fixed messages and SQLSTATE. Raw psql output can include connection details.
+          if psql_error=$(LC_ALL=C psql --no-psqlrc --no-password --set=ON_ERROR_STOP=1 \
+            --set=VERBOSITY=sqlstate \
+            --dbname="$STAGING_MIGRATION_DATABASE_URL" \
+            --file=apps/api/drizzle/0015_global_search.sql 2>&1 >/dev/null); then
+            echo "PBI-047 migration completed."
+          else
+            psql_status=$?
+            if [[ "$psql_error" =~ (^|$'\n')psql:apps/api/drizzle/0015_global_search\.sql:[0-9]+:[[:blank:]]+ERROR:[[:blank:]]+([0-9A-Z]{5})($|$'\n') ]]; then
+              reason="PostgreSQL rejected the migration SQL (SQLSTATE ${BASH_REMATCH[2]})."
+            else
+              case "$psql_error" in
+                *"certificate verify failed"*|*"server certificate"*|*"root certificate"*)
+                  reason="TLS certificate verification failed. Check the pooler hostname and trusted CA." ;;
+                *"password authentication failed"*|*"no password supplied"*|*"Tenant or user not found"*)
+                  reason="PostgreSQL authentication failed. Check the Staging pooler username and password." ;;
+                *"invalid percent-encoded token"*|*"invalid URI query parameter"*|*"invalid URI"*)
+                  reason="PostgreSQL could not parse the connection URL. Check its format and percent encoding." ;;
+                *"could not translate host name"*|*"timeout expired"*|*"Connection refused"*|*"No route to host"*)
+                  reason="The runner could not reach PostgreSQL. Check the Staging host, port and network access." ;;
+                *)
+                  reason="Check the Staging database connection and migration role permissions." ;;
+              esac
+            fi
+            echo "::error::PBI-047 migration failed (psql exit $psql_status). $reason"
+            exit "$psql_status"
           fi
 
       - name: Trigger Render Staging Deploy Hook
@@ -120,7 +152,7 @@ jobs:
           curl -fsS -X POST "$RENDER_HOOK"
 
       - name: Deploy Frontend to Vercel Staging
-        working-directory: apps/web
+        # Run from the repository root because the Vercel project sets Root Directory to apps/web.
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}

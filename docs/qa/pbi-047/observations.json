@@ -1,0 +1,706 @@
+[
+  {
+    "viewport": 360,
+    "theme": "light",
+    "screen": "workspace",
+    "overflow": {
+      "viewport": 360,
+      "document": 360
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 360,
+    "theme": "light",
+    "screen": "search",
+    "overflow": {
+      "viewport": 360,
+      "document": 360
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 360,
+    "theme": "light",
+    "screen": "search-empty",
+    "overflow": {
+      "viewport": 360,
+      "document": 360
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 360,
+    "theme": "light",
+    "screen": "search-error",
+    "overflow": {
+      "viewport": 360,
+      "document": 360
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 360,
+    "theme": "light",
+    "screen": "search-loading",
+    "overflow": {
+      "viewport": 360,
+      "document": 360
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 360,
+    "theme": "light",
+    "screen": "kanban",
+    "overflow": {
+      "viewport": 360,
+      "document": 360
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 360,
+    "theme": "light",
+    "screen": "table",
+    "overflow": {
+      "viewport": 360,
+      "document": 360
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 360,
+    "theme": "light",
+    "screen": "list",
+    "overflow": {
+      "viewport": 360,
+      "document": 360
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 360,
+    "theme": "light",
+    "screen": "calendar",
+    "overflow": {
+      "viewport": 360,
+      "document": 360
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 360,
+    "theme": "light",
+    "screen": "card",
+    "overflow": {
+      "viewport": 360,
+      "document": 360
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 360,
+    "theme": "light",
+    "screen": "mention",
+    "overflow": {
+      "viewport": 360,
+      "document": 360
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 360,
+    "theme": "light",
+    "defect": "QA-ATTACH-01",
+    "actual": "Sidebar Đính kèm shows the section without opening a chooser; continue via Thêm → Chọn tệp."
+  },
+  {
+    "viewport": 360,
+    "theme": "light",
+    "screen": "attachment-sidebar",
+    "overflow": {
+      "viewport": 360,
+      "document": 360
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 360,
+    "theme": "light",
+    "screen": "attachments",
+    "overflow": {
+      "viewport": 360,
+      "document": 360
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 360,
+    "theme": "light",
+    "screen": "cover",
+    "overflow": {
+      "viewport": 360,
+      "document": 360
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 360,
+    "theme": "light",
+    "screen": "invitation",
+    "overflow": {
+      "viewport": 360,
+      "document": 360
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 360,
+    "theme": "light",
+    "screen": "profile-email",
+    "overflow": {
+      "viewport": 360,
+      "document": 360
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 360,
+    "theme": "light",
+    "screen": "notifications",
+    "overflow": {
+      "viewport": 360,
+      "document": 360
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 360,
+    "theme": "dark",
+    "screen": "workspace",
+    "overflow": {
+      "viewport": 360,
+      "document": 360
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 360,
+    "theme": "dark",
+    "screen": "search",
+    "overflow": {
+      "viewport": 360,
+      "document": 360
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 360,
+    "theme": "dark",
+    "screen": "search-empty",
+    "overflow": {
+      "viewport": 360,
+      "document": 360
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 360,
+    "theme": "dark",
+    "screen": "search-error",
+    "overflow": {
+      "viewport": 360,
+      "document": 360
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 360,
+    "theme": "dark",
+    "screen": "search-loading",
+    "overflow": {
+      "viewport": 360,
+      "document": 360
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 360,
+    "theme": "dark",
+    "screen": "kanban",
+    "overflow": {
+      "viewport": 360,
+      "document": 360
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 360,
+    "theme": "dark",
+    "screen": "table",
+    "overflow": {
+      "viewport": 360,
+      "document": 360
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 360,
+    "theme": "dark",
+    "screen": "list",
+    "overflow": {
+      "viewport": 360,
+      "document": 360
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 360,
+    "theme": "dark",
+    "screen": "calendar",
+    "overflow": {
+      "viewport": 360,
+      "document": 360
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 360,
+    "theme": "dark",
+    "screen": "card",
+    "overflow": {
+      "viewport": 360,
+      "document": 360
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 360,
+    "theme": "dark",
+    "screen": "mention",
+    "overflow": {
+      "viewport": 360,
+      "document": 360
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 360,
+    "theme": "dark",
+    "defect": "QA-ATTACH-01",
+    "actual": "Sidebar Đính kèm shows the section without opening a chooser; continue via Thêm → Chọn tệp."
+  },
+  {
+    "viewport": 360,
+    "theme": "dark",
+    "screen": "attachment-sidebar",
+    "overflow": {
+      "viewport": 360,
+      "document": 360
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 360,
+    "theme": "dark",
+    "screen": "attachments",
+    "overflow": {
+      "viewport": 360,
+      "document": 360
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 360,
+    "theme": "dark",
+    "screen": "cover",
+    "overflow": {
+      "viewport": 360,
+      "document": 360
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 360,
+    "theme": "dark",
+    "screen": "invitation",
+    "overflow": {
+      "viewport": 360,
+      "document": 360
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 360,
+    "theme": "dark",
+    "screen": "profile-email",
+    "overflow": {
+      "viewport": 360,
+      "document": 360
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 360,
+    "theme": "dark",
+    "screen": "notifications",
+    "overflow": {
+      "viewport": 360,
+      "document": 360
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 1440,
+    "theme": "light",
+    "screen": "workspace",
+    "overflow": {
+      "viewport": 1440,
+      "document": 1440
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 1440,
+    "theme": "light",
+    "screen": "search",
+    "overflow": {
+      "viewport": 1440,
+      "document": 1440
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 1440,
+    "theme": "light",
+    "screen": "search-empty",
+    "overflow": {
+      "viewport": 1440,
+      "document": 1440
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 1440,
+    "theme": "light",
+    "screen": "search-error",
+    "overflow": {
+      "viewport": 1440,
+      "document": 1440
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 1440,
+    "theme": "light",
+    "screen": "search-loading",
+    "overflow": {
+      "viewport": 1440,
+      "document": 1440
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 1440,
+    "theme": "light",
+    "screen": "kanban",
+    "overflow": {
+      "viewport": 1440,
+      "document": 1440
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 1440,
+    "theme": "light",
+    "screen": "table",
+    "overflow": {
+      "viewport": 1440,
+      "document": 1440
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 1440,
+    "theme": "light",
+    "screen": "list",
+    "overflow": {
+      "viewport": 1440,
+      "document": 1440
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 1440,
+    "theme": "light",
+    "screen": "calendar",
+    "overflow": {
+      "viewport": 1440,
+      "document": 1440
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 1440,
+    "theme": "light",
+    "screen": "card",
+    "overflow": {
+      "viewport": 1440,
+      "document": 1440
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 1440,
+    "theme": "light",
+    "screen": "mention",
+    "overflow": {
+      "viewport": 1440,
+      "document": 1440
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 1440,
+    "theme": "light",
+    "defect": "QA-ATTACH-01",
+    "actual": "Sidebar Đính kèm shows the section without opening a chooser; continue via Thêm → Chọn tệp."
+  },
+  {
+    "viewport": 1440,
+    "theme": "light",
+    "screen": "attachment-sidebar",
+    "overflow": {
+      "viewport": 1440,
+      "document": 1440
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 1440,
+    "theme": "light",
+    "screen": "attachments",
+    "overflow": {
+      "viewport": 1440,
+      "document": 1440
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 1440,
+    "theme": "light",
+    "screen": "cover",
+    "overflow": {
+      "viewport": 1440,
+      "document": 1440
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 1440,
+    "theme": "light",
+    "screen": "invitation",
+    "overflow": {
+      "viewport": 1440,
+      "document": 1440
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 1440,
+    "theme": "light",
+    "screen": "profile-email",
+    "overflow": {
+      "viewport": 1440,
+      "document": 1440
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 1440,
+    "theme": "light",
+    "screen": "notifications",
+    "overflow": {
+      "viewport": 1440,
+      "document": 1440
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 1440,
+    "theme": "dark",
+    "screen": "workspace",
+    "overflow": {
+      "viewport": 1440,
+      "document": 1440
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 1440,
+    "theme": "dark",
+    "screen": "search",
+    "overflow": {
+      "viewport": 1440,
+      "document": 1440
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 1440,
+    "theme": "dark",
+    "screen": "search-empty",
+    "overflow": {
+      "viewport": 1440,
+      "document": 1440
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 1440,
+    "theme": "dark",
+    "screen": "search-error",
+    "overflow": {
+      "viewport": 1440,
+      "document": 1440
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 1440,
+    "theme": "dark",
+    "screen": "search-loading",
+    "overflow": {
+      "viewport": 1440,
+      "document": 1440
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 1440,
+    "theme": "dark",
+    "screen": "kanban",
+    "overflow": {
+      "viewport": 1440,
+      "document": 1440
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 1440,
+    "theme": "dark",
+    "screen": "table",
+    "overflow": {
+      "viewport": 1440,
+      "document": 1440
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 1440,
+    "theme": "dark",
+    "screen": "list",
+    "overflow": {
+      "viewport": 1440,
+      "document": 1440
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 1440,
+    "theme": "dark",
+    "screen": "calendar",
+    "overflow": {
+      "viewport": 1440,
+      "document": 1440
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 1440,
+    "theme": "dark",
+    "screen": "card",
+    "overflow": {
+      "viewport": 1440,
+      "document": 1440
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 1440,
+    "theme": "dark",
+    "screen": "mention",
+    "overflow": {
+      "viewport": 1440,
+      "document": 1440
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 1440,
+    "theme": "dark",
+    "defect": "QA-ATTACH-01",
+    "actual": "Sidebar Đính kèm shows the section without opening a chooser; continue via Thêm → Chọn tệp."
+  },
+  {
+    "viewport": 1440,
+    "theme": "dark",
+    "screen": "attachment-sidebar",
+    "overflow": {
+      "viewport": 1440,
+      "document": 1440
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 1440,
+    "theme": "dark",
+    "screen": "attachments",
+    "overflow": {
+      "viewport": 1440,
+      "document": 1440
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 1440,
+    "theme": "dark",
+    "screen": "cover",
+    "overflow": {
+      "viewport": 1440,
+      "document": 1440
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 1440,
+    "theme": "dark",
+    "screen": "invitation",
+    "overflow": {
+      "viewport": 1440,
+      "document": 1440
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 1440,
+    "theme": "dark",
+    "screen": "profile-email",
+    "overflow": {
+      "viewport": 1440,
+      "document": 1440
+    },
+    "alerts": []
+  },
+  {
+    "viewport": 1440,
+    "theme": "dark",
+    "screen": "notifications",
+    "overflow": {
+      "viewport": 1440,
+      "document": 1440
+    },
+    "alerts": []
+  }
+]

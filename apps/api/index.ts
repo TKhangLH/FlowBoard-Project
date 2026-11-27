@@ -3,6 +3,8 @@ import { assertSearchDatabaseReady, createSearchRepository } from './src/search/
 import { createAttachmentRepository } from './src/attachments/repository.js';
 import { createAttachmentService } from './src/attachments/service.js';
 import { LocalStorageProvider, SupabaseStorageProvider, readStorageConfig } from './src/attachments/storage.js';
+import { DataUrlAvatarStorage, SupabaseAvatarStorage, readAvatarStorageConfig } from './src/users/avatar-storage.js';
+import { attachAvatarCleanup } from './src/users/avatar-cleanup-runtime.js';
 import { attachAttachmentCleanup } from './src/attachments/runtime.js';
 import { config as loadEnv } from 'dotenv';
 import { resolve } from 'node:path';
@@ -37,6 +39,7 @@ import { createEmailNotificationRepository } from './src/email-notifications/rep
 import { createEmailNotificationService } from './src/email-notifications/service.js';
 import { createInAppNotificationRepository } from './src/notifications/repository.js';
 import { createInAppNotificationService } from './src/notifications/service.js';
+import { createNotificationLifecycle } from './src/notifications/lifecycle.js';
 import { startDueSoonNotificationJob } from './src/notifications/due-soon-job.js';
 import { createBoardRealtimeHub, createDbBoardResourceLookup } from './src/realtime/board-realtime.js';
 
@@ -51,6 +54,11 @@ async function start() {
     ? new LocalStorageProvider(storageConfig.directory, storageConfig.baseUrl)
     : new SupabaseStorageProvider(storageConfig.supabaseUrl!, storageConfig.serviceRoleKey!, storageConfig.bucket!);
   if (attachmentStorage instanceof SupabaseStorageProvider) await attachmentStorage.initialize();
+  const avatarStorageConfig = readAvatarStorageConfig(process.env);
+  const avatarStorage = avatarStorageConfig.provider === 'supabase'
+    ? new SupabaseAvatarStorage(avatarStorageConfig.supabaseUrl!, avatarStorageConfig.serviceRoleKey!, avatarStorageConfig.bucket)
+    : new DataUrlAvatarStorage();
+  if (avatarStorage instanceof SupabaseAvatarStorage) await avatarStorage.initialize();
   const pool = new pg.Pool({ connectionString: config.databaseUrl, connectionTimeoutMillis: 5000 });
   pool.on('error', () => console.error('Database connection failed (details withheld)'));
   try {
@@ -64,18 +72,19 @@ async function start() {
     const dbReaders = createDbBoardReaders(pool);
     const cardRepo = createCardPostgresRepository(pool);
     const cardAllocator = createFractionalCardKeyAllocator();
-    const cardAssigneeRepo = createCardAssigneePostgresRepository(pool);
     const listRepo = createListPostgresRepository(pool);
     const listAuth = createListBoardAuthorization();
     const listService = createListService(listRepo, listAuth);
     const labelRepo = createLabelRepository(createDatabase(pool));
     const checklistRepo = createChecklistPostgresRepository(pool);
     const activityRepo = createActivityRepository(pool);
-    const commentRepo = createCommentPostgresRepository(pool);
     const emailNotificationRepo = createEmailNotificationRepository(pool);
     const notificationEmailService = createEmailService(createEmailQueue(pool, emailConfig), emailConfig);
     const boardResourceLookup = createDbBoardResourceLookup(pool);
     const boardRealtime = createBoardRealtimeHub(undefined, boardResourceLookup);
+    const notificationLifecycle = createNotificationLifecycle(boardRealtime);
+    const cardAssigneeRepo = createCardAssigneePostgresRepository(pool, notificationLifecycle);
+    const commentRepo = createCommentPostgresRepository(pool, notificationLifecycle);
     const inAppNotificationRepo = createInAppNotificationRepository(pool);
     const inAppNotificationService = createInAppNotificationService({
       repo: inAppNotificationRepo,
@@ -92,6 +101,7 @@ async function start() {
       config,
       attachmentService,
       localAttachmentStorage: attachmentStorage instanceof LocalStorageProvider ? attachmentStorage : undefined,
+      avatarStorage,
       repo,
       invitationService: createInvitationService(pool, emailConfig),
       passwordResetRepo: createPasswordResetRepository(pool, emailConfig),
@@ -130,8 +140,9 @@ async function start() {
       });
     });
     app.addHook('onClose', async () => { dueSoonJob?.stop(); await cleanup?.stop(); await resetCleanup?.stop(); await pool.end(); });
-    // Fastify onClose hooks run in reverse registration order: drain email before Pool.end().
+    // Fastify onClose hooks run in reverse registration order: drain email & storage cleanup before Pool.end().
     attachAttachmentCleanup(app, attachmentService);
+    attachAvatarCleanup(app, { repo, avatarStorage });
     attachEmailRuntime(app, pool, emailConfig, emailNotificationRepo.canDeliverNotification);
     for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => { void app.close(); });
     await app.listen({ port: config.port, host: '0.0.0.0' });

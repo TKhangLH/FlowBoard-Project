@@ -9,6 +9,11 @@ interface NotificationItemProps {
   onSelect?: () => void
 }
 
+const statusLabels = {
+  assignment_removed: 'Bạn không còn được gán vào thẻ này',
+  mention_removed: 'Lượt nhắc đã được gỡ',
+}
+
 function getNotificationIcon(type: InAppNotificationType) {
   switch (type) {
     case 'card_assigned':
@@ -99,13 +104,16 @@ export function NotificationItem({ notification, onSelect }: NotificationItemPro
             {notification.title}
           </p>
           <span className="text-[11px] shrink-0 text-[var(--clr-text-muted)]">
-            {formatNotificationTime(notification.createdAt)}
+            {formatNotificationTime(notification.updatedAt ?? notification.createdAt)}
           </span>
         </div>
 
         <p className="text-xs line-clamp-2 text-[var(--clr-text-muted)] leading-relaxed">
           {notification.message}
         </p>
+        {notification.invalidationReason && notification.invalidationReason !== 'comment_deleted' && (
+          <p className="mt-1 text-xs font-medium" style={{ color: 'var(--clr-due-upcoming-text)' }}>{statusLabels[notification.invalidationReason]}</p>
+        )}
 
         {isTargetMissing && (
           <div
