@@ -12,7 +12,7 @@ export const searchInputSchema = z.object({
 }).strict().refine(value => (value.page - 1) * value.limit <= 2147483647)
 const context = { id: z.string().uuid(), boardId: z.string().uuid(), boardName: z.string(),
   descriptionSnippet: z.string().nullable() }
-export const searchItemSchema = z.discriminatedUnion('type', [
+const searchItemSchema = z.discriminatedUnion('type', [
   z.object({ ...context, type: z.literal('board'), name: z.string(), listId: z.null(), listName: z.null() }),
   z.object({ ...context, type: z.literal('card'), title: z.string(), listId: z.string().uuid(), listName: z.string() }),
 ])

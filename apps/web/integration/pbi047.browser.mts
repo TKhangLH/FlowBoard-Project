@@ -372,7 +372,7 @@ describe.skipIf(process.env.PBI047_ALLOW_DISPOSABLE !== 'true')('PBI-047 FE → 
         await page.getByRole('heading', { name: 'Thiết kế Đăng nhập QA', exact: true }).waitFor();
         for (const [tab, name] of [['Bảng', 'kanban'], ['Bảng dữ liệu', 'table'], ['Danh sách', 'list'], ['Lịch', 'calendar']]) {
           await page.getByRole('tab', { name: tab, exact: true }).click();
-          await page.getByRole('tab', { name: tab, exact: true }).getAttribute('aria-selected');
+          await page.getByRole('tab', { name: tab, exact: true, selected: true }).waitFor({ state: 'visible' });
           await page.waitForTimeout(450);
           await capture(name);
         }
