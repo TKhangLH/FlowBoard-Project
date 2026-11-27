@@ -11,8 +11,11 @@ import { SupabaseBackupStorage } from '../src/backup/storage.js';
 import { PostgresRestore } from '../src/restore/pg.js';
 import { apiSmoke } from '../src/restore/smoke.js';
 import { runRestore } from '../src/restore/runner.js';
+import { readRestoreEvidence } from '../src/restore/drill-report.js';
+import { storageConfiguration, isolatedEnvironment } from '../src/restore/config.js';
 import { createPasswords } from '../src/password.js';
 import { config } from './helpers.js';
+import { syntheticStorageCredentials } from './restore.storage-fixture.js';
 const enabled = process.env.PBI036_ALLOW_DISPOSABLE === 'true';
 const test = enabled ? it : it.skip;
 let source: pg.Pool; let restore: PostgresRestore; let uri: string; let directory: string; let id: string;
@@ -20,6 +23,9 @@ const password = randomBytes(24).toString('base64'); const email = 'restore@exam
 const key = 'db/staging/flowboard_staging_2026-11-25T02-17-00Z_run-10_attempt-1.dump';
 const objects = new Map<string, Buffer>();
 const fetcher: typeof fetch = async (input, options) => {
+  const headers = new Headers(options?.headers);
+  expect(headers.get('apikey')).toBe(syntheticStorageCredentials.PBI036_STORAGE_PUBLISHABLE_KEY);
+  expect(headers.get('authorization')).toBe(`Bearer ${syntheticStorageCredentials.PBI036_STORAGE_ACCESS_TOKEN}`);
   const path = new URL(String(input)).pathname.replace('/storage/v1/', '');
   if (path === 'bucket/backups') return Response.json({ public: false });
   if (path === 'object/list/backups') {
@@ -75,11 +81,20 @@ afterAll(async () => {
   }
 });
 test('TC11/17/22/26–28/30 restore downloaded PBI004 bytes and use real HTTP API/auth', async () => {
-  const storage = new SupabaseBackupStorage('https://example.invalid', 'synthetic', 'backups', 'db/staging/', 'staging', fetcher);
-  const report = await runRestore({ prefix: 'db/staging/', environment: 'staging' }, storage, restore, apiSmoke(restore.pool, uri, { email, password }));
+  const { endpoint, bucket, credentials, source } = storageConfiguration(isolatedEnvironment({
+    BACKUP_STORAGE_ENDPOINT: 'https://example.invalid', BACKUP_STORAGE_BUCKET: 'backups',
+    BACKUP_STORAGE_PREFIX: 'db', BACKUP_ENVIRONMENT: 'staging', ATTACHMENT_BUCKET: 'attachments',
+    ...syntheticStorageCredentials,
+  }, true));
+  const storage = new SupabaseBackupStorage(endpoint, credentials, bucket, source.prefix, source.environment, fetcher);
+  const report = await runRestore(source, storage, restore, apiSmoke(restore.pool, uri, { email, password }));
   console.log(JSON.stringify({ evidence: 'SYNTHETIC_STORAGE_ONLY', ...report }));
   expect(report.status).toBe('PASS');
   expect(report.tables?.every(t => t.expected === 1 && t.actual === 1 && t.status === 'PASS')).toBe(true);
+  expect(readRestoreEvidence(JSON.stringify(report), { prefix: 'db/staging/', environment: 'staging' })).toMatchObject({
+    status: 'PASS', backupKey: key, restoreDurationMs: expect.any(Number),
+    smoke: { health: 'PASS', login: 'PASS', profile: 'PASS', business: 'PASS' },
+  });
 });
 test('TC14 refuses populated actual destination', async () => { await expect(restore.guard()).rejects.toThrow('DESTINATION_NOT_EMPTY'); });
 test('AC03 reads restored workspace through the real authenticated business API', async () => {

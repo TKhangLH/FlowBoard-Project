@@ -1,15 +1,14 @@
 import { BackupError, retention } from '../backup/core.js';
 import { SupabaseBackupStorage } from '../backup/storage.js';
 import { checkArchive, latest } from './core.js';
-import { storageConfiguration } from './config.js';
+import { storageConfiguration, storageConnectionKeys } from './config.js';
 import { inspectStorageArchive } from './storage-archive.js';
 
 const endpoint = 'https://uqmlelsmgadoxhnxgcck.supabase.co';
 const bucket = 'flowboard-db-backups';
 const prefix = 'database-backups/staging/';
 const maxArchiveBytes = 256 * 1024 * 1024;
-const environmentKeys = ['PATH', 'SystemRoot', 'WINDIR', 'TEMP', 'TMP', 'BACKUP_STORAGE_ENDPOINT', 'BACKUP_STORAGE_TOKEN',
-  'BACKUP_STORAGE_BUCKET', 'BACKUP_STORAGE_PREFIX', 'BACKUP_ENVIRONMENT', 'ATTACHMENT_BUCKET', 'BACKUP_ENCRYPTION_KEY_REF',
+const environmentKeys = ['PATH', 'SystemRoot', 'WINDIR', 'TEMP', 'TMP', ...storageConnectionKeys,
   'PBI036_STORAGE_PROJECT_APPROVAL_REF', 'PBI036_STORAGE_CREDENTIAL_APPROVAL_REF', 'PBI036_STORAGE_PRIVATE_BUCKET_APPROVAL_REF',
   'PBI036_STORAGE_SECURE_DELIVERY_REF', 'PBI036_STORAGE_NETWORK_APPROVAL_REF', 'PBI036_PREFLIGHT_PG_BIN'] as const;
 const evidenceKeys = ['PBI036_STORAGE_PROJECT_APPROVAL_REF', 'PBI036_STORAGE_CREDENTIAL_APPROVAL_REF',
@@ -124,7 +123,7 @@ export async function storagePreflight(input: NodeJS.ProcessEnv, options: {
     const config = approvedConfiguration(input, options.read === true);
     configured = true;
     if (!options.read) return { status: 'READY_FOR_REAL_STORAGE_PREFLIGHT', code: 'OFFLINE_CHECK_ONLY' };
-    const adapter = new SupabaseBackupStorage(config.endpoint, config.token, config.bucket, config.source.prefix,
+    const adapter = new SupabaseBackupStorage(config.endpoint, config.credentials, config.bucket, config.source.prefix,
       config.source.environment, guardedStorageFetch(options.fetcher ?? fetch), options.sleep);
     await adapter.initialize();
     const key = latest(await adapter.verifiedKeys(), config.source.prefix, config.source.environment);

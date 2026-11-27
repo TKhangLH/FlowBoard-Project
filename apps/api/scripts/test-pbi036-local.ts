@@ -8,9 +8,10 @@ import { basename, dirname, join, relative, isAbsolute } from 'node:path';
 import { createServer } from 'node:net';
 import { createRequire } from 'node:module';
 import type { Pool } from 'pg';
-import { isolatedEnvironment, storageConfiguration, childOutput } from '../src/restore/config.js';
+import { isolatedEnvironment, storageConfiguration, childOutput, type LauncherFailure } from '../src/restore/config.js';
 import { verifyClusterProcess } from '../src/restore/identity.js';
-
+import { BackupError } from '../src/backup/core.js';
+import { readDrillOutcome, readRestoreEvidence, saveDrillReport, type DrillOutcome } from '../src/restore/drill-report.js';
 
 const exec = promisify(execFile);
 const storageDrill = process.argv.includes('--storage-drill');
@@ -34,30 +35,80 @@ async function freePort() {
 }
 
 async function main() {
-  if (!process.argv.includes('--isolated-child')) {
+  if (process.argv.includes('--isolated-child')) {
+    let result: DrillOutcome;
     try {
-      if (storageDrill && safetyOnly) throw new Error('Conflicting modes');
-      if (storageDrill) storageConfiguration(childEnv);
-      await exec(process.execPath, [process.argv[1], bin, '--isolated-child', ...(storageDrill ? ['--storage-drill'] : []), ...(safetyOnly ? ['--safety-only'] : [])], {
-        env: childEnv, windowsHide: true, timeout: storageDrill ? 1200000 : 240000, maxBuffer: 2 * 1024 * 1024,
-      });
-      console.log(`PBI-036 ${safetyOnly ? 'safety integration' : storageDrill ? 'storage drill' : 'fixture integration'} PASS; isolated cluster cleanup verified.`);
-    } catch (error) {
-      const child = error as { stdout?: string; stderr?: string };
-      console.log(JSON.stringify(childOutput(child.stdout ?? '') ?? { status: 'FAIL', code: 'ISOLATED_RUN_FAILED' }));
-      process.exitCode = 1;
+      result = await runIsolated();
+    } catch {
+      result = { failure: { stage: 'temporary scope', code: 'STEP_FAILED' }, cleanup: 'NOT_CREATED' };
     }
+    const { failure, cleanup, restore } = result;
+    if (storageDrill) console.log(JSON.stringify(result));
+    else if (failure) console.log(JSON.stringify({ status: 'FAIL', ...failure, cleanup }));
+    if (failure || (storageDrill && restore?.status !== 'PASS')) process.exitCode = 1;
     return;
   }
 
+  if (storageDrill) {
+    await runStorageDrill();
+    return;
+  }
+  try {
+    await exec(process.execPath, [process.argv[1], bin, '--isolated-child', ...(safetyOnly ? ['--safety-only'] : [])], {
+      env: childEnv, windowsHide: true, timeout: 240000, maxBuffer: 2 * 1024 * 1024,
+    });
+    console.log(`PBI-036 ${safetyOnly ? 'safety integration' : 'fixture integration'} PASS; isolated cluster cleanup verified.`);
+  } catch (error) {
+    const child = error as { stdout?: string; killed?: boolean; signal?: string };
+    console.log(JSON.stringify(childOutput(child.stdout ?? '') ?? { status: 'FAIL', stage: 'isolated runner',
+      code: child.killed && child.signal === 'SIGTERM' ? 'STEP_TIMEOUT' : 'ISOLATED_RUN_FAILED', cleanup: 'UNVERIFIED' }));
+    process.exitCode = 1;
+  }
+}
+
+async function runStorageDrill() {
+  let result: Omit<DrillOutcome, 'failure'> & { failure?: { stage: string; code: string } };
+  try {
+    if (safetyOnly) throw new BackupError('CONFLICTING_MODES');
+    const { source } = storageConfiguration(childEnv);
+    const child = await exec(process.execPath, [process.argv[1], bin, '--isolated-child', '--storage-drill'], {
+      env: childEnv, windowsHide: true, timeout: 1200000, maxBuffer: 2 * 1024 * 1024,
+    }).then(({ stdout }) => ({ stdout, failed: false }), (error: { stdout?: string; code?: number; killed?: boolean; signal?: string }) => {
+      if (error.code === 1) return { stdout: error.stdout ?? '', failed: true };
+      throw new BackupError(error.killed && error.signal === 'SIGTERM' ? 'STEP_TIMEOUT' : 'ISOLATED_RUN_FAILED');
+    });
+    const report = readDrillOutcome(child.stdout, source);
+    if (!report || child.failed !== (!!report.failure || report.restore?.status !== 'PASS')) throw new BackupError('INVALID_DRILL_REPORT');
+    result = report;
+  } catch (error) {
+    const code = error instanceof BackupError ? error.code : 'ISOLATED_RUN_FAILED';
+    result = code === 'CONFIGURATION' || code === 'CONFLICTING_MODES'
+      ? { cleanup: 'NOT_CREATED', failure: { stage: 'configuration', code } }
+      : { cleanup: 'UNVERIFIED', failure: { stage: 'isolated runner', code } };
+  }
+  const status = result.failure ? 'FAIL' : result.restore?.status ?? 'FAIL';
+  try {
+    const report = await saveDrillReport(process.cwd(), { status, ...result });
+    console.log(JSON.stringify({ status, code: result.failure?.code ?? result.restore?.code, cleanup: result.cleanup, report }));
+  } catch {
+    console.log(JSON.stringify({ status: 'FAIL', code: 'REPORT_WRITE_FAILED', cleanup: result.cleanup }));
+    process.exitCode = 1;
+    return;
+  }
+  if (status !== 'PASS') process.exitCode = 1;
+}
+
+async function runIsolated(): Promise<DrillOutcome> {
   const { default: pg } = await import('pg');
   const temporaryRoot = await realpath(tmpdir());
+  const runId = randomUUID().replaceAll('-', '');
   const directory = await mkdtemp(join(temporaryRoot, 'flowboard-pbi036-'));
   const data = join(directory, 'data');
-  const runId = randomUUID().replaceAll('-', '');
   let maintenance: Pool | undefined;
   let startAttempted = false;
-  let stage = 'temporary scope';
+  let stage: LauncherFailure['stage'] = 'temporary scope';
+  let failure: Omit<LauncherFailure, 'status' | 'cleanup'> | undefined;
+  let restore: DrillOutcome['restore'];
 
   async function assertTemporaryScope() {
     const actual = await realpath(directory);
@@ -91,11 +142,11 @@ async function main() {
       }
       if (existsSync(join(data, 'postmaster.pid'))) throw new Error('Disposable cluster still has a PID file');
       await assertTemporaryScope();
-      await rm(actual, { recursive: true });
-      console.log('PBI-036 disposable cluster stopped and verified temporary directory removed.');
+      // PostgreSQL's log handle can take a moment to be released on Windows.
+      await rm(actual, { recursive: true, maxRetries: 6, retryDelay: 200 });
+      return true;
     } catch {
-      console.error('PBI-036 cleanup could not be verified; temporary directory retained.');
-      process.exitCode = 1;
+      return false;
     }
   }
 
@@ -112,6 +163,7 @@ async function main() {
     ], { env: childEnv, windowsHide: true, timeout: 60000 });
     // PostgreSQL config quoting works on Windows and Unix; pg_ctl -o shell quoting differs.
     await appendFile(join(data, 'postgresql.conf'), "\nunix_socket_directories = ''\n");
+    stage = 'allocate loopback port';
     const port = await freePort();
     const clusterName = `flowboard_pbi036_${runId}`;
     stage = 'pg_ctl start';
@@ -121,8 +173,9 @@ async function main() {
       '-o', `-h 127.0.0.1 -p ${port} -c max_connections=25 -c cluster_name=${clusterName}`,
     ], { env: childEnv, windowsHide: true, timeout: 20000 });
 
-    stage = 'cluster identity';
+    stage = 'cluster process identity';
     const processIdentity = await verifyClusterProcess(data, bin, port);
+    stage = 'cluster SQL identity';
     maintenance = new pg.Pool({
       host: '127.0.0.1', port, database: 'postgres', user: 'flowboard_disposable',
       password: '', ssl: false, connectionTimeoutMillis: 3000,
@@ -141,56 +194,63 @@ async function main() {
       listeners: identity.listeners === '127.0.0.1',
       process: Math.abs(Number(identity.started) - processIdentity.started) <= 1,
     };
-    if (Object.values(checks).some(valid => !valid)) {
-      console.error(`PBI-036 cluster identity checks failed: ${Object.keys(checks).filter(key => !checks[key as keyof typeof checks]).join(', ')}.`);
-      throw new Error('Disposable cluster identity mismatch');
-    }
+    if (Object.values(checks).some(valid => !valid)) throw new BackupError('UNSAFE_DESTINATION');
     await assertTemporaryScope();
+    stage = 'create disposable database';
     const database = `flowboard_test_pbi036_${runId}`;
     await maintenance.query(`CREATE DATABASE ${database}`);
     const guardedEnv = {
       ...childEnv, NODE_ENV: 'test', PBI036_ALLOW_DISPOSABLE: 'true', PBI036_DISPOSABLE_ID: runId, PBI036_PG_BIN: bin, PBI036_DATA_DIRECTORY: data,
       PBI036_TEST_DATABASE_URL: `postgresql://flowboard_disposable@127.0.0.1:${port}/${database}`,
     };
-    const version = (await maintenance.query('SHOW server_version')).rows[0].server_version;
-    console.log(`PBI-036 disposable PostgreSQL ${version}; loopback, port and cluster identity verified.`);
     if (storageDrill) {
       const target = `flowboard_restore_${runId}`;
       await maintenance.query(`CREATE DATABASE ${target}`);
       await maintenance.query(`COMMENT ON DATABASE ${target} IS 'pbi036:${runId}'`);
       stage = 'storage drill';
-      const result = await exec(process.execPath, [join(process.cwd(), 'dist/src/restore/cli.js')], {
+      const cli = await exec(process.execPath, [join(process.cwd(), 'dist/src/restore/cli.js')], {
         env: { ...childEnv, RESTORE_DB_URL: `postgresql://flowboard_disposable@127.0.0.1:${port}/${target}`,
           RESTORE_DISPOSABLE_ID: runId, RESTORE_DATA_DIRECTORY: data, BACKUP_PG_BIN: bin },
         windowsHide: true, timeout: 900000, maxBuffer: 2 * 1024 * 1024,
+      }).then(({ stdout }) => ({ stdout, failed: false }), (error: { stdout?: string; code?: number }) => {
+        if (error.code === 1) return { stdout: error.stdout ?? '', failed: true };
+        throw error;
       });
-      // The CLI exit status proves completion; arbitrary child output is never forwarded.
-      void result;
-      return;
+      const { source } = storageConfiguration(childEnv);
+      restore = readRestoreEvidence(cli.stdout, source);
+      if (!restore || cli.failed !== (restore.status !== 'PASS')) {
+        restore = undefined;
+        throw new BackupError('INVALID_RESTORE_REPORT');
+      }
+    } else {
+      stage = safetyOnly ? 'safety integration' : 'fixture integration';
+      const require = createRequire(import.meta.url);
+      const vitest = join(dirname(require.resolve('vitest/package.json')), 'vitest.mjs');
+      const suite = safetyOnly ? 'tests/restore.safety.postgres.test.ts' : 'tests/restore.postgres.test.ts';
+      await exec(process.execPath, [vitest, 'run', suite], {
+        env: guardedEnv, windowsHide: true, timeout: 120000, maxBuffer: 2 * 1024 * 1024,
+      });
     }
-    const require = createRequire(import.meta.url);
-    const vitest = join(dirname(require.resolve('vitest/package.json')), 'vitest.mjs');
-    stage = 'vitest';
-    const suite = safetyOnly ? 'tests/restore.safety.postgres.test.ts' : 'tests/restore.postgres.test.ts';
-    const result = await exec(process.execPath, [vitest, 'run', suite], {
-      env: guardedEnv, windowsHide: true, timeout: 120000, maxBuffer: 2 * 1024 * 1024,
-    });
-    void result;
 
   } catch (error) {
-    const child = error as { stdout?: string; stderr?: string; code?: string | number };
-    // Never forward raw errors, server logs or child stdout/stderr.
-    const code = child.code !== undefined && /^[A-Z0-9_-]+$/i.test(String(child.code)) ? String(child.code) : 'withheld';
-    console.error(`PBI-036 disposable verification failed at ${stage} (code ${code}); target was local disposable.`);
-    process.exitCode = 1;
-  } finally {
-    // Even a failed start may have created a running process; retain its directory unless stopped.
-    try {
-      await maintenance?.end();
-    } finally {
-      await cleanup();
+    const child = error as { killed?: boolean; signal?: string };
+    let code: LauncherFailure['code'] = child.killed && child.signal === 'SIGTERM' ? 'STEP_TIMEOUT' : 'STEP_FAILED';
+    if (error instanceof BackupError && (error.code === 'UNSAFE_DESTINATION' || error.code === 'DESTINATION_UNAVAILABLE'
+      || error.code === 'PROCESS_INSPECTION_TIMEOUT' || error.code === 'PROCESS_INSPECTION_FAILED'
+      || error.code === 'INVALID_RESTORE_REPORT')) {
+      code = error.code;
     }
+    failure = { stage, code };
   }
+  try {
+    await maintenance?.end();
+  } catch {
+    failure ??= { stage: 'close database pool', code: 'STEP_FAILED' };
+  }
+  // Even a failed start may have created a running process.
+  const cleaned = await cleanup();
+  if (!cleaned) failure ??= { stage: 'cleanup', code: 'CLEANUP_FAILED' };
+  return { failure, restore, cleanup: cleaned ? 'VERIFIED' : 'UNVERIFIED' };
 }
 
 await main();

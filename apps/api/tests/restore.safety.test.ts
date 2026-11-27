@@ -2,18 +2,32 @@ import { expect, it } from 'vitest';
 import { isolatedEnvironment, storageConfiguration, childOutput } from '../src/restore/config.js';
 import { destination } from '../src/restore/core.js';
 import { pidIdentity } from '../src/restore/identity.js';
+import { syntheticStorageCredentials, syntheticStorageToken } from './restore.storage-fixture.js';
 
-const valid = { BACKUP_STORAGE_ENDPOINT: 'https://example.supabase.co', BACKUP_STORAGE_TOKEN: 'synthetic-token',
+const valid = { BACKUP_STORAGE_ENDPOINT: 'https://example.supabase.co', ...syntheticStorageCredentials,
   BACKUP_STORAGE_BUCKET: 'flowboard-db-backups', BACKUP_STORAGE_PREFIX: 'database-backups', BACKUP_ENVIRONMENT: 'staging', ATTACHMENT_BUCKET: 'attachments' };
 it('only passes explicitly allowed configuration and never loads shared database settings', () => {
   const polluted = { ...valid, PATH: 'synthetic-path', DATABASE_URL: 'remote-secret', AUTH_TEST_DATABASE_URL: 'remote-secret',
     BACKUP_DB_URL: 'remote-secret', AUTH_ALLOW_SHARED_DB: 'true', FLOWBOARD_TEST_USER_ALLOW_SHARED_DB: 'true',
-    NODE_OPTIONS: '--import dotenv/config', PGSERVICE: 'remote', RESTORE_DB_URL: 'remote-secret' };
+    NODE_OPTIONS: '--import dotenv/config', PGSERVICE: 'remote', RESTORE_DB_URL: 'remote-secret',
+    BACKUP_STORAGE_TOKEN: 'legacy-secret', SUPABASE_SERVICE_ROLE_KEY: 'service-secret' };
   expect(isolatedEnvironment(polluted, false)).toEqual({ PATH: 'synthetic-path' });
   expect(isolatedEnvironment(polluted, true)).toEqual({ ...valid, PATH: 'synthetic-path' });
 });
 it.each(Object.keys(valid))('rejects missing or empty Storage variable %s before network access', key => {
   for (const value of [undefined, '', ' ']) expect(() => storageConfiguration({ ...valid, [key]: value })).toThrow('CONFIGURATION');
+});
+it.each([
+  { PBI036_STORAGE_PUBLISHABLE_KEY: 'sb_secret_synthetic' },
+  { PBI036_STORAGE_PUBLISHABLE_KEY: syntheticStorageCredentials.PBI036_STORAGE_ACCESS_TOKEN },
+  { PBI036_STORAGE_ACCESS_TOKEN: 'sb_secret_synthetic' },
+  { PBI036_STORAGE_ACCESS_TOKEN: 'synthetic.invalid.signature' },
+  { PBI036_STORAGE_ACCESS_TOKEN: syntheticStorageToken({ role: 'service_role' }) },
+  { PBI036_STORAGE_ACCESS_TOKEN: syntheticStorageToken({ role: 'anon' }) },
+  { PBI036_STORAGE_ACCESS_TOKEN: syntheticStorageToken({ sub: 'invalid' }) },
+  { PBI036_STORAGE_ACCESS_TOKEN: syntheticStorageCredentials.PBI036_STORAGE_PUBLISHABLE_KEY },
+])('rejects swapped, privileged or malformed Storage credentials (%#)', change => {
+  expect(() => storageConfiguration({ ...valid, ...change })).toThrow('CONFIGURATION');
 });
 it('keeps the PBI004 prefix contract and rejects ambiguous endpoints, bucket collisions and encryption', () => {
   expect(storageConfiguration(valid).source.prefix).toBe('database-backups/staging/');
@@ -39,4 +53,12 @@ it('never forwards untrusted child output, even JSON containing credentials', ()
   expect(childOutput(JSON.stringify({ status: 'FAIL', code: secret }))).toBeUndefined();
   expect(childOutput(JSON.stringify({ status: 'FAIL', code: 'CONFIGURATION', password: secret }))).toBeUndefined();
   expect(childOutput(JSON.stringify({ status: 'FAIL', code: 'CONFIGURATION' }))).toEqual({ status: 'FAIL', code: 'CONFIGURATION' });
+});
+it('forwards only allowlisted launcher stages, codes and cleanup states', () => {
+  const failure = { status: 'FAIL', stage: 'cluster process identity', code: 'PROCESS_INSPECTION_TIMEOUT', cleanup: 'UNVERIFIED' };
+  expect(childOutput(JSON.stringify(failure))).toEqual(failure);
+  for (const field of ['stage', 'code', 'cleanup']) {
+    expect(childOutput(JSON.stringify({ ...failure, [field]: 'synthetic-password' }))).toBeUndefined();
+  }
+  expect(childOutput(JSON.stringify({ ...failure, stderr: 'synthetic-password' }))).toBeUndefined();
 });

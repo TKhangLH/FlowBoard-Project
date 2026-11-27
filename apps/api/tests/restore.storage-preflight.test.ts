@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import { storagePreflight, preflightEnvironment, guardedStorageFetch, preflightChildReport } from '../src/restore/storage-preflight.js';
+import { syntheticStorageCredentials, syntheticStorageToken } from './restore.storage-fixture.js';
 // The standalone Storage flow must not import application/bootstrap or database adapters.
 vi.mock('pg', () => { throw new Error('Database client imported by Storage preflight'); });
 vi.mock('../src/restore/pg.js', () => { throw new Error('Restore adapter imported by Storage preflight'); });
@@ -8,8 +9,8 @@ const endpoint = 'https://uqmlelsmgadoxhnxgcck.supabase.co';
 const prefix = 'database-backups/staging/';
 const bucket = 'flowboard-db-backups';
 const key = (run = '10') => `${prefix}flowboard_staging_2026-11-26T00-00-00Z_run-${run}_attempt-1.dump`;
-const token = 'synthetic-private-token';
-const configuration = () => ({ BACKUP_STORAGE_ENDPOINT: endpoint, BACKUP_STORAGE_TOKEN: token, BACKUP_STORAGE_BUCKET: bucket,
+const { PBI036_STORAGE_PUBLISHABLE_KEY: publishableKey, PBI036_STORAGE_ACCESS_TOKEN: token } = syntheticStorageCredentials;
+const configuration = () => ({ BACKUP_STORAGE_ENDPOINT: endpoint, ...syntheticStorageCredentials, BACKUP_STORAGE_BUCKET: bucket,
   BACKUP_STORAGE_PREFIX: 'database-backups', BACKUP_ENVIRONMENT: 'staging', ATTACHMENT_BUCKET: 'card-attachments',
   PBI036_STORAGE_PROJECT_APPROVAL_REF: 'synthetic-project-approval', PBI036_STORAGE_CREDENTIAL_APPROVAL_REF: 'synthetic-read-only-approval',
   PBI036_STORAGE_PRIVATE_BUCKET_APPROVAL_REF: 'synthetic-private-bucket-approval', PBI036_STORAGE_SECURE_DELIVERY_REF: 'synthetic-secret-manager-ref',
@@ -38,7 +39,8 @@ it.each([
   ['BACKUP_STORAGE_BUCKET', 'card-attachments'], ['BACKUP_STORAGE_PREFIX', 'database-backups/staging'],
   ['BACKUP_ENVIRONMENT', 'prod'], ['BACKUP_STORAGE_ENDPOINT', 'http://uqmlelsmgadoxhnxgcck.supabase.co'],
   ['BACKUP_STORAGE_ENDPOINT', 'https://other.supabase.co'], ['BACKUP_STORAGE_ENDPOINT', endpoint + '/?signed=synthetic'],
-  ['BACKUP_STORAGE_TOKEN', ''], ['ATTACHMENT_BUCKET', bucket],
+  ['PBI036_STORAGE_PUBLISHABLE_KEY', ''], ['PBI036_STORAGE_ACCESS_TOKEN', ''],
+  ['PBI036_STORAGE_ACCESS_TOKEN', syntheticStorageToken({ role: 'service_role' })], ['ATTACHMENT_BUCKET', bucket],
 ])('rejects invalid source configuration %s (%#) before any HTTP', async (name, value) => {
   const f = fixture();
   expect((await f.run({ ...configuration(), [name]: value })).status).toBe('BLOCKED');
@@ -58,13 +60,15 @@ it('offline readiness never connects, downloads or inspects an archive', async (
 });
 it('uses only the dedicated allowlist, without touching DB properties or inheriting attachment credentials', () => {
   const input = { ...configuration(), DATABASE_URL: 'synthetic-db-secret', AUTH_TEST_DATABASE_URL: 'synthetic-db-secret',
-    BACKUP_DB_URL: 'synthetic-db-secret', AUTH_ALLOW_SHARED_DB: 'true', NODE_OPTIONS: '--import dotenv/config', SUPABASE_SERVICE_ROLE_KEY: token };
+    BACKUP_DB_URL: 'synthetic-db-secret', AUTH_ALLOW_SHARED_DB: 'true', NODE_OPTIONS: '--import dotenv/config', SUPABASE_SERVICE_ROLE_KEY: token,
+    BACKUP_STORAGE_TOKEN: 'synthetic-legacy-token' };
   for (const name of ['DATABASE_URL', 'AUTH_TEST_DATABASE_URL', 'BACKUP_DB_URL']) Object.defineProperty(input, name, { get: () => { throw new Error('DB configuration accessed'); } });
   const env = preflightEnvironment(input);
   expect(env).toMatchObject(configuration()); expect(Object.keys(env)).not.toContain('DATABASE_URL');
   expect(env.NODE_OPTIONS).toBeUndefined(); expect(env.SUPABASE_SERVICE_ROLE_KEY).toBeUndefined();
+  expect(env.BACKUP_STORAGE_TOKEN).toBeUndefined();
 });
-it('verifies private bucket, manifest, bytes and checksum through the unchanged PBI004 adapter', async () => {
+it('verifies private bucket, manifest, bytes and checksum using distinct Storage headers', async () => {
   const f = fixture(); expect(await f.run()).toMatchObject({ status: 'PASS', code: 'ARCHIVE_VERIFIED' });
   expect(f.inspect).toHaveBeenCalledWith(f.state.bytes, 'synthetic-bin');
   expect(f.state.archiveGets).toHaveLength(1);
@@ -73,7 +77,9 @@ it('verifies private bucket, manifest, bytes and checksum through the unchanged 
     expect(url.origin).toBe(endpoint); expect(['GET', 'HEAD', 'POST']).toContain(method);
     expect(init?.redirect).toBe('error');
     if (method === 'POST') { expect(url.pathname).toBe(`/storage/v1/object/list/${bucket}`); expect(JSON.parse(String(init?.body)).prefix).toBe(prefix); }
-    expect(new Headers(init?.headers).get('apikey')).toBe(token);
+    const headers = new Headers(init?.headers);
+    expect(headers.get('apikey')).toBe(publishableKey);
+    expect(headers.get('authorization')).toBe(`Bearer ${token}`);
     expect(method).not.toBe('DELETE');
   }
 });
@@ -139,17 +145,18 @@ it.each([
   expect(network).not.toHaveBeenCalled();
 });
 it('redacts credentials, URLs, response bodies and evidence refs from every error report', async () => {
-  const f = fixture(); f.network.mockRejectedValue(new Error(`${token} ${endpoint}?signed=secret archive private content`));
+  const f = fixture(); f.network.mockRejectedValue(new Error(`${token} ${publishableKey} ${endpoint}?signed=secret archive private content`));
   const report = JSON.stringify(await f.run());
-  for (const secret of [token, endpoint, 'signed', 'private content', 'synthetic-project-approval']) expect(report).not.toContain(secret);
+  for (const secret of [token, publishableKey, endpoint, 'signed', 'private content', 'synthetic-project-approval']) expect(report).not.toContain(secret);
 });
 it.each(['raw synthetic credential', JSON.stringify({ status: 'PASS', code: 'ARCHIVE_VERIFIED', token }),
   JSON.stringify({ status: 'PASS', code: token })])('drops malformed or secret-bearing child output (%#)', output => {
   expect(preflightChildReport(output)).toEqual({ status: 'FAIL', code: 'PROCESS_FAILED' });
 });
-it('blocks tokens supplied only through attachment configuration', async () => {
+it('blocks tokens supplied only through legacy backup or attachment configuration', async () => {
   const f = fixture();
-  expect((await f.run({ ...configuration(), BACKUP_STORAGE_TOKEN: undefined, SUPABASE_SERVICE_ROLE_KEY: token })).status).toBe('BLOCKED');
+  expect((await f.run({ ...configuration(), PBI036_STORAGE_ACCESS_TOKEN: undefined, BACKUP_STORAGE_TOKEN: token,
+    SUPABASE_SERVICE_ROLE_KEY: token })).status).toBe('BLOCKED');
   expect(f.network).not.toHaveBeenCalled();
 });
 it('rejects unexpected object paths returned by Storage listing without reading them', async () => {

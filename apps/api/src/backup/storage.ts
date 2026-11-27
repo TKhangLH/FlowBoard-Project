@@ -3,8 +3,9 @@ import { BackupError, retry, retention } from './core.js';
 import type { BackupStorage, Manifest } from './runner.js';
 const markerSuffix = '.verified.json';
 const hash = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
+type StorageCredentials = string | { publishableKey: string; accessToken: string };
 export class SupabaseBackupStorage implements BackupStorage {
-  constructor(private endpoint: string, private token: string, private bucket: string,
+  constructor(private endpoint: string, private credentials: StorageCredentials, private bucket: string,
     private prefix: string, private environment: string, private fetcher: typeof fetch = fetch,
     private sleep?: (ms: number) => Promise<void>) {}
   private owned(key: string) {
@@ -13,10 +14,16 @@ export class SupabaseBackupStorage implements BackupStorage {
   }
   private headers(initial?: HeadersInit) {
     const headers = new Headers(initial);
-    headers.set('apikey', this.token);
+    const credentials = this.credentials;
+    if (typeof credentials !== 'string') {
+      headers.set('apikey', credentials.publishableKey);
+      headers.set('authorization', `Bearer ${credentials.accessToken}`);
+      return headers;
+    }
+    headers.set('apikey', credentials);
     // New Supabase secret keys are not JWTs. Legacy keys retain their Bearer contract.
-    if (this.token.startsWith('sb_secret_')) headers.delete('authorization');
-    else headers.set('authorization', `Bearer ${this.token}`);
+    if (credentials.startsWith('sb_secret_')) headers.delete('authorization');
+    else headers.set('authorization', `Bearer ${credentials}`);
     return headers;
   }
   private async request(path: string, init: RequestInit = {}, missing = false, retryRequest = true): Promise<Response> {

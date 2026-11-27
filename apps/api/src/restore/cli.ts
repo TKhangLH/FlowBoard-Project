@@ -9,6 +9,7 @@ import type { RestoreStorage } from './runner.js';
 
 // No dotenv, source database connection, dump, upload, retention or delete.
 let pg: PostgresRestore | undefined;
+let report: ReturnType<typeof safeReport> | Awaited<ReturnType<typeof runRestore>>;
 try {
   const env = process.env;
   const required = (key: string) => {
@@ -16,8 +17,8 @@ try {
   };
   const uri = required('RESTORE_DB_URL'), id = required('RESTORE_DISPOSABLE_ID');
   destination(uri, id);
-  const { endpoint, bucket, token, source } = storageConfiguration(env);
-  const adapter = new SupabaseBackupStorage(endpoint, token, bucket, source.prefix, source.environment);
+  const { endpoint, bucket, credentials, source } = storageConfiguration(env);
+  const adapter = new SupabaseBackupStorage(endpoint, credentials, bucket, source.prefix, source.environment);
   // Expose only read methods. PBI004's write/retention contract remains unchanged.
   const storage: RestoreStorage = { initialize: () => adapter.initialize(), verifiedKeys: () => adapter.verifiedKeys(),
     readManifest: key => adapter.readManifest(key), download: key => adapter.download(key) };
@@ -25,11 +26,10 @@ try {
   // Verify identity before reading any archive from storage.
   await pg.guard();
   const account = env.RESTORE_TEST_EMAIL && env.RESTORE_TEST_PASSWORD ? { email: env.RESTORE_TEST_EMAIL, password: env.RESTORE_TEST_PASSWORD } : undefined;
-  const report = await runRestore(source, storage, pg, apiSmoke(pg.pool, uri, account));
-  console.log(JSON.stringify(report));
-  if (report.status !== 'PASS') process.exitCode = 1;
+  report = await runRestore(source, storage, pg, apiSmoke(pg.pool, uri, account));
 } catch (error) {
-  console.log(JSON.stringify(safeReport('FAIL', error))); process.exitCode = 1;
-} finally {
-  try { await pg?.close(); } catch { console.log(JSON.stringify({ status: 'FAIL', code: 'CLOSE_FAILED' })); process.exitCode = 1; }
+  report = safeReport('FAIL', error);
 }
+try { await pg?.close(); } catch { report = { ...report, status: 'FAIL', code: 'CLOSE_FAILED' }; }
+console.log(JSON.stringify(report));
+if (report.status !== 'PASS') process.exitCode = 1;

@@ -19,7 +19,7 @@ tải backup thật, không Restore, không migration hoặc khởi động data
 Entrypoint riêng là `scripts/preflight-pbi036-storage.ts`, không import `pg`,
 ứng dụng/API smoke, adapter DB, migrator hoặc restore runner. Không nạp `.env`.
 Parent tạo child environment mới bằng `preflightEnvironment`; chỉ truyền runtime
-PATH/SystemRoot/WINDIR/TEMP/TMP, sáu biến Storage bên dưới, guard encryption và
+PATH/SystemRoot/WINDIR/TEMP/TMP, các biến Storage bên dưới, guard encryption và
 các biến evidence/công cụ preflight. Không đọc hoặc chuyển tiếp DATABASE_URL,
 AUTH_TEST_DATABASE_URL, BACKUP_DB_URL, cờ shared DB, token attachments, thông tin
 đăng nhập smoke, NODE_OPTIONS, NODE_PATH hoặc libpq defaults. Operator phải khởi
@@ -31,7 +31,8 @@ chạy từ shell tin cậy, không dùng --env-file/dotenv hay preload qua NODE
 | BACKUP_STORAGE_BUCKET | `flowboard-db-backups` |
 | BACKUP_STORAGE_PREFIX | `database-backups`, chưa nối environment |
 | BACKUP_ENVIRONMENT | `staging`; prefix thực tế `database-backups/staging/` |
-| BACKUP_STORAGE_TOKEN | Credential riêng đã được Lead duyệt cho metadata/list/read; không alias từ attachments/Production |
+| PBI036_STORAGE_PUBLISHABLE_KEY | Publishable key `sb_publishable_…` của FlowBoard-Staging, dùng cho header `apikey` |
+| PBI036_STORAGE_ACCESS_TOKEN | Access token Supabase Auth còn hạn của user đã được duyệt quyền metadata/list/read, dùng cho `Authorization: Bearer` |
 | ATTACHMENT_BUCKET | Chỉ dùng kiểm tra khác bucket backup |
 | BACKUP_ENCRYPTION_KEY_REF | Phải unset/empty; encrypted archive chưa hỗ trợ |
 | PBI036_PREFLIGHT_PG_BIN | Thư mục công cụ pg_restore 18 tin cậy, dùng để đọc TOC local |
@@ -48,6 +49,12 @@ thiếu evidence, credential có scope chưa rõ hoặc có quyền ghi/xóa ch�
 thì giữ UNVERIFIED/BLOCKED. Không suy luận quyền từ token shape/JWT role hoặc từ
 GET/list thành công. Không thử upload/update/delete để xác minh quyền. Không ghi
 token, ref nhạy cảm hoặc secret vào command line, repo, log hay báo cáo.
+
+PBI-036 kiểm tra định dạng publishable key và cấu trúc JWT user
+(`role: authenticated` và UID hợp lệ) trước khi truy cập Storage. Supabase xác
+thực chữ ký, thời hạn và policy RLS khi đọc thật. `BACKUP_STORAGE_TOKEN` tiếp tục
+là cấu hình riêng của luồng PBI-004. Tài khoản đọc Storage và tài khoản FlowBoard
+để kiểm tra API sau restore được cấp riêng.
 
 ### Quy trình và giới hạn HTTP
 
@@ -139,7 +146,7 @@ Module `src/restore/config.ts` tạo child environment mới bằng allowlist:
 | Nhóm | Biến được truyền |
 | --- | --- |
 | Runtime tối thiểu | PATH, SystemRoot, WINDIR, TEMP, TMP |
-| Chỉ khi operator chọn storage drill | BACKUP_STORAGE_ENDPOINT, BACKUP_STORAGE_TOKEN, BACKUP_STORAGE_BUCKET, ATTACHMENT_BUCKET, BACKUP_STORAGE_PREFIX, BACKUP_ENVIRONMENT |
+| Chỉ khi operator chọn storage drill | BACKUP_STORAGE_ENDPOINT, BACKUP_STORAGE_BUCKET, ATTACHMENT_BUCKET, BACKUP_STORAGE_PREFIX, BACKUP_ENVIRONMENT, PBI036_STORAGE_PUBLISHABLE_KEY, PBI036_STORAGE_ACCESS_TOKEN |
 | Smoke có tài khoản được duyệt | RESTORE_TEST_EMAIL, RESTORE_TEST_PASSWORD |
 | Guard encryption | BACKUP_ENCRYPTION_KEY_REF; nếu có giá trị thì chặn, chưa hỗ trợ |
 
@@ -180,8 +187,8 @@ Không kết hợp --safety-only với --storage-drill.
 Trước tạo database, launcher kiểm tra tất cả công cụ PostgreSQL major 18, data
 directory canonical dưới OS temp riêng, PG_VERSION, postmaster.pid (PID, directory,
 port, loopback, trạng thái ready), process còn sống và executable đúng bộ PostgreSQL
-được chọn. Windows dùng Get-Process chỉ với PID mới và đối chiếu owner/address của
-listener bằng Get-NetTCPConnection; Linux đối chiếu /proc/PID/exe và socket inode
+được chọn. Windows dùng Get-Process chỉ với PID mới và dùng `netstat -ano` để
+đối chiếu PID và địa chỉ listener trên cả IPv4 và IPv6. Linux đối chiếu /proc/PID/exe và socket inode
 trong /proc/PID/fd với /proc/net/tcp, tcp6. Cổng phải thuộc chính PID PostgreSQL,
 chỉ có listener 127.0.0.1; không chấp nhận proxy hoặc listener wildcard.
 OS khác hoặc không đọc được danh tính đều chặn. Sau đó đối chiếu server version 18,
@@ -196,8 +203,15 @@ Cluster với trust authentication chỉ phù hợp máy local được kiểm s
 trợ tiến trình local không đáng tin cậy hoặc tài nguyên dùng chung.
 
 Launcher không chuyển tiếp raw stdout/stderr/log server của tiến trình con.
-Success chỉ xuất thông báo mode đã PASS và cleanup đã được xác nhận; failure chỉ
-xuất mã an toàn. Chi tiết report trực tiếp của CLI vẫn theo mục 6; không log secrets.
+Khi thành công, launcher báo mode đã PASS và xác nhận cleanup. Khi lỗi, launcher
+trả JSON với giai đoạn `stage`, mã lỗi `code` và trạng thái `cleanup`.
+`PROCESS_INSPECTION_TIMEOUT` là quá thời gian chờ công cụ kiểm tra Windows.
+`PROCESS_INSPECTION_FAILED` là công cụ kiểm tra trả lỗi.
+`UNSAFE_DESTINATION` là thiếu hoặc sai bằng chứng danh tính.
+`DESTINATION_UNAVAILABLE` cũng được trả khi cổng yêu cầu khác cổng trong PID file
+của cụm tạm. Launcher dừng trước khi kết nối cổng đó.
+Nếu `cleanup` là `UNVERIFIED`, làm theo mục 8 để xác minh cụm tạm trước khi chạy lại.
+Chi tiết report trực tiếp của CLI vẫn theo mục 6.
 Không diễn giải success fixture/safety thành quyền đọc Storage thật hoặc AC03 PASS.
 
 Lượt chuẩn bị ban đầu: unit restore 71/71 PASS; backend regression 1.096 PASS,
@@ -270,7 +284,8 @@ không suy đoán từ attachments hay database:
 | Biến | Yêu cầu |
 | --- | --- |
 | BACKUP_STORAGE_ENDPOINT | HTTPS origin đã xác nhận của Supabase Storage |
-| BACKUP_STORAGE_TOKEN | Quyền bucket metadata/read/list; không cấp write/delete |
+| PBI036_STORAGE_PUBLISHABLE_KEY | Publishable key của project nguồn Staging dành cho `apikey` |
+| PBI036_STORAGE_ACCESS_TOKEN | Access token Supabase Auth của user được duyệt quyền metadata/read/list; không cấp write/delete |
 | BACKUP_STORAGE_BUCKET | Bucket private backup, khác attachments |
 | ATTACHMENT_BUCKET | Tên bucket attachments dùng để chặn trùng |
 | BACKUP_STORAGE_PREFIX | Prefix PBI-004, không có slash cuối |
@@ -300,6 +315,11 @@ comment `pbi036:<id>` rồi gọi CLI `pnpm --filter @flowboard/api restore` tư
 với `RESTORE_DB_URL`, `RESTORE_DISPOSABLE_ID`, `RESTORE_DATA_DIRECTORY`,
 `BACKUP_PG_BIN` do launcher cấp nội bộ. Không tự đặt URI trỏ tới DB có sẵn.
 Timeout CLI tổng 15 phút, pg_restore tối đa 10 phút. Không chạy cron/workflow.
+
+Launcher in đường dẫn `report` sau khi ghi JSON vào
+`apps/api/.cache/pbi036-reports/drill-*/report.json`. Mỗi lượt có thư mục riêng.
+Giữ file theo quy trình lưu bằng chứng đã duyệt vì `.cache` có thể bị dọn.
+Trên Windows, chạy dưới tài khoản và thư mục có ACL phù hợp với dữ liệu diễn tập.
 
 CLI xác minh actual host/port, role, database, cluster name, canonical data directory
 và comment; DB không có user relation/routine/type/schema/extension ngoài whitelist.
@@ -370,6 +390,11 @@ CLI xuất JSON: status, stage, safe error code, backupKey (chứa thời điể
 startedAt/endedAt/durationMs, restoreStartedAt/restoreEndedAt/restoreDurationMs,
 tables expected/actual/status. URI/credentials/dữ liệu người dùng không xuất ra.
 Smoke bổ sung trường `business` cho API workspace; không ghi body/id/name ra report.
+JSON do launcher lưu có phiên bản schema, kết quả tổng, trạng thái cleanup của
+cụm tạm và báo cáo `restore` đã lọc. Nếu dừng trước khi CLI có báo cáo, file ghi
+giai đoạn/mã lỗi ở `failure`. Các trường chưa có bằng chứng được lược bỏ.
+`cleanup` là `VERIFIED`, `NOT_CREATED` hoặc `UNVERIFIED`. Nếu ghi file thất bại,
+launcher trả `REPORT_WRITE_FAILED` và exit khác 0.
 Giữ JSON và phiên bản công cụ làm evidence nội bộ, chỉ báo PASS khi mọi bước đạt.
 FAIL/BLOCKED đều exit khác 0, không chạy tiếp hoặc tự chọn bản cũ.
 
