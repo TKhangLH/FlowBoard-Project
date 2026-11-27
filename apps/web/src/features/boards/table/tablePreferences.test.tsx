@@ -6,6 +6,7 @@ import { TableView } from './TableView'
 import { getTablePreferences, putTablePreferences } from './tablePreferencesApi'
 import { useAuthStore } from '../../auth/stores/useAuthStore'
 import type { TableCard } from './tableApi'
+import { clearDebounceTimers, useViewPreferenceStore } from '../stores/useViewPreferenceStore'
 
 vi.mock('../../../dataMode', () => ({ isMockMode: () => false }))
 const response = (hiddenColumns: string[] = []) => Response.json({ data: { hiddenColumns } })
@@ -27,8 +28,24 @@ async function open() {
   await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false))
   fireEvent.click(button)
 }
-beforeEach(() => useAuthStore.setState({ user: user('actor-a'), token: 'synthetic-a', isAuthenticated: true }))
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); useAuthStore.setState({ user: null, token: null, isAuthenticated: false }) })
+function resetPreferences() {
+  clearDebounceTimers()
+  useViewPreferenceStore.setState({ preferences: {} })
+  useViewPreferenceStore.persist.clearStorage()
+}
+
+beforeEach(() => {
+  resetPreferences()
+  vi.clearAllMocks()
+  useAuthStore.setState({ user: user('actor-a'), token: 'synthetic-a', isAuthenticated: true })
+})
+afterEach(() => {
+  cleanup()
+  useAuthStore.setState({ user: null, token: null, isAuthenticated: false })
+  resetPreferences()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
 
 describe('PBI-021 synthetic HTTP integration', () => {
   function transport(preferences: (path: string, init: RequestInit) => Promise<Response> = async () => response(), cards: TableCard[] = []) {
@@ -36,6 +53,11 @@ describe('PBI-021 synthetic HTTP integration', () => {
       ? Promise.resolve(Response.json({ data: { cards, nextOffset: null } })) : preferences(path, init))
     vi.stubGlobal('fetch', fetcher)
     return fetcher
+  }
+
+  function preferencePuts(fetcher: ReturnType<typeof transport>, boardId = 'board-a') {
+    return fetcher.mock.calls.filter(([path, init]) =>
+      path === `/api/boards/${encodeURIComponent(boardId)}/table-view/preferences` && init.method === 'PUT')
   }
 
   it('ẩn Người được gán ở tiêu đề và hàng thẻ theo cấu hình đã lưu của Board đang mở', async () => {
@@ -76,7 +98,7 @@ describe('PBI-021 synthetic HTTP integration', () => {
     await open()
     fireEvent.click(screen.getByRole('checkbox', { name: 'Người được gán' }))
     fireEvent.click(screen.getByRole('button', { name: 'Áp dụng' }))
-    const puts = () => fetcher.mock.calls.filter(([, init]) => init.method === 'PUT')
+    const puts = () => preferencePuts(fetcher)
     expect(puts()).toHaveLength(1)
     expect(puts()[0][0]).toBe('/api/boards/board-a/table-view/preferences')
     expect(JSON.parse(puts()[0][1].body as string)).toEqual({ hiddenColumns: ['assignees'] })
@@ -102,12 +124,12 @@ describe('PBI-021 synthetic HTTP integration', () => {
     expect(name.checked).toBe(true)
     fireEvent.click(screen.getByRole('checkbox', { name: 'Người được gán' }))
     expect((screen.getByRole('checkbox', { name: 'Người được gán' }) as HTMLInputElement).checked).toBe(false)
-    expect(fetcher.mock.calls.filter(([, init]) => init.method === 'PUT')).toHaveLength(0)
+    expect(preferencePuts(fetcher)).toHaveLength(0)
     fireEvent.click(screen.getByRole('checkbox', { name: 'Mô tả' }))
     expect(header('Người được gán')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Áp dụng' }))
     expect(header('Người được gán')).toBeTruthy()
-    expect(fetcher.mock.calls.find(([, init]) => init.method === 'PUT')?.[1].body)
+    expect(preferencePuts(fetcher)[0]?.[1].body)
       .toBe(JSON.stringify({ hiddenColumns: ['assignees', 'description'] }))
     await act(async () => pending.resolve(response(['dueDate'])))
     expect(header('Người được gán')).toBeTruthy()
@@ -150,7 +172,7 @@ describe('PBI-021 synthetic HTTP integration', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Người được gán' }))
     fireEvent.click(screen.getByRole('button', { name: 'Áp dụng' }))
     await waitFor(() => expect(header('Người được gán')).toBeTruthy())
-    expect(fetcher.mock.calls.find(([, init]) => init.method === 'PUT')?.[1].body).toBe('{"hiddenColumns":[]}')
+    expect(preferencePuts(fetcher)[0]?.[1].body).toBe('{"hiddenColumns":[]}')
   })
 
   it('reloads from GET on remount and isolates Board/account preferences without a local cache', async () => {
@@ -210,7 +232,7 @@ describe('PBI-021 synthetic HTTP integration', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Áp dụng' }))
     await waitFor(() => expect(header('Hạn chót')).toBeNull())
     expect(header('Tên thẻ')).toBeTruthy()
-    expect(JSON.parse(fetcher.mock.calls.find(([, init]) => init.method === 'PUT')![1].body as string))
+    expect(JSON.parse(preferencePuts(fetcher)[0][1].body as string))
       .toEqual({ hiddenColumns: ['assignees', 'description', 'dueDate'] })
   })
 
@@ -228,7 +250,7 @@ describe('PBI-021 synthetic HTTP integration', () => {
   it('encodes Board IDs, uses Bearer, deduplicates PUT, and rejects unknown IDs or response shapes', async () => {
     const fetcher = transport()
     await putTablePreferences('board/id', ['assignees', 'assignees', 'description', 'dueDate'])
-    const [path, init] = fetcher.mock.calls[0]
+    const [path, init] = preferencePuts(fetcher, 'board/id')[0]
     expect(path).toBe('/api/boards/board%2Fid/table-view/preferences')
     expect(new Headers(init.headers).get('Authorization')).toBe('Bearer synthetic-a')
     expect(init.body).toBe('{"hiddenColumns":["assignees","description","dueDate"]}')

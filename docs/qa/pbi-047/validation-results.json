@@ -1,0 +1,568 @@
+{
+  "head": "6c7f596",
+  "branch": "feature/PBI-047-tim-kiem-he-thong-FE",
+  "sourceState": "6c7f596 plus preserved integration/test fixes and the approved Board API async act wrapper; no production changes in this followup",
+  "extractedAtUtc": "2026-11-27T05:30:56.4200988+07:00",
+  "vitestJsonRuns": [
+    {
+      "name": "focused-final",
+      "source": "pbi047-final-focused.json",
+      "pass": 119,
+      "fail": 0,
+      "skip": 0,
+      "failedTests": []
+    },
+    {
+      "name": "regression-final-2-workers",
+      "source": "pbi047-regression-final.json",
+      "pass": 1040,
+      "fail": 3,
+      "skip": 0,
+      "failedTests": [
+        "PBI-015 BDD Scenarios — Quản lý Danh sách kiểm tra (Checklist) trong thẻ Scenario 1: Tạo một Checklist mới trong thẻ",
+        "PBI-018 BDD Scenarios — Quản lý Bình luận (Comments) trong thẻ Scenario 1: Gửi bình luận mới vào thẻ, hiển thị nội dung kèm Avatar, Tên và thời gian gửi",
+        "PBI-021 synthetic HTTP integration prevents hiding the required title and displays the BDD message while optional columns can all be hidden"
+      ]
+    },
+    {
+      "name": "baseline-group-6c7f596",
+      "source": "pbi047-baseline.json",
+      "pass": 52,
+      "fail": 0,
+      "skip": 0,
+      "failedTests": []
+    },
+    {
+      "name": "current-group",
+      "source": "pbi047-recheck-final.json",
+      "pass": 51,
+      "fail": 1,
+      "skip": 0,
+      "failedTests": [
+        "PBI-015 BDD Scenarios — Quản lý Danh sách kiểm tra (Checklist) trong thẻ Scenario 1: Tạo một Checklist mới trong thẻ"
+      ]
+    },
+    {
+      "name": "focus-before-fix",
+      "source": "pbi047-focus-red.json",
+      "pass": 19,
+      "fail": 1,
+      "skip": 0,
+      "failedTests": [
+        "header search accessibility and interaction restarts a cancelled search when focus leaves and returns in the same React batch"
+      ]
+    },
+    {
+      "name": "profile-metadata-before-fix",
+      "source": "pbi047-profile-red.json",
+      "pass": 20,
+      "fail": 1,
+      "skip": 0,
+      "failedTests": [
+        "header search accessibility and interaction keeps an in-flight search when profile metadata changes for the same account"
+      ]
+    },
+    {
+      "name": "earlier-current-two-file-group",
+      "source": "pbi047-recheck.json, before final search/session fixes",
+      "pass": 32,
+      "fail": 0,
+      "skip": 0,
+      "failedTests": []
+    },
+    {
+      "name": "followup-current-three-suites",
+      "source": "regression-investigation.json / pbi047-investigation-group-1.json",
+      "pass": 52,
+      "fail": 0,
+      "skip": 0,
+      "exitCode": 0,
+      "conditions": "original config, --maxWorkers=2",
+      "failedTests": []
+    },
+    {
+      "name": "followup-snapshot-baseline-three-suites",
+      "source": "regression-investigation.json / pbi047-investigation-baseline-group-valid.json",
+      "pass": 52,
+      "fail": 0,
+      "skip": 0,
+      "exitCode": 0,
+      "conditions": "allowlisted baseline snapshot, --maxWorkers=2",
+      "failedTests": []
+    },
+    {
+      "name": "followup-snapshot-current-three-suites",
+      "source": "regression-investigation.json / pbi047-investigation-current-group-valid.json",
+      "pass": 52,
+      "fail": 0,
+      "skip": 0,
+      "exitCode": 0,
+      "conditions": "allowlisted current snapshot, --maxWorkers=2",
+      "failedTests": []
+    },
+    {
+      "name": "followup-trace-baseline-three-suites",
+      "source": "regression-investigation.json / pbi047-trace-baseline.json",
+      "pass": 52,
+      "fail": 0,
+      "skip": 0,
+      "exitCode": 0,
+      "conditions": "snapshot, diagnostic logging only, --maxWorkers=2",
+      "failedTests": []
+    },
+    {
+      "name": "followup-trace-current-three-suites",
+      "source": "regression-investigation.json / pbi047-trace-current.json",
+      "pass": 52,
+      "fail": 0,
+      "skip": 0,
+      "exitCode": 0,
+      "conditions": "snapshot, diagnostic logging only, --maxWorkers=2",
+      "failedTests": []
+    },
+    {
+      "name": "followup-trace-baseline-full",
+      "source": "regression-investigation.json / pbi047-full-trace-baseline.json",
+      "pass": 1035,
+      "fail": 0,
+      "skip": 0,
+      "exitCode": 0,
+      "conditions": "snapshot, diagnostic logging only, --maxWorkers=2",
+      "failedTests": []
+    },
+    {
+      "name": "followup-trace-current-full",
+      "source": "regression-investigation.json / pbi047-full-trace-current.json",
+      "pass": 1043,
+      "fail": 0,
+      "skip": 0,
+      "exitCode": 0,
+      "conditions": "snapshot, diagnostic logging only, --maxWorkers=2",
+      "failedTests": []
+    },
+    {
+      "name": "followup-trace-current-default-workers",
+      "source": "regression-investigation.json / pbi047-default-trace.json",
+      "pass": 1040,
+      "fail": 3,
+      "skip": 0,
+      "exitCode": 1,
+      "conditions": "original working tree, diagnostic logging only, default workers",
+      "failedTests": [
+        "PBI-018 BDD Scenarios — Quản lý Bình luận (Comments) trong thẻ Scenario 1: Gửi bình luận mới vào thẻ, hiển thị nội dung kèm Avatar, Tên và thời gian gửi",
+        "PBI-015 BDD Scenarios — Quản lý Danh sách kiểm tra (Checklist) trong thẻ Scenario 1: Tạo một Checklist mới trong thẻ",
+        "PBI-015 BDD Scenarios — Quản lý Danh sách kiểm tra (Checklist) trong thẻ Scenario 6: Tạo nhiều Checklist trong một thẻ"
+      ]
+    },
+    {
+      "name": "followup-trace-baseline-default-workers",
+      "source": "regression-investigation.json / pbi047-baseline-default-trace.json",
+      "pass": 1033,
+      "fail": 2,
+      "skip": 0,
+      "exitCode": 1,
+      "conditions": "baseline snapshot, diagnostic logging only, default workers",
+      "failedTests": [
+        "PBI-015 BDD Scenarios — Quản lý Danh sách kiểm tra (Checklist) trong thẻ Scenario 1: Tạo một Checklist mới trong thẻ",
+        "PBI-021 synthetic HTTP integration prevents hiding the required title and displays the BDD message while optional columns can all be hidden"
+      ]
+    },
+    {
+      "name": "followup-controlled-table-request-order",
+      "source": "regression-investigation.json / pbi047-table-controlled.json",
+      "pass": 2,
+      "fail": 0,
+      "skip": 0,
+      "exitCode": 0,
+      "conditions": "two diagnostic tests, synthetic fetch, explicit 400ms clock advancement",
+      "failedTests": []
+    },
+    {
+      "name": "followup-official-full-regression",
+      "source": "regression-investigation.json / pbi047-regression-investigated.json",
+      "pass": 1040,
+      "fail": 3,
+      "skip": 0,
+      "exitCode": 1,
+      "conditions": "original working tree and vitest.config.ts, default workers, no diagnostic instrumentation",
+      "failedTests": [
+        "PBI-015 BDD Scenarios — Quản lý Danh sách kiểm tra (Checklist) trong thẻ Scenario 1: Tạo một Checklist mới trong thẻ",
+        "Phân quyền, khóa thao tác đang gửi, xử lý lỗi và đổi thẻ Khóa các thao tác ghi trong cùng checklist khi đang thêm mục hoặc tick mục nhưng checklist khác vẫn thao tác được",
+        "Phân quyền Observer, xử lý lỗi, giữ bản nháp và đổi thẻ Kiểm tra rỗng bằng Zod, khóa nút khi đang gửi/sửa và giữ nguyên bản nháp khi API lỗi để thử lại"
+      ]
+    },
+    {
+      "name": "followup-focused-search-session-app-card",
+      "source": "regression-investigation.json / pbi047-focused-investigated.json",
+      "pass": 119,
+      "fail": 0,
+      "skip": 0,
+      "exitCode": 0,
+      "conditions": "original config, search + api + auth store + CardDetailsModal + CardDescription + profile route",
+      "failedTests": []
+    },
+    {
+      "name": "approved-before-fixes-default-trace",
+      "source": "approved-test-fixes.json / pbi047-approved-before.json",
+      "pass": 1040,
+      "fail": 3,
+      "skip": 0,
+      "exitCode": 1,
+      "conditions": "default workers, original source/tests plus diagnostic logging; original timeout",
+      "failedTests": [
+        "PBI-015 BDD Scenarios — Quản lý Danh sách kiểm tra (Checklist) trong thẻ Scenario 1: Tạo một Checklist mới trong thẻ",
+        "PBI-015 BDD Scenarios — Quản lý Danh sách kiểm tra (Checklist) trong thẻ Scenario 6: Tạo nhiều Checklist trong một thẻ",
+        "PBI-018 BDD Scenarios — Quản lý Bình luận (Comments) trong thẻ Scenario 1: Gửi bình luận mới vào thẻ, hiển thị nội dung kèm Avatar, Tên và thời gian gửi"
+      ]
+    },
+    {
+      "name": "approved-before-fixes-order-trace",
+      "source": "approved-test-fixes.json / pbi047-approved-order-trace.json",
+      "pass": 1039,
+      "fail": 4,
+      "skip": 0,
+      "exitCode": 1,
+      "conditions": "default workers, diagnostic logging, shuffle.tests=true, seed=9; original timeout",
+      "failedTests": [
+        "Phân quyền, khóa thao tác đang gửi, xử lý lỗi và đổi thẻ Khóa nút khi đang gửi, giữ bản nháp khi API lỗi và gửi lại thành công",
+        "CardDetailsModal responsive layout opens a search result with the full saved description from the Board API",
+        "Phân quyền Observer, xử lý lỗi, giữ bản nháp và đổi thẻ Kiểm tra rỗng bằng Zod, khóa nút khi đang gửi/sửa và giữ nguyên bản nháp khi API lỗi để thử lại",
+        "PBI-021 synthetic HTTP integration cancels the draft and sends [] when showing all columns"
+      ]
+    },
+    {
+      "name": "approved-after-fixes-related",
+      "source": "approved-test-fixes.json / pbi047-approved-related.json",
+      "pass": 52,
+      "fail": 0,
+      "skip": 0,
+      "exitCode": 0,
+      "conditions": "three changed suites; original vitest.config.ts, default workers, no instrumentation",
+      "failedTests": []
+    },
+    {
+      "name": "approved-after-fixes-full-original-config",
+      "source": "approved-test-fixes.json / pbi047-approved-regression.json",
+      "pass": 1043,
+      "fail": 0,
+      "skip": 0,
+      "exitCode": 0,
+      "conditions": "all FE; original vitest.config.ts, default workers, no instrumentation or shuffle override",
+      "failedTests": []
+    },
+    {
+      "name": "approved-after-fixes-board-order-trace",
+      "source": "approved-test-fixes.json / pbi047-approved-board-trace.json",
+      "pass": 1042,
+      "fail": 1,
+      "skip": 0,
+      "exitCode": 1,
+      "conditions": "default workers, diagnostic logging incl Board API hydration, shuffle.tests=true, seed=9; original timeout",
+      "failedTests": [
+        "CardDetailsModal responsive layout opens a search result with the full saved description from the Board API"
+      ]
+    },
+    {
+      "name": "board-api-act-case",
+      "source": "board-api-act-validation.json / pbi047-board-act-case.json",
+      "conditions": "original config; one requested case selected with -t; 4 tests filtered, no .skip added",
+      "pass": 1,
+      "fail": 0,
+      "skip": 4,
+      "exitCode": 0,
+      "failedTests": []
+    },
+    {
+      "name": "board-api-act-suite",
+      "source": "board-api-act-validation.json / pbi047-board-act-suite.json",
+      "conditions": "original config; full CardDetailsModal suite; default workers",
+      "pass": 5,
+      "fail": 0,
+      "skip": 0,
+      "exitCode": 0,
+      "failedTests": []
+    },
+    {
+      "name": "board-api-act-seed9",
+      "source": "board-api-act-validation.json / pbi047-board-act-seed9.json",
+      "conditions": "same diagnostic config/plugins/clean child env as previous failure; default workers; shuffle.tests=true; seed=9",
+      "pass": 1041,
+      "fail": 2,
+      "skip": 0,
+      "exitCode": 1,
+      "failedTests": [
+        "PBI-042 password recovery redirects to login with success feedback after reset, as required by BDD",
+        "Card Modal title and activity integration (simulated HTTP) updates activity in the open Modal after a due-date PATCH"
+      ]
+    },
+    {
+      "name": "board-api-act-full",
+      "source": "board-api-act-validation.json / pbi047-board-act-regression.json",
+      "conditions": "original vitest.config.ts; default workers; no instrumentation or shuffle override",
+      "pass": 1043,
+      "fail": 0,
+      "skip": 0,
+      "exitCode": 0,
+      "failedTests": []
+    }
+  ],
+  "otherRuns": [
+    {
+      "name": "BE search unit",
+      "pass": 5,
+      "fail": 0,
+      "skip": 0,
+      "source": "terminal output"
+    },
+    {
+      "name": "BE search disposable PostgreSQL",
+      "pass": 17,
+      "fail": 0,
+      "skip": 0,
+      "source": "terminal output"
+    },
+    {
+      "name": "real HTTP browser and viewport/theme matrix",
+      "pass": 9,
+      "fail": 0,
+      "skip": 0,
+      "source": "pbi047-browser-verified.log: Vitest 9 passed and verified cluster cleanup",
+      "outerPowerShellExit": 1,
+      "outerShellNote": "PowerShell 2>&1 converted pnpm command echo on stderr into NativeCommandError; no inner test or cleanup failure"
+    },
+    {
+      "name": "existing mock browser specs",
+      "pass": 2,
+      "fail": 0,
+      "skip": 0,
+      "source": "Playwright terminal output; exit 0"
+    },
+    {
+      "name": "earlier-baseline-two-file-group",
+      "pass": 32,
+      "fail": 0,
+      "skip": 0,
+      "source": "terminal output from baseline comparison before tablePreferences was added"
+    },
+    {
+      "name": "followup-direct-real-HTTP-browser",
+      "command": "pnpm.cmd --filter @flowboard/api test:pbi047:local --browser",
+      "source": "direct terminal output, no redirection; tests/search.browser.test.mts",
+      "pass": 9,
+      "fail": 0,
+      "skip": 0,
+      "exitCode": 0,
+      "startLocal": "2026-11-27T05:45:58+07:00",
+      "vitestDurationSeconds": 159.44,
+      "cleanup": {
+        "disposableDirectoriesRemaining": 0,
+        "port4179Listeners": 0,
+        "ownedObservedNodeAndPostgresProcessesRemaining": 0,
+        "browserViteFastifyPoolCloseAwaited": true
+      }
+    }
+  ],
+  "matrix": {
+    "widths": [
+      360,
+      1440
+    ],
+    "height": 900,
+    "themes": [
+      "light",
+      "dark"
+    ],
+    "screens": 68,
+    "documentOverflowSamples": 0,
+    "unresolvedProductDefects": [
+      "QA-ATTACH-01"
+    ],
+    "visualTriage": [
+      "QA-CAL-01"
+    ]
+  },
+  "cleanup": {
+    "disposableDirectoriesRemaining": 0,
+    "port4179Listeners": 0,
+    "earlierStoppedLogRemainderManuallyRemoved": true
+  },
+  "lastUpdatedAtUtc": "2026-11-26T23:40:44.747Z",
+  "investigation": {
+    "evidence": "Summary retained in this JSON; detailed regression-investigation.json removed during documentation cleanup.",
+    "productionOrOldTestChangesThisFollowup": false,
+    "sourceSnapshotsPreservedWorkingTree": true,
+    "originalFailures": {
+      "checklist": "Real 350ms title-click timer + render exceeded default findByRole 1000ms budget; reproduced on baseline and current, modal still opened.",
+      "comments": "Current scenario 1 trace shows modal at +1182ms and findByRole timeout; baseline scenario 1 passed at +1073ms. Baseline failure not reproduced for this case; do not label all historical Comments failures pre-existing.",
+      "table": "Unscoped first PUT assertion captures view-configs/table debounce from prior case. Baseline default-worker failure trace and controlled reproduction on both sources confirm correct preferences payload."
+    },
+    "newOfficialFailures": {
+      "checklistWriteLock": "findByRole(dialog) before business assertions, line 520; title-click path, separate timing trace not captured.",
+      "commentsValidationRetry": "findByRole(dialog) before business assertions, line 526; title-click path, separate timing trace not captured."
+    },
+    "checks": {
+      "typecheck": {
+        "exitCode": 0
+      },
+      "lint": {
+        "exitCode": 0,
+        "warnings": 7
+      },
+      "beAndMockBrowserNotRepeated": "No production, navigation or runner changes in followup; previous 5 BE unit /17 PostgreSQL /2 mock browser results remain historical, direct real browser rerun passed."
+    },
+    "mergeRecommendation": "Not ready: original-config full FE regression remains 1040 pass /3 fail /0 skip, exit 1. Await approval for deterministic timer tests and endpoint-scoped Table assertions/cleanup, then rerun original configuration.",
+    "staging": "not verified",
+    "unrelatedDefects": [
+      "QA-ATTACH-01",
+      "QA-CAL-01"
+    ],
+    "cleanup": {
+      "disposableDirectoriesRemaining": 0,
+      "port4179Listeners": 0,
+      "diagnosticSourceSnapshotsRemaining": 0,
+      "ownedSnapshotDirectoriesRemoved": 3,
+      "finalSourceChecksMatch": true
+    }
+  },
+  "legacySourceStateNote": "HEAD plus uncommitted session changes; baseline group temporarily used HEAD source and restored session edits",
+  "latestFullRegression": {
+    "pass": 1043,
+    "fail": 0,
+    "skip": 0,
+    "exitCode": 0,
+    "configuration": "original vitest.config.ts; default workers; no instrumentation or shuffle override"
+  },
+  "approvedTestFixes": {
+    "evidence": "Summary and assertion audit retained in this JSON; detailed approved-test-fixes.json removed during documentation cleanup.",
+    "files": [
+      "apps/web/src/features/boards/checklists/CardChecklists.test.tsx",
+      "apps/web/src/features/boards/comments/CardComments.test.tsx",
+      "apps/web/src/features/boards/table/tablePreferences.test.tsx",
+      "apps/web/src/features/boards/test-utils/openCardFromTitle.ts"
+    ],
+    "productionChanged": false,
+    "assertions": [
+      {
+        "file": "apps/web/src/features/boards/checklists/CardChecklists.test.tsx",
+        "expectCallsBefore": 84,
+        "expectCallsAfter": 84,
+        "expectArgumentsUnchanged": true,
+        "matcherNamesAndExpectedArgumentsUnchanged": true
+      },
+      {
+        "file": "apps/web/src/features/boards/comments/CardComments.test.tsx",
+        "expectCallsBefore": 88,
+        "expectCallsAfter": 88,
+        "expectArgumentsUnchanged": true,
+        "matcherNamesAndExpectedArgumentsUnchanged": true
+      },
+      {
+        "file": "apps/web/src/features/boards/table/tablePreferences.test.tsx",
+        "expectCallsBefore": 64,
+        "expectCallsAfter": 64,
+        "expectArgumentsUnchanged": false,
+        "matcherNamesAndExpectedArgumentsUnchanged": true
+      }
+    ],
+    "typecheck": {
+      "exitCode": 0
+    },
+    "lint": {
+      "exitCode": 0,
+      "warnings": 7
+    },
+    "originalRegression": "1043/0/0 exit0",
+    "additionalDiagnostic": "1042/1/0 exit1, shuffle.tests=true seed9; QA-REG-02 needs approval",
+    "mergeRecommendation": "Standard FE regression is green; do not report all diagnostics green. Review QA-REG-02 and obtain additional test-fix approval before an unconditional merge recommendation.",
+    "staging": "not verified",
+    "cleanup": {
+      "diagnosticScopeRemaining": false,
+      "disposableDirectoriesRemaining": 0,
+      "port4179Listeners": 0
+    },
+    "supersededBy": "boardApiActFix contains the latest QA-REG-02 status; original results above remain historical"
+  },
+  "boardApiActFix": {
+    "evidence": "Results retained in this JSON; full remaining failures in remainingSeed9Failures; detailed board-api-act-validation.json removed during documentation cleanup.",
+    "onlyApprovedCaseChanged": true,
+    "productionChanged": false,
+    "fixtureAssertionsTimeoutUnchanged": true,
+    "qaReg02": "target case passed alone, in suite, in the exact seed9 diagnostic and original-config full FE run",
+    "seed9": {
+      "pass": 1041,
+      "fail": 2,
+      "skip": 0,
+      "exitCode": 1,
+      "newFailuresUnclassified": true
+    },
+    "full": {
+      "pass": 1043,
+      "fail": 0,
+      "skip": 0,
+      "exitCode": 0,
+      "configuration": "original vitest.config.ts; default workers; no instrumentation or shuffle override"
+    },
+    "scopeBoundary": "The two seed9 failures in PasswordRecoveryPage and CardTitleEditor were retained with full failure messages; no changes or repeat-until-green attempts were made for them. Their causes are not classified as old/flaky/production.",
+    "staging": "not verified",
+    "checks": {
+      "typecheck": {
+        "exitCode": 0
+      },
+      "lint": {
+        "exitCode": 0,
+        "warnings": 7
+      }
+    },
+    "openDiagnostics": [
+      "QA-REG-03: password recovery focus mismatch",
+      "QA-REG-04: activity after due-date PATCH text absent"
+    ],
+    "cleanup": {
+      "temporaryDiagnosticScopeRemaining": false,
+      "disposableDirectoriesRemaining": 0,
+      "port4179Listeners": 0,
+      "rawLogsAndTracesPreserved": true
+    }
+  },
+  "remainingSeed9Failures": [
+    {
+      "file": "apps/web/src/features/auth/components/PasswordRecoveryPage.test.tsx",
+      "name": "PBI-042 password recovery redirects to login with success feedback after reset, as required by BDD",
+      "durationMs": 1058.4015999999974,
+      "failureMessages": [
+        "AssertionError: expected <body><div>…(1)</div></body> to be <p tabindex=\"-1\" role=\"status\" …(1)></p> // Object.is equality\n    at D:\\Tài Liệu\\Thực Tập\\FlowBoard-Git-Practice\\apps\\web\\src\\features\\auth\\components\\PasswordRecoveryPage.test.tsx:180:36\n    at runNextTicks (node:internal/process/task_queues:65:5)\n    at processTimers (node:internal/timers:568:9)\n    at file:///D:/T%C3%A0i%20Li%E1%BB%87u/Th%E1%BB%B1c%20T%E1%BA%ADp/FlowBoard-Git-Practice/node_modules/.pnpm/@vitest+runner@3.2.7/node_modules/@vitest/runner/dist/chunk-hooks.js:752:20"
+      ]
+    },
+    {
+      "file": "apps/web/src/features/boards/activity/CardTitleEditor.test.tsx",
+      "name": "Card Modal title and activity integration (simulated HTTP) updates activity in the open Modal after a due-date PATCH",
+      "durationMs": 1868.3138999999992,
+      "failureMessages": [
+        "Error: Unable to find an element with the text: Member User đã thay đổi hạn chót của thẻ 'Thiết kế UI đăng nhập' thành 31/12/2026. This could be because the text is broken up by multiple elements. In this case, you can provide a function for your text matcher to make your matcher more flexible.\n\nIgnored nodes: comments, script, style\n<body>\n  <div>\n    <dialog\n      aria-labelledby=\"_r_2_\"\n      aria-modal=\"true\"\n      class=\"flow-modal flow-modal--card\"\n      open=\"\"\n    >\n      <div\n        class=\"flow-modal__panel\"\n      >\n        <h2\n          class=\"sr-only\"\n          id=\"_r_2_\"\n        >\n          Chi tiết thẻ: Thiết kế giao diện Đăng nhập\n        </h2>\n        <header\n          class=\"card-detail-header mb-5\"\n        >\n          <div\n            class=\"flex items-start gap-3\"\n          >\n            <section\n              aria-label=\"Tên thẻ\"\n              class=\"min-w-0 flex-1\"\n            >\n              <input\n                aria-label=\"Tên thẻ\"\n                class=\"w-full min-w-0 rounded border border-transparent bg-transparent px-1 py-1 text-xl font-semibold text-[var(--clr-text)] outline-none hover:bg-[var(--clr-surface-hover)] focus:bg-[var(--clr-surface-input)] focus:border-[var(--clr-border-input)] focus:ring-1 focus:ring-indigo-500\"\n                maxlength=\"100\"\n                value=\"Thiết kế giao diện Đăng nhập\"\n              />\n            </section>\n            <div\n              class=\"relative flex shrink-0 gap-1\"\n            >\n              <button\n                aria-expanded=\"false\"\n                aria-label=\"Thêm thao tác cho thẻ\"\n                class=\"rounded-lg p-2 text-[var(--clr-text-muted)] hover:bg-[var(--clr-surface-hover)]\"\n                type=\"button\"\n              >\n                <svg\n                  aria-hidden=\"true\"\n                  class=\"lucide lucide-ellipsis lucide-more-horizontal h-5 w-5\"\n                  fill=\"none\"\n                  height=\"24\"\n                  stroke=\"currentColor\"\n                  stroke-linecap=\"round\"\n                  stroke-linejoin=\"round\"\n                  stroke-width=\"2\"\n                  viewBox=\"0 0 24 24\"\n                  width=\"24\"\n                  xmlns=\"http://www.w3.org/2000/svg\"\n                >\n                  <circle\n                    cx=\"12\"\n                    cy=\"12\"\n                    r=\"1\"\n                  />\n                  <circle\n                    cx=\"19\"\n                    cy=\"12\"\n                    r=\"1\"\n                  />\n                  <circle\n                    cx=\"5\"\n                    cy=\"12\"\n                    r=\"1\"\n                  />\n                </svg>\n              </button>\n            </div>\n            <button\n              aria-label=\"Đóng cửa sổ\"\n              class=\"shrink-0 rounded-lg p-2 text-[var(--clr-text-muted)] hover:bg-[var(--clr-surface-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--clr-accent-soft-border)]\"\n              type=\"button\"\n            >\n              <svg\n                aria-hidden=\"true\"\n                class=\"lucide lucide-x h-5 w-5\"\n                fill=\"none\"\n                height=\"24\"\n                stroke=\"currentColor\"\n                stroke-linecap=\"round\"\n                stroke-linejoin=\"round\"\n                stroke-width=\"2\"\n                viewBox=\"0 0 24 24\"\n                width=\"24\"\n                xmlns=\"http://www.w3.org/2000/svg\"\n              >\n                <path\n                  d=\"M18 6 6 18\"\n                />\n                <path\n                  d=\"m6 6 12 12\"\n                />\n              </svg>\n            </button>\n          </div>\n          <p\n            class=\"mt-1 px-1 text-xs text-[var(--clr-text-muted)]\"\n          >\n            trong danh sách \n            Cần làm\n          </p>\n        </header>\n        <div\n          class=\"card-detail-layout flex flex-col gap-6 md:flex-row\"\n        >\n          <main\n            class=\"card-detail-column min-w-0 flex-1 space-y-6\"\n          >\n            <div\n              class=\"grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-3\"\n            >\n              <section\n                aria-label=\"Thành viên\"\n                class=\"relative min-w-0 space-y-2\"\n              >\n                <h3\n                  class=\"text-xs font-medium text-[var(--clr-text-muted)]\"\n                >\n                  Thành viên\n                </h3>\n                <div\n                  class=\"flex min-h-8 flex-wrap items-center gap-2\"\n                >\n                  <button\n                    aria-expanded=\"false\"\n                    aria-label=\"Thành viên\"\n                    class=\"inline-flex h-8 w-8 items-center justify-center rounded-full bg-[var(--clr-surface-badge)] text-[var(--clr-text-muted)] hover:bg-[var(--clr-surface-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--clr-accent-soft-border)]\"\n                    type=\"button\"\n                  >\n                    <svg\n                      aria-hidden=\"true\"\n                      class=\"lucide lucide-plus h-4 w-4\"\n                      fill=\"none\"\n                      height=\"24\"\n                      stroke=\"currentColor\"\n                ...\n    at waitForWrapper (D:\\Tài Liệu\\Thực Tập\\FlowBoard-Git-Practice\\node_modules\\.pnpm\\@testing-library+dom@10.4.1\\node_modules\\@testing-library\\dom\\dist\\wait-for.js:163:27)\n    at D:\\Tài Liệu\\Thực Tập\\FlowBoard-Git-Practice\\node_modules\\.pnpm\\@testing-library+dom@10.4.1\\node_modules\\@testing-library\\dom\\dist\\query-helpers.js:86:33\n    at D:\\Tài Liệu\\Thực Tập\\FlowBoard-Git-Practice\\apps\\web\\src\\features\\boards\\activity\\CardTitleEditor.test.tsx:155:25\n    at file:///D:/T%C3%A0i%20Li%E1%BB%87u/Th%E1%BB%B1c%20T%E1%BA%ADp/FlowBoard-Git-Practice/node_modules/.pnpm/@vitest+runner@3.2.7/node_modules/@vitest/runner/dist/chunk-hooks.js:752:20"
+      ]
+    }
+  ],
+  "documentationCleanup": {
+    "originalQaFileCount": 80,
+    "retainedQaFileCount": 10,
+    "removedQaFileCount": 70,
+    "originalMatrixScreenshotCount": 68,
+    "retainedScreenshots": [
+      "360-light-search.png",
+      "360-dark-search.png",
+      "1440-light-search.png",
+      "1440-dark-search.png",
+      "360-light-calendar.png",
+      "360-dark-calendar.png",
+      "360-light-attachment-sidebar.png",
+      "1440-dark-attachment-sidebar.png"
+    ],
+    "removedDetailedEvidence": [
+      "regression-investigation.json",
+      "approved-test-fixes.json",
+      "board-api-act-validation.json"
+    ],
+    "sourceReferencesAreHistorical": true,
+    "note": "Historical pass/fail/skip runs and observations are unchanged. Remaining seed9 failure messages/stacks were consolidated before deletion. Historical trace/checksum preservation statements describe earlier runs; detailed QA copies have now been removed. Cache files were not touched. No tests were rerun for documentation cleanup."
+  }
+}

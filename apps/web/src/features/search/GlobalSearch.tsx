@@ -46,7 +46,6 @@ function SearchControl() {
         || document.querySelector('dialog[open], [aria-modal="true"]')) return
       const target = event.target instanceof Element ? event.target : null
       const editable = target?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')
-      if (editable && target !== input.current) return
       const slash = event.key === '/' && !editable && !event.ctrlKey && !event.metaKey && !event.altKey
       const command = event.key.toLowerCase() === 'k' && (event.ctrlKey || event.metaKey) && !event.altKey
       if (slash || command) { event.preventDefault(); setOpen(true); input.current?.focus() }
@@ -102,7 +101,7 @@ function SearchControl() {
           aria-autocomplete="list" aria-expanded={open} aria-controls={open ? `${id}-results` : undefined}
           aria-activedescendant={open && activeIndex >= 0 ? optionId(items[activeIndex]) : undefined}
           aria-describedby={open ? `${id}-status` : undefined} placeholder="Tìm Board, thẻ…" value={search.input}
-          onFocus={() => setOpen(true)} onChange={event => { setOpen(true); setActive(null); search.setInput(event.target.value) }}
+          onFocus={() => { setOpen(true); search.activate() }} onChange={event => { setOpen(true); setActive(null); search.setInput(event.target.value) }}
           onCompositionStart={() => { composing.current = true; search.setComposing(true); setActive(null) }}
           onCompositionEnd={event => { composing.current = false; search.setInput(event.currentTarget.value); search.setComposing(false) }}
           onKeyDown={event => {

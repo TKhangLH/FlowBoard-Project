@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CardDetailsModal } from './CardDetailsModal'
 import { KanbanBoard } from './KanbanBoard'
@@ -134,8 +134,10 @@ describe('CardDetailsModal responsive layout', () => {
       } })
     }))
 
-    navigateSearchItem(cardHit)
-    render(<InvitationDestination scope={{ type: 'board', id: cardHit.boardId }} cardId={cardHit.id} />)
+    await act(async () => {
+      navigateSearchItem(cardHit)
+      render(<InvitationDestination scope={{ type: 'board', id: cardHit.boardId }} cardId={cardHit.id} />)
+    })
 
     const dialog = await screen.findByRole('dialog', { name: `Chi tiết thẻ: ${cardHit.title}` })
     const details = within(dialog).getByRole('region', { name: 'Mô tả' })

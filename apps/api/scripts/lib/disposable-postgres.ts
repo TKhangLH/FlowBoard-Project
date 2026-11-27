@@ -23,7 +23,7 @@ async function freePort() {
   return address.port;
 }
 
-export async function runDisposablePostgres(prefix: string, suite: string, regressionSuite?: string) {
+export async function runDisposablePostgres(prefix: string, suite: string, regressionSuite?: string, suiteTimeoutMs = 120000) {
   if (!/^pbi[0-9]{3}$/.test(prefix)) throw new Error('Invalid disposable PostgreSQL test prefix');
   const label = `PBI-${prefix.slice(3)}`;
   const directoryPrefix = `flowboard-${prefix}-`;
@@ -45,15 +45,16 @@ export async function runDisposablePostgres(prefix: string, suite: string, regre
 
   if (!process.argv.includes('--isolated-child')) {
     try {
-      const result = await exec(process.execPath, [process.argv[1], bin, '--isolated-child'], {
-        env: childEnv, windowsHide: true, timeout: 240000, maxBuffer: 2 * 1024 * 1024,
+      const switches = process.argv.slice(2).filter(arg => arg.startsWith('--') && arg !== '--isolated-child');
+      const child = exec(process.execPath, [process.argv[1], bin, ...switches, '--isolated-child'], {
+        env: childEnv, windowsHide: true, timeout: suiteTimeoutMs + 120000, maxBuffer: 2 * 1024 * 1024,
       });
-      process.stdout.write(result.stdout);
-      process.stderr.write(result.stderr);
+      child.child.stdout?.pipe(process.stdout);
+      child.child.stderr?.pipe(process.stderr);
+      await child;
     } catch (error) {
-      const child = error as { stdout?: string; stderr?: string };
-      process.stdout.write(child.stdout ?? '');
-      process.stderr.write(child.stderr ?? '');
+      // Child output has already been streamed, including failure diagnostics.
+      void error;
       process.exitCode = 1;
     }
     return;
@@ -96,7 +97,7 @@ export async function runDisposablePostgres(prefix: string, suite: string, regre
       }
       if (existsSync(join(data, 'postmaster.pid'))) throw new Error('Disposable cluster still has a PID file');
       await assertTemporaryScope();
-      await rm(actual, { recursive: true });
+      await rm(actual, { recursive: true, maxRetries: 5, retryDelay: 200 });
       console.log(`${label} disposable cluster stopped and verified temporary directory removed.`);
     } catch {
       console.error(`${label} cleanup could not be verified; temporary directory retained.`);
@@ -159,11 +160,12 @@ export async function runDisposablePostgres(prefix: string, suite: string, regre
     const require = createRequire(import.meta.url);
     const vitest = join(dirname(require.resolve('vitest/package.json')), 'vitest.mjs');
     stage = 'vitest';
-    const result = await exec(process.execPath, [vitest, 'run', suite], {
-      env: guardedEnv, windowsHide: true, timeout: 120000, maxBuffer: 2 * 1024 * 1024,
+    const verification = exec(process.execPath, [vitest, 'run', suite], {
+      env: guardedEnv, windowsHide: true, timeout: suiteTimeoutMs, maxBuffer: 2 * 1024 * 1024,
     });
-    process.stdout.write(result.stdout);
-    process.stderr.write(result.stderr);
+    verification.child.stdout?.pipe(process.stdout);
+    verification.child.stderr?.pipe(process.stderr);
+    await verification;
     if (regressionSuite) {
       const regression = await exec(process.execPath, [vitest, 'run', regressionSuite], {
         env: { ...guardedEnv, AUTH_ALLOW_LOCAL_DATABASE: 'true', AUTH_TEST_DATABASE_URL: guarded.connectionString },
@@ -174,7 +176,7 @@ export async function runDisposablePostgres(prefix: string, suite: string, regre
     }
   } catch (error) {
     const child = error as { stdout?: string; stderr?: string; code?: string | number };
-    if (stage === 'vitest' || stage === 'pg_ctl start') {
+    if (stage === 'pg_ctl start') {
       process.stdout.write(child.stdout ?? '');
       process.stderr.write(child.stderr ?? '');
     }

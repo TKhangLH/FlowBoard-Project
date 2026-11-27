@@ -12,7 +12,7 @@ export function searchMockId(id: string): string {
   }).join('')
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20)}`
 }
-export const mockSearchNormalize = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLowerCase()
+const mockSearchNormalize = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLowerCase()
 const compare = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0
 
 /** Synthetic server boundary only. Production authorization belongs to BE. */
