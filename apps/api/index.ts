@@ -37,6 +37,9 @@ import { createEmailNotificationRepository } from './src/email-notifications/rep
 import { createEmailNotificationService } from './src/email-notifications/service.js';
 import { createInAppNotificationRepository } from './src/notifications/repository.js';
 import { createInAppNotificationService } from './src/notifications/service.js';
+import { createPushInstallationsRepository } from './src/push/repository.js';
+import { createPushNotificationService } from './src/push/service.js';
+import { createFirebaseAdminPushSender } from './src/push/firebase-admin.js';
 import { startDueSoonNotificationJob } from './src/notifications/due-soon-job.js';
 import { createBoardRealtimeHub, createDbBoardResourceLookup } from './src/realtime/board-realtime.js';
 
@@ -77,10 +80,18 @@ async function start() {
     const boardResourceLookup = createDbBoardResourceLookup(pool);
     const boardRealtime = createBoardRealtimeHub(undefined, boardResourceLookup);
     const inAppNotificationRepo = createInAppNotificationRepository(pool);
+    const pushInstallationsRepo = createPushInstallationsRepository(pool);
+    const firebaseProjectId = process.env.FIREBASE_PROJECT_ID?.trim();
+    const pushNotificationService = createPushNotificationService({
+      repo: pushInstallationsRepo,
+      ...(firebaseProjectId ? { sender: createFirebaseAdminPushSender(firebaseProjectId) } : {}),
+      log: event => console.error(event),
+    });
     const inAppNotificationService = createInAppNotificationService({
       repo: inAppNotificationRepo,
       emailService: notificationEmailService,
       realtimePublisher: boardRealtime,
+      pushNotifications: pushNotificationService,
     });
     const emailNotificationService = createEmailNotificationService({
       repo: emailNotificationRepo,
@@ -98,6 +109,7 @@ async function start() {
       emailVerificationRepo: createEmailVerificationRepository(pool, emailConfig),
       emailNotificationService,
       inAppNotificationService,
+      pushNotificationService,
       boardRealtime,
       workspaceRepo,
       boardRepo,

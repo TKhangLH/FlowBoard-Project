@@ -27,7 +27,7 @@ const loginResponseSchema = z.object({
 
 export const useAuthStore = create<AuthState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       user: null,
       token: null,
       isAuthenticated: false,
@@ -124,6 +124,21 @@ export const useAuthStore = create<AuthState>()(
 
       logout: async () => {
         wsService.disconnect()
+        const activeSession = get()
+        const pushFid = localStorage.getItem('flowboard-firebase-push-fid')
+        if (pushFid && activeSession.token) {
+          try {
+            await apiRequest('/api/push/installations', {
+              method: 'DELETE',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ fid: pushFid }),
+            }, { accessToken: activeSession.token, refreshOnUnauthorized: false })
+            localStorage.removeItem('flowboard-firebase-push-fid')
+            localStorage.removeItem('flowboard-firebase-push-enabled')
+          } catch {
+            // Logging out must still work if the push-installation endpoint is unavailable.
+          }
+        }
         let errorMessage: string | null = null
         try {
           await apiRequest<void>(

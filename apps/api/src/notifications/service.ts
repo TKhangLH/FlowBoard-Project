@@ -1,4 +1,5 @@
 import type { EmailService } from '../email/contracts.js';
+import type { PushNotificationService } from '../push/contracts.js';
 import type {
   CreateInAppNotificationInput,
   InAppNotificationDto,
@@ -19,6 +20,7 @@ export interface CreateInAppNotificationServiceOptions {
   repo: InAppNotificationRepository;
   emailService?: EmailService;
   realtimePublisher?: InAppNotificationPublisher;
+  pushNotifications?: Pick<PushNotificationService, 'notify'>;
   now?: () => Date;
   log?: (event: Record<string, unknown>) => void;
 }
@@ -38,6 +40,7 @@ export function createInAppNotificationService({
   repo,
   emailService,
   realtimePublisher,
+  pushNotifications,
   now = () => new Date(),
   log = () => {},
 }: CreateInAppNotificationServiceOptions): InAppNotificationService {
@@ -68,6 +71,7 @@ export function createInAppNotificationService({
       const created = await repo.create(input);
       if (created) {
         await pushRealtime(created);
+        void pushNotifications?.notify(created);
       }
       return created;
     } catch (error) {

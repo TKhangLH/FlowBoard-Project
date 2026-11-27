@@ -2,14 +2,17 @@ import { useEffect, useRef } from 'react'
 import { CheckCheck, ExternalLink, Inbox } from 'lucide-react'
 import { useNotificationStore } from '../stores/useNotificationStore'
 import { NotificationItem } from './NotificationItem'
+import { PushNotificationControl } from './PushNotificationControl'
+import type { usePushNotifications } from '../hooks/usePushNotifications'
 
 interface NotificationPopoverProps {
   isOpen: boolean
   onClose: () => void
   onViewAll: () => void
+  pushNotifications: ReturnType<typeof usePushNotifications>
 }
 
-export function NotificationPopover({ isOpen, onClose, onViewAll }: NotificationPopoverProps) {
+export function NotificationPopover({ isOpen, onClose, onViewAll, pushNotifications }: NotificationPopoverProps) {
   const popoverRef = useRef<HTMLDivElement>(null)
   const notifications = useNotificationStore((state) => state.notifications)
   const unreadCount = useNotificationStore((state) => state.unreadCount)
@@ -88,6 +91,8 @@ export function NotificationPopover({ isOpen, onClose, onViewAll }: Notification
           </button>
         )}
       </div>
+
+      <PushNotificationControl push={pushNotifications} />
 
       {/* List */}
       <div className="max-h-[380px] overflow-y-auto divide-y" style={{ borderColor: 'var(--clr-border)' }}>

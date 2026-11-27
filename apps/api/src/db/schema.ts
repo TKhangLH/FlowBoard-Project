@@ -595,3 +595,16 @@ export const notifications = pgTable('notifications', {
 ]);
 
 export type NotificationRecord = typeof notifications.$inferSelect;
+
+// Firebase Cloud Messaging browser installations, keyed by Firebase Installation ID.
+export const firebasePushInstallations = pgTable('firebase_push_installations', {
+  fid: text('fid').primaryKey(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  createdAt: time('created_at').notNull().defaultNow(),
+  updatedAt: time('updated_at').notNull().defaultNow(),
+}, t => [
+  index('idx_firebase_push_installations_user').on(t.userId),
+  check('firebase_push_installations_fid_length', sql`char_length(${t.fid}) BETWEEN 20 AND 128`),
+]);
+
+export type FirebasePushInstallation = typeof firebasePushInstallations.$inferSelect;
