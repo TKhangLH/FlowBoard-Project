@@ -46,7 +46,9 @@ function App() {
     setPasswordResetComplete(true)
   }
   const navigateTo = (path: string) => {
-    window.history.pushState(null, '', path)
+    const target = new URL(path, window.location.origin)
+    if (isMockMode()) target.searchParams.set('data', 'mock')
+    window.history.pushState(null, '', `${target.pathname}${target.search}`)
     setLocation(readLocation())
   }
 

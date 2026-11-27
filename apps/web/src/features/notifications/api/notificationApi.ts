@@ -1,6 +1,6 @@
 import { apiRequest } from '../../../api'
 import { isMockMode } from '../../../dataMode'
-import { useAuthStore } from '../../auth/stores/useAuthStore'
+import { getApiAuthOptions } from '../../auth/stores/useAuthStore'
 import type {
   InAppNotificationDto,
   ListNotificationsParams,
@@ -9,12 +9,7 @@ import type {
 } from '../types/notification.types'
 
 function getAuthOptions() {
-  const session = useAuthStore.getState()
-  return {
-    accessToken: session.token,
-    onAccessToken: (token: string) => useAuthStore.setState({ token }),
-    onUnauthorized: () => useAuthStore.getState().logout(),
-  }
+  return getApiAuthOptions()
 }
 
 let mockNotifications: InAppNotificationDto[] = [

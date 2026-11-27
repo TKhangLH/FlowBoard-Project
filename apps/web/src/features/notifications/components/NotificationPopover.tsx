@@ -56,9 +56,9 @@ export function NotificationPopover({ isOpen, onClose, onViewAll }: Notification
       ref={popoverRef}
       role="dialog"
       aria-label="Hộp thông báo"
-      className="absolute right-0 top-full mt-2 w-80 sm:w-96 rounded-xl border shadow-2xl backdrop-blur-xl z-50 overflow-hidden animate-fadeIn"
+      className="fixed left-4 right-4 top-[4.25rem] ml-auto max-w-sm md:absolute md:inset-x-auto md:right-0 md:top-full md:mt-2 md:w-96 md:max-w-none rounded-xl border shadow-2xl backdrop-blur-xl z-50 overflow-hidden animate-fadeIn"
       style={{
-        backgroundColor: 'var(--clr-surface-header)',
+        backgroundColor: 'var(--clr-surface-header-solid)',
         borderColor: 'var(--clr-border)',
       }}
     >
@@ -70,7 +70,14 @@ export function NotificationPopover({ isOpen, onClose, onViewAll }: Notification
         <div className="flex items-center gap-2">
           <h3 className="text-sm font-semibold text-[var(--clr-text)]">Thông báo</h3>
           {unreadCount > 0 && (
-            <span className="rounded-full bg-indigo-500/15 border border-indigo-500/30 px-2 py-0.5 text-[11px] font-semibold text-indigo-400">
+            <span
+              className="rounded-full border px-2 py-0.5 text-[11px] font-semibold"
+              style={{
+                backgroundColor: 'var(--clr-accent-soft-bg)',
+                borderColor: 'var(--clr-accent-soft-border)',
+                color: 'var(--clr-accent-soft-text)',
+              }}
+            >
               {unreadCount} mới
             </span>
           )}
@@ -80,7 +87,8 @@ export function NotificationPopover({ isOpen, onClose, onViewAll }: Notification
           <button
             type="button"
             onClick={() => void markAllAsRead()}
-            className="inline-flex items-center gap-1 text-xs font-medium text-indigo-400 hover:text-indigo-300 transition-colors"
+            className="inline-flex items-center gap-1 text-xs font-medium transition-colors hover:underline"
+            style={{ color: 'var(--clr-link)' }}
             title="Đánh dấu tất cả thông báo là đã đọc"
           >
             <CheckCheck className="h-3.5 w-3.5" />

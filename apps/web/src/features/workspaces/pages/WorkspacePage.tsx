@@ -258,9 +258,14 @@ export function WorkspacePage({ initialWorkspaceId }: { initialWorkspaceId?: str
         {successBanner && (
           <div
             role="status"
-            className="mb-6 flex items-center gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-950/40 px-4 py-3 text-sm text-emerald-200 shadow-lg shadow-emerald-950/50 animate-fadeIn"
+            className="mb-6 flex items-center gap-2.5 rounded-xl border px-4 py-3 text-sm shadow-lg animate-fadeIn"
+            style={{
+              borderColor: 'var(--clr-due-done-border)',
+              backgroundColor: 'var(--clr-due-done-bg)',
+              color: 'var(--clr-due-done-text)',
+            }}
           >
-            <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-400" aria-hidden="true" />
+            <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" />
             <span>{successBanner}</span>
           </div>
         )}

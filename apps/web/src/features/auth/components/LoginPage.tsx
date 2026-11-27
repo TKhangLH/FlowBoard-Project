@@ -200,7 +200,8 @@ export function LoginPage({ initialMode = 'login', passwordResetComplete = false
               <button
                 type="button"
                 onClick={switchToRegister}
-                className="font-medium text-indigo-400 hover:text-indigo-300 hover:underline"
+                className="font-medium hover:underline"
+                style={{ color: 'var(--clr-link)' }}
               >
                 Đăng ký
               </button>
@@ -221,7 +222,8 @@ export function LoginPage({ initialMode = 'login', passwordResetComplete = false
               <button
                 type="button"
                 onClick={() => switchToLogin()}
-                className="font-medium text-indigo-400 hover:text-indigo-300 hover:underline"
+                className="font-medium hover:underline"
+                style={{ color: 'var(--clr-link)' }}
               >
                 Đăng nhập
               </button>

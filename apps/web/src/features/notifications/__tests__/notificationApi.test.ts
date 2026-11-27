@@ -86,4 +86,25 @@ describe('notificationApi', () => {
     const markedAll = await notificationApi.markAllAsRead()
     expect(typeof markedAll.updatedCount).toBe('number')
   })
+
+  it('truyền onUnauthorized xóa phiên đồng bộ mà không gọi logout API', async () => {
+    const { useAuthStore } = await import('../../auth/stores/useAuthStore')
+    const logoutSpy = vi.spyOn(useAuthStore.getState(), 'logout').mockResolvedValue()
+    useAuthStore.setState({
+      user: { id: 'u-1', name: 'User', email: 'u@example.test' },
+      token: 'old-token',
+      isAuthenticated: true,
+    })
+
+    const apiRequestSpy = vi.spyOn(apiModule, 'apiRequest').mockResolvedValueOnce({
+      data: { unreadCount: 1 },
+    })
+
+    await notificationApi.getUnreadCount()
+    const options = apiRequestSpy.mock.calls[0]?.[2] as { onUnauthorized?: () => void } | undefined
+    options?.onUnauthorized?.()
+
+    expect(logoutSpy).not.toHaveBeenCalled()
+    expect(useAuthStore.getState().isAuthenticated).toBe(false)
+  })
 })

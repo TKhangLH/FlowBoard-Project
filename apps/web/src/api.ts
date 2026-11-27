@@ -83,6 +83,11 @@ async function refreshAccessToken(session: number): Promise<string | null> {
   return refreshRequest
 }
 
+/** Refreshes the current auth session token once, deduplicated per session revision. */
+export function refreshSessionToken(): Promise<string | null> {
+  return refreshAccessToken(apiSessionRevision())
+}
+
 async function toApiError(response: Response): Promise<ApiError> {
   try {
     const rawText = await response.text()

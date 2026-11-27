@@ -251,7 +251,8 @@ function CalendarSession({ boardId, onCardClick }: CalendarViewProps) {
           </span>
           <button
             type="button"
-            className="font-semibold text-blue-400 hover:text-blue-300 underline underline-offset-2 ml-2 cursor-pointer"
+            className="font-semibold underline underline-offset-2 ml-2 cursor-pointer"
+            style={{ color: 'var(--clr-link)' }}
             onClick={() => void undoReschedule()}
           >
             Hoàn tác
