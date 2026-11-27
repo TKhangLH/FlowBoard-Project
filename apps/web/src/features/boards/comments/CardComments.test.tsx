@@ -5,6 +5,7 @@ import * as api from '../../../api'
 import { useAuthStore } from '../../auth/stores/useAuthStore'
 import { CardDetailsModal } from '../components/CardDetailsModal'
 import { KanbanBoard } from '../components/KanbanBoard'
+import { openCardFromTitle } from '../test-utils/openCardFromTitle'
 import { useBoardStore } from '../stores/useBoardStore'
 import type { Board } from '../types/board.types'
 import { formatCommentTime, formatRelativeCommentTime, type CardCommentDto } from './comment'
@@ -152,7 +153,7 @@ describe('PBI-018 BDD Scenarios — Quản lý Bình luận (Comments) trong th�
     queueCommentValue({ data: createdComment })
 
     render(<LiveBoard />)
-    fireEvent.click(screen.getByText('Thiết kế giao diện Đăng nhập'))
+    await openCardFromTitle('Thiết kế giao diện Đăng nhập')
 
     const dialog = await screen.findByRole('dialog')
     await within(dialog).findByText('Chưa có bình luận.')
@@ -215,7 +216,7 @@ describe('PBI-018 BDD Scenarios — Quản lý Bình luận (Comments) trong th�
     queueCommentValue({ data: [firstComment, secondComment] })
 
     render(<LiveBoard />)
-    fireEvent.click(screen.getByText('Thiết kế giao diện Đăng nhập'))
+    await openCardFromTitle('Thiết kế giao diện Đăng nhập')
 
     const dialog = await screen.findByRole('dialog')
     const list = await within(dialog).findByRole('list', { name: 'Danh sách bình luận' })
@@ -248,7 +249,7 @@ describe('PBI-018 BDD Scenarios — Quản lý Bình luận (Comments) trong th�
     queueCommentValue({ data: updatedComment })
 
     render(<LiveBoard />)
-    fireEvent.click(screen.getByText('Thiết kế giao diện Đăng nhập'))
+    await openCardFromTitle('Thiết kế giao diện Đăng nhập')
 
     const dialog = await screen.findByRole('dialog')
     await within(dialog).findByText('Mình đã bắt đầu thiết kế phần header.')
@@ -299,7 +300,7 @@ describe('PBI-018 BDD Scenarios — Quản lý Bình luận (Comments) trong th�
     queueCommentValue({ data: { success: true }, message: 'Đã xóa bình luận thành công.' })
 
     render(<LiveBoard />)
-    fireEvent.click(screen.getByText('Thiết kế giao diện Đăng nhập'))
+    await openCardFromTitle('Thiết kế giao diện Đăng nhập')
 
     const dialog = await screen.findByRole('dialog')
     await within(dialog).findByText('Mình đã hoàn thành thiết kế phần header.')
@@ -342,7 +343,7 @@ describe('PBI-018 BDD Scenarios — Quản lý Bình luận (Comments) trong th�
     queueCommentValue({ data: [otherUserComment] })
 
     render(<LiveBoard />)
-    fireEvent.click(screen.getByText('Thiết kế giao diện Đăng nhập'))
+    await openCardFromTitle('Thiết kế giao diện Đăng nhập')
 
     const dialog = await screen.findByRole('dialog')
     await within(dialog).findByText('Cần review phần footer.')
@@ -479,7 +480,7 @@ describe('Phân quyền Observer, xử lý lỗi, giữ bản nháp và đổi t
     queueCommentValue({ data: [makeComment()] })
 
     render(<LiveBoard />)
-    fireEvent.click(screen.getByText('Thiết kế giao diện Đăng nhập'))
+    await openCardFromTitle('Thiết kế giao diện Đăng nhập')
 
     const dialog = await screen.findByRole('dialog')
     await within(dialog).findByText('Mình đã bắt đầu thiết kế phần header.')
@@ -496,7 +497,7 @@ describe('Phân quyền Observer, xử lý lỗi, giữ bản nháp và đổi t
     queueCommentValue({ data: [makeComment()] })
 
     render(<LiveBoard />)
-    fireEvent.click(screen.getByText('Thiết kế giao diện Đăng nhập'))
+    await openCardFromTitle('Thiết kế giao diện Đăng nhập')
 
     const dialog = await screen.findByRole('dialog')
     const commentSection = within(dialog).getByLabelText('Bình luận của thẻ')
@@ -521,7 +522,7 @@ describe('Phân quyền Observer, xử lý lỗi, giữ bản nháp và đổi t
     queueCommentValue({ data: edited })
 
     render(<LiveBoard />)
-    fireEvent.click(screen.getByText('Thiết kế giao diện Đăng nhập'))
+    await openCardFromTitle('Thiết kế giao diện Đăng nhập')
 
     const dialog = await screen.findByRole('dialog')
     const commentSection = within(dialog).getByLabelText('Bình luận của thẻ')

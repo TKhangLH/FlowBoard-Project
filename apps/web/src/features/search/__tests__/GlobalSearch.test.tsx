@@ -87,6 +87,35 @@ describe('header search accessibility and interaction', () => {
     modal.remove()
     expect(screen.getByRole('combobox').getAttribute('aria-expanded')).toBe('false')
   })
+  it.each(['Control', 'Meta'])('opens with %s+K from another editable field', modifier => {
+    render(<><GlobalSearch /><input aria-label="Other input" /><textarea aria-label="Other textarea" /><div contentEditable tabIndex={0} data-testid="editable" /></>)
+    for (const target of [screen.getByLabelText('Other input'), screen.getByLabelText('Other textarea'), screen.getByTestId('editable')]) {
+      target.focus()
+      expect(fireEvent.keyDown(target, { key: 'k', ctrlKey: modifier === 'Control', metaKey: modifier === 'Meta' })).toBe(false)
+      expect(document.activeElement).toBe(screen.getByRole('combobox'))
+      fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Escape' })
+    }
+  })
+  it.each(['Control', 'Meta'])('preserves editable focus for %s+K during IME or an active modal', modifier => {
+    render(<><GlobalSearch /><input aria-label="Other input" /></>)
+    const target = screen.getByLabelText('Other input')
+    target.focus()
+    const shortcut = { key: 'k', ctrlKey: modifier === 'Control', metaKey: modifier === 'Meta' }
+    fireEvent.compositionStart(target)
+    expect(fireEvent.keyDown(target, shortcut)).toBe(true)
+    fireEvent.compositionEnd(target)
+    expect(fireEvent.keyDown(target, { ...shortcut, isComposing: true })).toBe(true)
+    expect(fireEvent.keyDown(target, { ...shortcut, keyCode: 229 })).toBe(true)
+    for (const attributes of [{ 'aria-modal': 'true' }, { open: '' }]) {
+      const modal = document.createElement('dialog')
+      Object.entries(attributes).forEach(([key, value]) => modal.setAttribute(key, value))
+      document.body.append(modal)
+      expect(fireEvent.keyDown(target, shortcut)).toBe(true)
+      modal.remove()
+    }
+    expect(document.activeElement).toBe(target)
+    expect(screen.getByRole('combobox').getAttribute('aria-expanded')).toBe('false')
+  })
   it('waits for compositionend and does not handle Enter/Arrow/Escape during composition', async () => {
     render(<GlobalSearch />)
     const input = screen.getByRole('combobox')
@@ -134,6 +163,30 @@ describe('header search accessibility and interaction', () => {
     expect(input.getAttribute('aria-expanded')).toBe('true')
     expect(screen.getAllByRole('option')).toHaveLength(2)
   })
+  it('restarts a cancelled search when focus leaves and returns in the same React batch', async () => {
+    render(<><GlobalSearch /><button>Other control</button></>)
+    const input = type(); await tick()
+    expect(screen.getAllByRole('option')).toHaveLength(2)
+    act(() => {
+      fireEvent.blur(input, { relatedTarget: screen.getByRole('button', { name: 'Other control' }) })
+      fireEvent.focus(input)
+    })
+    await tick()
+    expect(screen.getAllByRole('option')).toHaveLength(2)
+    expect(adapter).toHaveBeenCalledTimes(2)
+  })
+  it('keeps loaded pages when focus moves between controls inside search', async () => {
+    adapter.mockResolvedValueOnce(result([boardHit], 1, 21)).mockResolvedValueOnce(result([cardHit], 2, 21))
+    render(<GlobalSearch />)
+    const input = type(); await tick()
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Tải thêm' })))
+    const control = screen.getByRole('button', { name: 'Đóng tìm kiếm' })
+    fireEvent.blur(input, { relatedTarget: control })
+    fireEvent.focus(input)
+    await tick()
+    expect(adapter).toHaveBeenCalledTimes(2)
+    expect(screen.getAllByRole('option')).toHaveLength(2)
+  })
   it('closes with Escape from retry controls as well as the input', async () => {
     adapter.mockRejectedValueOnce(new Error('synthetic failure'))
     render(<GlobalSearch />)
@@ -156,6 +209,18 @@ describe('header search accessibility and interaction', () => {
     expect(storage.mock.calls.some(call => String(call[1]).includes('Thiết kế giao diện'))).toBe(false)
     act(() => useAuthStore.setState({ isAuthenticated: false, user: null, token: null }))
     expect(screen.queryByRole('combobox')).toBeNull()
+  })
+  it('keeps an in-flight search when profile metadata changes for the same account', async () => {
+    const pending = deferred<SearchResult>()
+    adapter.mockReturnValueOnce(pending.promise)
+    render(<GlobalSearch />)
+    const input = type(); await tick()
+    const signal = adapter.mock.calls[0][1]
+    act(() => useAuthStore.setState(state => ({ user: { ...state.user!, name: 'Updated synthetic profile', avatarUrl: 'synthetic.png' } })))
+    expect(signal.aborted).toBe(false)
+    expect((input as HTMLInputElement).value).toBe('thiet ke')
+    await act(async () => pending.resolve(result()))
+    expect(screen.getAllByRole('option')).toHaveLength(2)
   })
   it('renders nothing, registers no hotkey and makes no request when disabled', async () => {
     searchConfig.enabled = false

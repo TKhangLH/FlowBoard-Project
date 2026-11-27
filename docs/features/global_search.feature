@@ -1,54 +1,77 @@
 Feature: Tìm kiếm toàn hệ thống
-  Để tìm kiếm nhanh thẻ và bảng trên toàn bộ các dự án mình tham gia
-  Với tư cách là một người dùng FlowBoard
-  Tôi muốn tìm kiếm nhanh thẻ và bảng trên toàn bộ các dự án mình tham gia bằng từ khóa (kể cả tiếng Việt không dấu), để tra cứu thông tin nhanh chóng.
+  Với tư cách là thành viên FlowBoard
+  Tôi muốn tìm Board và thẻ từ thanh Header bằng từ khóa tiếng Việt có dấu hoặc không dấu
+  Để mở đúng Board hoặc thẻ trong phạm vi mình có quyền truy cập.
 
-  Scenario: Tìm kiếm thẻ và bảng theo từ khóa tiếng Việt không dấu
+  Scenario: Tìm theo chuỗi con tiếng Việt
+    Given Người dùng có quyền truy cập Board "Thiết kế sản phẩm"
+    And Board có thẻ "Thiết kế giao diện Đăng nhập" trong List "Cần làm"
+    And thẻ "Kiểm thử" có mô tả "Đăng nhập bằng email"
+    When Người dùng tìm "THIET KE"
+    Then kết quả có Board "Thiết kế sản phẩm" và thẻ "Thiết kế giao diện Đăng nhập" trong hai nhóm tương ứng
+    When Người dùng tìm "dang nhap"
+    Then kết quả có thẻ "Thiết kế giao diện Đăng nhập" khớp theo tiêu đề và thẻ "Kiểm thử" khớp theo mô tả
+    And mỗi kết quả thẻ hiển thị tên Board và List chứa thẻ
+    And nhóm Board không có kết quả vì tên Board không chứa từ khóa
+
+  Scenario: Phân trang chung và lọc theo loại hoặc Board
+    Given Có 1 Board và 25 thẻ đang hoạt động mà người dùng được phép truy cập và khớp từ khóa
+    When Client gọi GET /api/search với từ khóa, type=all, page=1 và limit=20
+    Then API trả 20 kết quả đầu, tổng 26 kết quả và 2 trang
+    When Client yêu cầu trang 2 với cùng từ khóa và bộ lọc
+    Then API trả 6 kết quả còn lại
+    When Client lọc type=board hoặc type=card
+    Then API chỉ trả kết quả thuộc loại được chọn
+    When Client cung cấp boardId hợp lệ mà người dùng có quyền truy cập
+    Then API giới hạn kết quả và tổng số trong Board đó
+
+  Scenario: Chỉ tìm trong Board có quyền truy cập và dữ liệu đang hoạt động
+    Given Người dùng là thành viên của Workspace và các Board A và B
+    And mỗi Board có một thẻ đang hoạt động khớp từ khóa
+    And tên Board A và Board B không khớp từ khóa
+    And có Board ngoài quyền, Board đã lưu trữ, List đã lưu trữ và thẻ đã lưu trữ cũng khớp từ khóa
+    When Người dùng tìm bằng từ khóa đó
+    Then kết quả chỉ gồm hai thẻ hoạt động thuộc Board A và Board B với tổng số là 2
+    And kết quả không tiết lộ tên hay thông tin của Board ngoài quyền
+    When Client lọc theo boardId ngoài quyền, đã lưu trữ hoặc không tồn tại
+    Then API trả cùng một trang rỗng cho cả ba trường hợp
+
+  Scenario: Kiểm tra từ khóa và tìm ký tự đặc biệt theo nghĩa đen
     Given Người dùng đã đăng nhập
-    And Có các thẻ "Thiết kế giao diện Đăng nhập", "Phát triển API" và Board "Dự án FlowBoard"
-    When Người dùng nhập từ khóa "thiet ke" vào ô tìm kiếm toàn hệ thống
-    Then Kết quả tìm kiếm hiển thị "Thiết kế giao diện Đăng nhập" (thẻ) và "Dự án FlowBoard" (nếu tên board chứa từ khóa hoặc thẻ thuộc board đó)
-    And Kết quả tìm kiếm bỏ qua dấu tiếng Việt
+    When Người dùng nhập toàn khoảng trắng hoặc dưới 2 ký tự sau khi bỏ khoảng trắng hai đầu
+    Then Header hiển thị hướng dẫn và không gửi yêu cầu tìm kiếm
+    When Client gọi API trực tiếp với từ khóa không hợp lệ
+    Then API trả 400
+    When Client gửi từ khóa hợp lệ chứa ký tự %, _ hoặc dấu gạch chéo ngược
+    Then API tìm các ký tự đó theo nghĩa đen
 
-  Scenario: Tìm kiếm hiển thị kết quả từ các Board người dùng có quyền truy cập
-    Given Người dùng "Member User" có quyền truy cập vào "Board A" và "Board B"
-    And "Board A" có thẻ "Task A1", "Board B" có thẻ "Task B1"
-    And "Member User" không có quyền truy cập vào "Board C" có thẻ "Task C1"
-    When "Member User" nhập từ khóa "task" vào ô tìm kiếm
-    Then Kết quả tìm kiếm hiển thị "Task A1" và "Task B1"
-    And "Task C1" không hiển thị trong kết quả tìm kiếm
+  Scenario: Mở tìm kiếm bằng phím tắt và chọn kết quả
+    Given Người dùng đã đăng nhập và đang ở trang có Header
+    When Người dùng gõ "/" trong một ô nhập khác
+    Then phím "/" giữ hành vi nhập văn bản và không mở tìm kiếm
+    When Người dùng nhấn Ctrl+K hoặc Cmd+K, kể cả khi đang ở một ô nhập khác
+    Then ô tìm kiếm mở và nhận focus
+    When Người dùng nhấn phím "/" ngoài vùng nhập liệu
+    Then ô tìm kiếm cũng mở và nhận focus
+    When Người dùng gõ từ khóa hợp lệ
+    Then Header đợi người dùng ngừng gõ trong khoảng debounce rồi gửi yêu cầu
+    And hiển thị trạng thái đang tìm trong lúc chờ phản hồi
+    When Người dùng chọn kết quả bằng phím mũi tên rồi nhấn Enter hoặc bấm vào kết quả
+    Then ứng dụng mở đúng Board hoặc thẻ đã chọn
+    When Người dùng nhấn Esc trong ô tìm kiếm
+    Then danh sách kết quả đóng lại
 
-  Scenario: Hỗ trợ tìm kiếm theo nhiều loại mục (thẻ, bảng)
-    Given Người dùng đã đăng nhập
-    And Có thẻ "Thiết kế UI", List "Cần làm" và Board "Dự án FlowBoard"
-    When Người dùng nhập từ khóa "ui" vào ô tìm kiếm
-    Then Kết quả tìm kiếm hiển thị thẻ "Thiết kế UI" và Board "Dự án FlowBoard" (nếu có liên quan)
-    And Kết quả tìm kiếm phân loại rõ ràng giữa Thẻ và Board
+  Scenario: Hiển thị kết quả rỗng và cho phép thử lại khi lỗi
+    Given Người dùng đã mở ô tìm kiếm
+    When API trả về danh sách rỗng cho một từ khóa hợp lệ
+    Then Header thông báo không tìm thấy kết quả
+    When API tìm kiếm trả lỗi
+    Then Header hiển thị thông báo lỗi và nút thử lại
+    When Người dùng chọn thử lại
+    Then Header gửi lại yêu cầu tìm kiếm với cùng từ khóa
 
-  Scenario: API hỗ trợ tìm kiếm có phân trang và tùy chỉnh hiển thị
-    Given Hệ thống Backend đã triển khai endpoint GET /api/search?q=&type=&boardId=
-    When Client gọi API tìm kiếm với các tham số query (từ khóa), type (loại mục), boardId (nếu muốn tìm trong board cụ thể)
-    Then API trả về danh sách kết quả tìm kiếm theo phân trang
-    And Kết quả bao gồm thông tin cần thiết để hiển thị (ví dụ: tên, mô tả ngắn, ID, loại, boardId)
-    And API sử dụng FTS (Full-Text Search) với extension `unaccent` để tìm kiếm tiếng Việt không dấu
-
-  Scenario: Giao diện tìm kiếm trong Header có debounce và hotkey
-    Given Người dùng đang ở bất kỳ trang nào trong FlowBoard
-    When Người dùng nhấn tổ hợp phím `Ctrl + K` hoặc `Cmd + K`
-    Then Ô tìm kiếm toàn hệ thống trên Header được focus và mở ra
-    When Người dùng nhập từ khóa vào ô tìm kiếm
-    Then Hệ thống thực hiện debounce để gửi yêu cầu API tìm kiếm sau một khoảng thời gian ngắn không gõ phím
-    And Một dropdown hiển thị kết quả tìm kiếm ngay bên dưới ô tìm kiếm
-
-  Scenario: Edge case: Tìm kiếm chỉ chứa khoảng trắng không gửi request
-    Given Người dùng đang ở ô tìm kiếm toàn hệ thống
-    When Người dùng nhập "   " (chỉ khoảng trắng) vào ô tìm kiếm
-    Then Hệ thống không gửi bất kỳ yêu cầu tìm kiếm nào đến API
-    And Dropdown kết quả tìm kiếm không hiển thị hoặc hiển thị thông báo "Vui lòng nhập từ khóa để tìm kiếm"
-
-  Scenario: Edge case: Người dùng tuyệt đối không thể thấy/bảng dự án riêng tư nếu không phải thành viên
-    Given Người dùng "Guest User" không phải là thành viên của "Board Riêng tư"
-    And "Board Riêng tư" chứa thẻ "Thông tin mật"
-    When "Guest User" nhập từ khóa "thong tin mat" vào ô tìm kiếm toàn hệ thống
-    Then "Board Riêng tư" và thẻ "Thông tin mật" không hiển thị trong kết quả tìm kiếm
-    And Hệ thống đảm bảo tính bảo mật, không để lộ thông tin về các Board mà người dùng không có quyền truy cập.
+  Scenario: Ẩn tính năng tìm kiếm theo cấu hình phát hành
+    Given tính năng tìm kiếm trên Header đã được tắt trong cấu hình FE
+    When Người dùng đăng nhập và mở trang có Header
+    Then Header không hiển thị ô tìm kiếm
+    And các phím tắt tìm kiếm không mở ô tìm kiếm hoặc gửi yêu cầu
