@@ -8,7 +8,8 @@ import type { BoardOperationsRepository } from '../src/authorization/operations.
 import type { createCardService } from '../src/cards/card.service.js';
 import type { CommentRepository } from '../src/comments/comment.contracts.js';
 import type { Passwords } from '../src/password.js';
-import { createDbBoardResourceLookup, type BoardResourceLookup } from '../src/realtime/board-realtime.js';
+import { createBoardRealtimeHub, createDbBoardResourceLookup, type BoardResourceLookup } from '../src/realtime/board-realtime.js';
+import { createNotificationLifecycle } from '../src/notifications/lifecycle.js';
 import type { createListService } from '../src/services/list.service.js';
 import { MemoryRepository, config as testConfig, fixtureUser } from './helpers.js';
 
@@ -406,6 +407,7 @@ async function setupRealtimeApp(options?: { pingIntervalMs?: number; requireOrig
         cardId: CARD_1,
         content,
         isEdited: true,
+        newMentionUserIds: [],
         createdAt: nowDate.toISOString(),
         updatedAt: nowDate.toISOString(),
         author: { id: callerId, fullName: 'User A', email: 'a@example.com', avatarUrl: null, initials: 'UA' },
@@ -439,12 +441,14 @@ async function setupRealtimeApp(options?: { pingIntervalMs?: number; requireOrig
   };
 
   const cfg = { ...testConfig(), origins: ['http://localhost:5173', ALLOWED_ORIGIN] };
+  const boardRealtime = createBoardRealtimeHub(undefined, boardResourceLookup);
   const app = await buildApp({
     config: cfg,
     repo: authRepo,
     passwords,
     boardRoleReader,
     boardResourceLookup,
+    boardRealtime,
     cardService,
     listService,
     commentRepo,
@@ -467,7 +471,7 @@ async function setupRealtimeApp(options?: { pingIntervalMs?: number; requireOrig
   const tokenB = await loginAs('b@example.com', 'PassB@123');
   const tokenOutsider = await loginAs('c@example.com', 'PassC@123');
 
-  return { app, tokenA, tokenB, tokenOutsider, memberships };
+  return { app, tokenA, tokenB, tokenOutsider, memberships, boardRealtime };
 }
 
 describe('PBI-031 WebSocket Realtime Gateway', () => {
@@ -599,6 +603,28 @@ describe('PBI-031 WebSocket Realtime Gateway', () => {
     wsB.close();
     wsOtherBoard.close();
     await app.close();
+  });
+
+  it('delivers notification invalidation to both tabs of the recipient only', async () => {
+    const { app, tokenA, tokenB, boardRealtime } = await setupRealtimeApp();
+    const tabB1 = connectWs(app, `/ws?token=${tokenB}&clientId=tab-b1`);
+    const tabB2 = connectWs(app, `/ws?token=${tokenB}&clientId=tab-b2`);
+    const tabA = connectWs(app, `/ws?token=${tokenA}&clientId=tab-a`);
+    const tabs = [tabB1, tabB2, tabA];
+    try {
+      await Promise.all(tabs.map(tab => tab.waitFor(() => tab.messages.length >= 1)));
+      const lifecycle = createNotificationLifecycle(boardRealtime);
+      lifecycle.publish([{ id: 'notification-id', user_id: USER_B, revision: 1 }]);
+
+      for (const tab of [tabB1, tabB2]) {
+        await tab.waitFor(() => tab.messages.some(message => message.type === 'notification:changed'));
+        expect(tab.messages).toContainEqual({ type: 'notification:changed', items: [{ id: 'notification-id', revision: 1 }] });
+      }
+      expect(tabA.messages.some(message => message.type === 'notification:changed')).toBe(false);
+    } finally {
+      for (const tab of tabs) tab.close();
+      await app.close();
+    }
   });
 
   it('notifies role changes and evicts removed members from board rooms', async () => {

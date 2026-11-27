@@ -18,6 +18,10 @@ export interface InAppNotificationDto {
   isRead: boolean
   readAt: string | null
   createdAt: string
+  updatedAt?: string
+  groupCount?: number
+  invalidationReason?: 'assignment_removed' | 'mention_removed' | 'comment_deleted' | null
+  revision?: number
 }
 
 export interface ListNotificationsParams {
