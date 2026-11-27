@@ -600,3 +600,15 @@ export const notifications = pgTable('notifications', {
 ]);
 
 export type NotificationRecord = typeof notifications.$inferSelect;
+
+// Durable retry queue for deleting superseded/removed user avatars from external storage.
+export const avatarCleanupJobs = pgTable('avatar_cleanup_jobs', {
+  avatarUrl: text('avatar_url').primaryKey(),
+  deleteAfter: time('delete_after').notNull().defaultNow(),
+  deletedAt: time('deleted_at'),
+  createdAt: time('created_at').notNull().defaultNow(),
+}, t => [
+  index('avatar_cleanup_jobs_pending_idx').on(t.deleteAfter, t.avatarUrl).where(sql`${t.deletedAt} IS NULL`),
+]);
+
+export type AvatarCleanupJob = typeof avatarCleanupJobs.$inferSelect;
