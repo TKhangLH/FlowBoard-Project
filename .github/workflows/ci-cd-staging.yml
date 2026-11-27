@@ -152,7 +152,7 @@ jobs:
           curl -fsS -X POST "$RENDER_HOOK"
 
       - name: Deploy Frontend to Vercel Staging
-        working-directory: apps/web
+        # Run from the repository root because the Vercel project sets Root Directory to apps/web.
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
