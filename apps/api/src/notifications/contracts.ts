@@ -7,6 +7,8 @@ export type InAppNotificationType =
   | 'invitation'
   | 'due_soon';
 
+export type NotificationInvalidationReason = 'assignment_removed' | 'mention_removed' | 'comment_deleted';
+
 export interface InAppNotificationDto {
   id: string;
   userId: string;
@@ -22,6 +24,8 @@ export interface InAppNotificationDto {
   createdAt: string;
   updatedAt?: string;
   groupCount?: number;
+  invalidationReason?: NotificationInvalidationReason | null;
+  revision?: number;
 }
 
 export interface CreateInAppNotificationInput {
@@ -34,6 +38,7 @@ export interface CreateInAppNotificationInput {
   cardId?: string | null;
   commentId?: string | null;
   dedupeKey?: string | null;
+  legacyMentionDedupeKey?: string;
   now?: Date;
 }
 

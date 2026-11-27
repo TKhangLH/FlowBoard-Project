@@ -70,6 +70,7 @@ export interface EmailNotificationService {
     commentId: string,
     commentContent: string,
     actorUserId: string,
+    mentionedUserIds?: readonly string[],
   ): Promise<void>;
   notifyCommentMention(
     cardId: string,

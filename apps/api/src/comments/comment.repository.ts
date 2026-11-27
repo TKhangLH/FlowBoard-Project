@@ -1,27 +1,34 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
-import { resolveMentions, escapeCommentHtml, type MentionDto, type MentionSelection } from './mention.js';
+import type { NotificationLifecycle } from '../notifications/lifecycle.js';
+import { resolveMentions, escapeCommentHtml, notificationRecipients, type MentionDto, type MentionSelection } from './mention.js';
 import {
   CommentError,
   getInitials,
   type CardCommentDto,
   type CommentAuthorDto,
   type CommentRepository,
+  type UpdatedComment,
 } from './comment.contracts.js';
 
 export function createCommentPostgresRepository(
   pool: Pick<Pool, 'connect' | 'query'>,
+  notificationLifecycle?: NotificationLifecycle,
 ): CommentRepository {
-  async function replaceMentions(client: PoolClient, commentId: string, boardId: string, content: string, selections?: MentionSelection[]) {
+  async function replaceMentions(client: PoolClient, commentId: string, boardId: string, content: string, selections?: MentionSelection[], isEdit = false) {
     const members = await client.query(
       `SELECT u.id, COALESCE(NULLIF(u.full_name, ''), split_part(u.email, '@', 1)) AS "fullName"
        FROM board_members bm JOIN users u ON u.id = bm.user_id WHERE bm.board_id = $1 FOR SHARE OF bm`, [boardId]);
     const mentions = resolveMentions(content, members.rows, selections);
+    const previous = isEdit || selections === undefined
+      ? (await client.query<{ user_id: string | null; target_key: string; display_name: string }>(
+        'SELECT user_id, target_key, display_name FROM comment_mentions WHERE comment_id = $1', [commentId],
+      )).rows
+      : [];
     if (selections === undefined) {
       // Retain previously resolved display snapshots after a member leaves or is deleted.
       // Never search users outside this Board to discover historical identities.
-      const previous = await client.query('SELECT user_id, target_key, display_name FROM comment_mentions WHERE comment_id = $1', [commentId]);
-      const inactive = previous.rows.filter(row => !members.rows.some(member => member.id === row.user_id));
+      const inactive = previous.filter(row => !members.rows.some(member => member.id === row.user_id));
       const historical = resolveMentions(content, inactive.map(row => ({ id: row.target_key, fullName: row.display_name })));
       for (const mention of historical) {
         if (mentions.some(current => mention.start < current.end && mention.end > current.start)) continue;
@@ -42,7 +49,7 @@ export function createCommentPostgresRepository(
         VALUES ($1, $2, $3, $4, $5::jsonb)`,
       [commentId, key, mention.userId, mention.displayName, JSON.stringify(occurrences.map(({ start, end }) => ({ start, end })))]);
     }
-    return mentions;
+    return { mentions, previousUserIds: new Set(previous.flatMap(row => row.user_id === null ? [] : [row.user_id])) };
   }
 
   return {
@@ -169,7 +176,7 @@ export function createCommentPostgresRepository(
           [newId, cardId, callerId, content],
         );
 
-        const mentions = await replaceMentions(client, newId, boardId, content, selections);
+        const { mentions } = await replaceMentions(client, newId, boardId, content, selections);
         const userRes = await client.query(
           'SELECT id, full_name AS "fullName", email, avatar_url AS "avatarUrl" FROM users WHERE id = $1',
           [callerId],
@@ -210,10 +217,11 @@ export function createCommentPostgresRepository(
       }
     },
 
-    async updateComment(commentId: string, content: string, callerId: string, selections?: MentionSelection[]): Promise<CardCommentDto> {
+    async updateComment(commentId: string, content: string, callerId: string, selections?: MentionSelection[]): Promise<UpdatedComment> {
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
+        await notificationLifecycle?.lockComment(client, commentId);
 
         const cmRes = await client.query(
           `SELECT cm.id, cm.card_id, cm.user_id, cm.created_at, l.board_id
@@ -250,13 +258,18 @@ export function createCommentPostgresRepository(
           [commentId, content],
         );
 
-        const mentions = await replaceMentions(client, commentId, boardId, content, selections);
+        const { mentions, previousUserIds } = await replaceMentions(client, commentId, boardId, content, selections, true);
+        const currentRecipients = new Set(notificationRecipients(mentions, callerId));
+        const newMentionUserIds = [...currentRecipients].filter(id => !previousUserIds.has(id));
+        const removedMentionUserIds = [...previousUserIds].filter(id => !currentRecipients.has(id));
+        const notificationChanges = await notificationLifecycle?.mentionsRemoved(client, commentId, removedMentionUserIds);
         const userRes = await client.query(
           'SELECT id, full_name AS "fullName", email, avatar_url AS "avatarUrl" FROM users WHERE id = $1',
           [callerId],
         );
 
         await client.query('COMMIT');
+        if (notificationChanges) notificationLifecycle?.publish(notificationChanges);
 
         const row = updateRes.rows[0];
         const userRow = userRes.rows[0] ?? { id: callerId, fullName: '', email: '', avatarUrl: null };
@@ -278,6 +291,7 @@ export function createCommentPostgresRepository(
           content: row.content,
           isEdited: true,
           mentions,
+          newMentionUserIds,
           contentHtml: escapeCommentHtml(content),
           createdAt: createdAt.toISOString(),
           updatedAt: updatedAt.toISOString(),
@@ -295,6 +309,7 @@ export function createCommentPostgresRepository(
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
+        await notificationLifecycle?.lockComment(client, commentId);
 
         const cmRes = await client.query(
           `SELECT cm.id, cm.user_id, l.board_id
@@ -327,8 +342,10 @@ export function createCommentPostgresRepository(
           throw new CommentError(403, 'FORBIDDEN', 'Bạn không có quyền xóa bình luận này.');
         }
 
+        const notificationChanges = await notificationLifecycle?.commentDeleted(client, commentId);
         await client.query('DELETE FROM card_comments WHERE id = $1', [commentId]);
         await client.query('COMMIT');
+        if (notificationChanges) notificationLifecycle?.publish(notificationChanges);
       } catch (err) {
         await client.query('ROLLBACK').catch(() => {});
         throw err;

@@ -588,6 +588,8 @@ export const notifications = pgTable('notifications', {
   dedupeKey: text('dedupe_key'),
   groupCount: integer('group_count').notNull().default(1),
   groupActors: jsonb('group_actors').$type<Array<{ id: string; name: string }>>().notNull().default([]),
+  invalidationReason: text('invalidation_reason'),
+  revision: integer('revision').notNull().default(0),
   createdAt: time('created_at').notNull().defaultNow(),
   updatedAt: time('updated_at').notNull().defaultNow(),
 }, t => [
@@ -600,6 +602,15 @@ export const notifications = pgTable('notifications', {
 ]);
 
 export type NotificationRecord = typeof notifications.$inferSelect;
+
+export const notificationCoalescedEvents = pgTable('notification_coalesced_events', {
+  dedupeKey: text('dedupe_key').primaryKey(),
+  notificationId: uuid('notification_id').notNull().references(() => notifications.id, { onDelete: 'cascade' }),
+  commentId: uuid('comment_id').references(() => cardComments.id, { onDelete: 'set null' }),
+}, t => [
+  index('idx_notification_coalesced_events_notification').on(t.notificationId),
+  index('idx_notification_coalesced_events_comment').on(t.commentId).where(sql`${t.commentId} IS NOT NULL`),
+]).enableRLS();
 
 // Durable retry queue for deleting superseded/removed user avatars from external storage.
 export const avatarCleanupJobs = pgTable('avatar_cleanup_jobs', {

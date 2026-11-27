@@ -20,6 +20,10 @@ export interface CardCommentDto {
   contentHtml?: string;
 }
 
+export interface UpdatedComment extends CardCommentDto {
+  newMentionUserIds: string[];
+}
+
 export function getInitials(nameOrEmail: string): string {
   if (!nameOrEmail || typeof nameOrEmail !== 'string') return '';
   const trimmed = nameOrEmail.trim();
@@ -62,7 +66,7 @@ export interface CommentRepository {
   getMentionSuggestions?(cardId: string, callerId: string, query: string): Promise<MentionMember[]>;
   getCardComments(cardId: string, callerId: string): Promise<CardCommentDto[]>;
   createComment(cardId: string, content: string, callerId: string, mentions?: MentionSelection[]): Promise<CardCommentDto>;
-  updateComment(commentId: string, content: string, callerId: string, mentions?: MentionSelection[]): Promise<CardCommentDto>;
+  updateComment(commentId: string, content: string, callerId: string, mentions?: MentionSelection[]): Promise<UpdatedComment>;
   deleteComment(commentId: string, callerId: string): Promise<void>;
 }
 
@@ -70,6 +74,6 @@ export interface CommentService {
   getMentionSuggestions?(actor: { userId: string }, cardId: string, query: string): Promise<MentionMember[]>;
   getCardComments(actor: { userId: string }, cardId: string): Promise<CardCommentDto[]>;
   createComment(actor: { userId: string }, cardId: string, content: string, mentions?: MentionSelection[]): Promise<CardCommentDto>;
-  updateComment(actor: { userId: string }, commentId: string, content: string, mentions?: MentionSelection[]): Promise<CardCommentDto>;
+  updateComment(actor: { userId: string }, commentId: string, content: string, mentions?: MentionSelection[]): Promise<UpdatedComment>;
   deleteComment(actor: { userId: string }, commentId: string): Promise<void>;
 }

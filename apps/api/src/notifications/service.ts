@@ -178,7 +178,8 @@ export function createInAppNotificationService({
           boardId,
           cardId,
           commentId,
-          dedupeKey: `inapp:comment-event:${commentId}:${userId}`,
+          dedupeKey: `inapp:comment-mention:${commentId}:${userId}`,
+          legacyMentionDedupeKey: `inapp:comment-event:${commentId}:${userId}`,
         });
         if (item) created.push(item);
       }

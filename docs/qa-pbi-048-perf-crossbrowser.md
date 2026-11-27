@@ -37,7 +37,7 @@
 ## 2. Điều kiện tiên quyết
 
 ### 2.1 Hạ tầng
-- [ ] PostgreSQL chạy, đã apply tối thiểu `apps/api/drizzle/0015_in_app_notifications.sql`; nếu test bản gộp bình luận thì thêm `0018_notification_comment_coalescing.sql`
+- [ ] PostgreSQL chạy, đã áp dụng `apps/api/drizzle/0015_in_app_notifications.sql`. Để kiểm thử gộp bình luận, áp dụng tiếp `0019_notification_comment_coalescing.sql` và `0020_notification_coalesced_events.sql` theo thứ tự.
 - [ ] API chạy ở `:3001` (dev: `pnpm --filter @flowboard/api dev`)
 - [ ] **Chỉ dùng DB dev/local**. Không đọc `.env`, không dùng dữ liệu thật, không in token ra report.
 

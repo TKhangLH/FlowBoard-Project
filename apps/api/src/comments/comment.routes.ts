@@ -124,6 +124,7 @@ export async function commentRoutes(
         result.id,
         result.content,
         request.userId!,
+        mentionedUserIds,
       );
     }
 
@@ -157,12 +158,18 @@ export async function commentRoutes(
       throw new CommentError(400, 'VALIDATION_ERROR', issue?.message ?? 'Nội dung bình luận không hợp lệ.');
     }
 
-    const result = await service.updateComment(
+    const { newMentionUserIds, ...result } = await service.updateComment(
       { userId: request.userId! },
       paramsParsed.data.id,
       bodyParsed.data.content,
       bodyParsed.data.mentions,
     );
+
+    if (emailNotificationService && newMentionUserIds.length > 0) {
+      await emailNotificationService.notifyCommentMention(
+        result.cardId, result.id, result.content, newMentionUserIds, request.userId!,
+      );
+    }
 
     if (boardRealtime) {
       const boardId = await boardRealtime.findBoardIdByCardId(result.cardId);

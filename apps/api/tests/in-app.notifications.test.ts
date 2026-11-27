@@ -796,6 +796,35 @@ describe('PBI-048 In-App Realtime Notification Center', () => {
     await app.close();
   });
 
+  it('coalesces at exactly two minutes and starts a new group one millisecond later', async () => {
+    const { app, inAppNotificationService, advanceSeconds } = await setupPbi048App();
+    const notify = (commentId: string) => inAppNotificationService.notifyCardComment({
+      actorUserId: ADMIN_ID,
+      actorName: 'Admin User',
+      boardId: BOARD_ID,
+      cardId: CARD_ID,
+      cardTitle: 'Card X',
+      commentId,
+      commentContent: 'Hi',
+      recipientUserIds: [MEMBER_ID],
+    });
+
+    try {
+      const [initial] = await notify(COMMENT_1);
+      advanceSeconds(120);
+      const [atBoundary] = await notify(COMMENT_2);
+      expect(atBoundary).toMatchObject({ id: initial.id, groupCount: 2, commentId: COMMENT_2 });
+      expect(atBoundary.updatedAt).toBe(new Date(Date.parse(initial.createdAt) + 120_000).toISOString());
+
+      advanceSeconds(0.001);
+      const [afterBoundary] = await notify(randomUUID());
+      expect(afterBoundary.id).not.toBe(initial.id);
+      expect(afterBoundary.groupCount).toBe(1);
+    } finally {
+      await app.close();
+    }
+  });
+
   it('does not coalesce an assigned user into card_comment when they were already @mentioned on that comment', async () => {
     const { app, adminToken, userBToken } = await setupPbi048App();
 
@@ -831,8 +860,8 @@ describe('PBI-048 In-App Realtime Notification Center', () => {
     await app.close();
   });
 
-  it('executes Postgres transaction lock and update inside upsertCoalescedComment and rolls back on failure', async () => {
-    const now = new Date('2026-11-24T10:01:00.000Z');
+  it('records a grouped comment atomically, skips its replay after the window, and rolls back on failure', async () => {
+    const now = new Date('2026-11-24T10:02:00.000Z');
     const createdAt = '2026-11-24T10:00:00.000Z';
     const existingId = randomUUID();
     const clientQuery = vi.fn()
@@ -876,7 +905,11 @@ describe('PBI-048 In-App Realtime Notification Center', () => {
           group_count: 2,
         }],
       })
-      .mockResolvedValueOnce({ rows: [] }); // COMMIT
+      .mockResolvedValueOnce({ rows: [] }) // COMMIT
+      .mockResolvedValueOnce({ rows: [] }) // replay BEGIN
+      .mockResolvedValueOnce({ rows: [] }) // replay lock
+      .mockResolvedValueOnce({ rows: [{ '?column?': 1 }] }) // recorded event
+      .mockResolvedValueOnce({ rows: [] }); // replay COMMIT
 
     const release = vi.fn();
     const pgRepo = createInAppNotificationRepository({
@@ -884,7 +917,7 @@ describe('PBI-048 In-App Realtime Notification Center', () => {
       connect: vi.fn().mockResolvedValue({ query: clientQuery, release }),
     } as never);
 
-    const res = await pgRepo.upsertCoalescedComment({
+    const event: CoalesceCommentNotificationInput = {
       userId: MEMBER_ID,
       actorUserId: USER_B_ID,
       actorName: 'Trần Thị B',
@@ -896,19 +929,33 @@ describe('PBI-048 In-App Realtime Notification Center', () => {
       dedupeKey: `inapp:comment-event:${COMMENT_2}:${MEMBER_ID}`,
       now,
       windowMs: 120_000,
-    });
+    };
+    const res = await pgRepo.upsertCoalescedComment(event);
 
     expect(res?.isGroupedUpdate).toBe(true);
     expect(res?.notification.groupCount).toBe(2);
     expect(clientQuery.mock.calls.map(c => c[0])).toEqual([
       'BEGIN',
       'SELECT pg_advisory_xact_lock(hashtext($1))',
-      'SELECT 1 AS exists FROM notifications WHERE dedupe_key = $1 LIMIT 1',
+      expect.stringContaining('SELECT 1 FROM notification_coalesced_events WHERE dedupe_key = $1'),
       expect.stringContaining('FOR UPDATE'),
-      expect.stringContaining('UPDATE notifications'),
+      expect.stringContaining('WHERE id = (SELECT notification_id FROM recorded_event)'),
       'COMMIT',
     ]);
+    expect(clientQuery.mock.calls[3][1]).toEqual([MEMBER_ID, CARD_ID, new Date(now.getTime() - 120_000)]);
+    expect(clientQuery.mock.calls[3][0]).toContain('created_at >= $3');
+    expect(clientQuery.mock.calls[4][0]).toContain('INSERT INTO notification_coalesced_events');
+    expect(clientQuery.mock.calls[4][1]).toEqual(expect.arrayContaining([existingId, event.dedupeKey]));
     expect(release).toHaveBeenCalledOnce();
+
+    const replay = await pgRepo.upsertCoalescedComment({ ...event, now: new Date(now.getTime() + 120_001) });
+    expect(replay).toBeNull();
+    expect(clientQuery.mock.calls.slice(6)).toEqual([
+      ['BEGIN'],
+      ['SELECT pg_advisory_xact_lock(hashtext($1))', [`notification-card:${CARD_ID}`]],
+      [expect.stringContaining('FROM notification_coalesced_events'), [event.dedupeKey]],
+      ['COMMIT'],
+    ]);
 
     // Error triggers ROLLBACK and still releases client
     const failingQuery = vi.fn()

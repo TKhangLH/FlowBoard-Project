@@ -5,6 +5,7 @@ import {
   mergeGroupActors,
   parseGroupActors,
 } from './coalesce.js';
+import { lockNotificationCard } from './lifecycle.js';
 import type {
   CoalesceCommentNotificationInput,
   CoalesceCommentNotificationResult,
@@ -16,6 +17,7 @@ import type {
   InvitationTargetInfo,
   ListNotificationsQuery,
   ListNotificationsResult,
+  NotificationInvalidationReason,
 } from './contracts.js';
 
 type Queryable = Pick<Pool, 'query'> & Partial<Pick<Pool, 'connect'>>;
@@ -36,10 +38,12 @@ interface NotificationDbRow {
   updated_at?: Date | string | null;
   group_count?: number | null;
   group_actors?: unknown;
+  invalidation_reason?: NotificationInvalidationReason | null;
+  revision?: number;
 }
 
 const RETURNING_COLUMNS = `id, user_id, actor_user_id, type, title, message,
-  board_id, card_id, comment_id, is_read, read_at, created_at, updated_at, group_count`;
+  board_id, card_id, comment_id, is_read, read_at, created_at, updated_at, group_count, invalidation_reason, revision`;
 
 function toDto(row: NotificationDbRow): InAppNotificationDto {
   const createdAt = new Date(row.created_at).toISOString();
@@ -59,12 +63,14 @@ function toDto(row: NotificationDbRow): InAppNotificationDto {
     createdAt,
     updatedAt,
     groupCount: row.group_count ?? 1,
+    invalidationReason: row.invalidation_reason ?? null,
+    revision: row.revision ?? 0,
   };
 }
 
-async function withCoalesceTransaction<T>(
+async function withCardNotificationTransaction<T>(
   pool: Queryable,
-  lockKey: string,
+  cardId: string,
   fn: (db: Pick<PoolClient, 'query'>) => Promise<T>,
 ): Promise<T> {
   if (typeof pool.connect !== 'function') {
@@ -73,7 +79,7 @@ async function withCoalesceTransaction<T>(
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [lockKey]);
+    await lockNotificationCard(client, cardId);
     const result = await fn(client);
     await client.query('COMMIT');
     return result;
@@ -97,12 +103,21 @@ export function createInAppNotificationRepository(pool: Queryable): InAppNotific
     async create(input: CreateInAppNotificationInput): Promise<InAppNotificationDto | null> {
       const id = randomUUID();
       const timestamp = input.now ?? new Date();
-      const res = await pool.query<NotificationDbRow>(
+      const insert = async (db: Pick<PoolClient, 'query'>) => db.query<NotificationDbRow>(
         `INSERT INTO notifications (
            id, user_id, actor_user_id, type, title, message,
            board_id, card_id, comment_id, is_read, dedupe_key, created_at, updated_at
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, false, $10, $11, $11)
+         SELECT $1::uuid, $2::uuid, $3::uuid, $4, $5, $6, $7::uuid, $8::uuid, $9::uuid, false, $10, $11::timestamptz, $11::timestamptz
+         WHERE NOT EXISTS (
+           SELECT 1 FROM notifications WHERE dedupe_key = $12 AND type = 'comment_mention'
+         )
+         AND ($4 <> 'card_assigned' OR EXISTS (
+           SELECT 1 FROM card_assignees WHERE card_id = $8 AND user_id = $2
+         ))
+         AND ($4 <> 'comment_mention' OR EXISTS (
+           SELECT 1 FROM comment_mentions WHERE comment_id = $9 AND user_id = $2
+         ))
          ON CONFLICT (dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING
          RETURNING ${RETURNING_COLUMNS}`,
         [
@@ -117,20 +132,26 @@ export function createInAppNotificationRepository(pool: Queryable): InAppNotific
           input.commentId ?? null,
           input.dedupeKey ?? null,
           timestamp,
+          input.legacyMentionDedupeKey ?? null,
         ],
       );
+      const res = input.cardId && (input.type === 'card_assigned' || input.type === 'comment_mention')
+        ? await withCardNotificationTransaction(pool, input.cardId, insert)
+        : await insert(pool);
       return res.rows[0] ? toDto(res.rows[0]) : null;
     },
 
     async upsertCoalescedComment(
       input: CoalesceCommentNotificationInput,
     ): Promise<CoalesceCommentNotificationResult | null> {
-      const lockKey = `${input.userId}:${input.cardId}`;
       const windowStart = new Date(input.now.getTime() - input.windowMs);
 
-      return withCoalesceTransaction(pool, lockKey, async (db) => {
-        const dup = await db.query<{ exists: number }>(
-          'SELECT 1 AS exists FROM notifications WHERE dedupe_key = $1 LIMIT 1',
+      return withCardNotificationTransaction(pool, input.cardId, async (db) => {
+        const dup = await db.query(
+          `SELECT 1 FROM notifications WHERE dedupe_key = $1
+           UNION ALL
+           SELECT 1 FROM notification_coalesced_events WHERE dedupe_key = $1
+           LIMIT 1`,
           [input.dedupeKey],
         );
         if (dup.rows.length > 0) {
@@ -144,6 +165,7 @@ export function createInAppNotificationRepository(pool: Queryable): InAppNotific
              AND card_id = $2
              AND type = 'card_comment'
              AND is_read = false
+             AND invalidation_reason IS NULL
              AND created_at >= $3
            ORDER BY created_at DESC, id DESC
            LIMIT 1
@@ -170,14 +192,21 @@ export function createInAppNotificationRepository(pool: Queryable): InAppNotific
           });
 
           const updatedRes = await db.query<NotificationDbRow>(
-            `UPDATE notifications
+            `WITH recorded_event AS (
+               INSERT INTO notification_coalesced_events (dedupe_key, notification_id, comment_id)
+               VALUES ($8, $7, $2)
+               ON CONFLICT (dedupe_key) DO NOTHING
+               RETURNING notification_id
+             )
+             UPDATE notifications
              SET actor_user_id = $1,
                  comment_id = $2,
                  message = $3,
                  group_count = $4,
                  group_actors = $5::jsonb,
-                 updated_at = $6
-             WHERE id = $7
+                 updated_at = $6,
+                 revision = revision + 1
+             WHERE id = (SELECT notification_id FROM recorded_event)
              RETURNING ${RETURNING_COLUMNS}`,
             [
               input.actorUserId,
@@ -187,6 +216,7 @@ export function createInAppNotificationRepository(pool: Queryable): InAppNotific
               JSON.stringify(actors),
               input.now,
               existing.id,
+              input.dedupeKey,
             ],
           );
 
@@ -203,14 +233,18 @@ export function createInAppNotificationRepository(pool: Queryable): InAppNotific
         });
         const id = randomUUID();
         const insertRes = await db.query<NotificationDbRow>(
-          `INSERT INTO notifications (
+          `WITH new_notification AS (INSERT INTO notifications (
              id, user_id, actor_user_id, type, title, message,
              board_id, card_id, comment_id, is_read, dedupe_key,
              group_count, group_actors, created_at, updated_at
            )
            VALUES ($1, $2, $3, 'card_comment', 'Bình luận mới trên thẻ', $4, $5, $6, $7, false, $8, 1, $9::jsonb, $10, $10)
            ON CONFLICT (dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING
-           RETURNING ${RETURNING_COLUMNS}`,
+           RETURNING ${RETURNING_COLUMNS}
+          ), recorded_event AS (
+            INSERT INTO notification_coalesced_events (dedupe_key, notification_id, comment_id)
+            SELECT $8, id, comment_id FROM new_notification
+          ) SELECT * FROM new_notification`,
           [
             id,
             input.userId,
@@ -241,7 +275,7 @@ export function createInAppNotificationRepository(pool: Queryable): InAppNotific
       const itemsRes = await pool.query<NotificationDbRow>(
         `SELECT ${RETURNING_COLUMNS}
          FROM notifications
-         WHERE user_id = $1 ${statusClause}
+         WHERE user_id = $1 AND (is_read OR invalidation_reason IS NULL) ${statusClause}
          ORDER BY COALESCE(updated_at, created_at) DESC, id DESC
          LIMIT $2 OFFSET $3`,
         [userId, query.limit, query.offset],
@@ -252,7 +286,7 @@ export function createInAppNotificationRepository(pool: Queryable): InAppNotific
            COUNT(*) FILTER (WHERE true ${statusClause})::text AS total,
            COUNT(*) FILTER (WHERE is_read = false)::text AS unread_count
          FROM notifications
-         WHERE user_id = $1`,
+         WHERE user_id = $1 AND (is_read OR invalidation_reason IS NULL)`,
         [userId],
       );
 
@@ -272,7 +306,7 @@ export function createInAppNotificationRepository(pool: Queryable): InAppNotific
 
     async countUnread(userId: string): Promise<number> {
       const res = await pool.query<{ count: string }>(
-        'SELECT COUNT(*)::text AS count FROM notifications WHERE user_id = $1 AND is_read = false',
+        'SELECT COUNT(*)::text AS count FROM notifications WHERE user_id = $1 AND is_read = false AND invalidation_reason IS NULL',
         [userId],
       );
       return Number(res.rows[0]?.count ?? 0);
@@ -282,7 +316,7 @@ export function createInAppNotificationRepository(pool: Queryable): InAppNotific
       const res = await pool.query<NotificationDbRow>(
         `UPDATE notifications
          SET is_read = true, read_at = COALESCE(read_at, now())
-         WHERE id = $1 AND user_id = $2
+         WHERE id = $1 AND user_id = $2 AND (is_read OR invalidation_reason IS NULL)
          RETURNING ${RETURNING_COLUMNS}`,
         [notificationId, userId],
       );
@@ -293,7 +327,7 @@ export function createInAppNotificationRepository(pool: Queryable): InAppNotific
       const res = await pool.query<{ id: string }>(
         `UPDATE notifications
          SET is_read = true, read_at = now()
-         WHERE user_id = $1 AND is_read = false
+         WHERE user_id = $1 AND is_read = false AND invalidation_reason IS NULL
          RETURNING id`,
         [userId],
       );
