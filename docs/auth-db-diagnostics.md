@@ -1,7 +1,7 @@
 # Điều tra login 503 và cleanup
 
 Login trả 503 chung khi lỗi không phải AuthError/4xx. Cleanup là job nền có catch riêng;
-hai log thất bại không chứng minh cùng nguyên nhân. `/health` không kiểm tra DB.
+hai log thất bại không chứng minh cùng nguyên nhân. `/health` kiểm tra kết nối DB qua `SELECT 1` có timeout và trả 503 `DATABASE_UNAVAILABLE` nếu lỗi (không kiểm tra chi tiết từng bảng như `db:check`).
 
 ## Chẩn đoán mới
 

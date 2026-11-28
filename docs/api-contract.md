@@ -33,7 +33,7 @@ dụng đã được triển khai. Các tài liệu bàn giao PBI cũ chỉ ghi 
 
 | Phương thức và đường dẫn | Xác thực | Phản hồi thành công |
 |---|---|---|
-| `GET /health` | Không | `200 { "data": { "status": "FlowBoard API is running" } }` |
+| `GET /health` | Không | `200 { "data": { "status": "FlowBoard API is running" } }` (kiểm tra kết nối DB bằng truy vấn `SELECT 1` có timeout; trả `503 DATABASE_UNAVAILABLE` khi DB lỗi và không lộ thông tin nhạy cảm) |
 
 ## Xác thực
 

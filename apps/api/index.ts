@@ -10,6 +10,7 @@ import { config as loadEnv } from 'dotenv';
 import { resolve } from 'node:path';
 import { buildApp } from './src/app.js';
 import { readConfig } from './src/config.js';
+import { createDatabaseHealthCheck } from './src/health.js';
 import { createDatabase } from './src/db/db.js';
 import { createRepository } from './src/db/repository.js';
 import { createWorkspaceRepository } from './src/repository.js';
@@ -136,6 +137,7 @@ async function start() {
       commentRepo,
       boardRoleReader: dbReaders.roles,
       boardResourceLookup,
+      checkDatabase: createDatabaseHealthCheck(pool),
       logger: true,
     });
     let cleanup: ReturnType<typeof startAttemptCleanup> | undefined;

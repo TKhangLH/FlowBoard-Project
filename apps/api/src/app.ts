@@ -144,6 +144,7 @@ export async function buildApp(options: {
   commentService?: CommentService;
   now?: () => Date;
   passwords?: Passwords;
+  checkDatabase?: () => Promise<void>;
   logger?: boolean;
   logStream?: { write(line: string): void };
 }) {
@@ -410,7 +411,24 @@ export async function buildApp(options: {
       });
     }
   }
-  app.get('/health', async () => ({ status: 'FlowBoard API is running' }));
+  app.get('/health', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    if (options.checkDatabase) {
+      try {
+        await options.checkDatabase();
+      } catch (error) {
+        request.log.warn(
+          { event: 'health_check_failed', requestId: request.id, ...safeFailure(error, 'health.database') },
+          'Database health check failed (details withheld)',
+        );
+        return reply.code(503).send({
+          code: 'DATABASE_UNAVAILABLE',
+          message: 'Không thể kết nối cơ sở dữ liệu.',
+        });
+      }
+    }
+    return { status: 'FlowBoard API is running' };
+  });
 
   app.register(async routes => {
     routes.addHook('onRequest', async (request, reply) => {
