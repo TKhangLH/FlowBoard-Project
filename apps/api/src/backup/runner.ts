@@ -6,8 +6,15 @@ import { BackupError, type BackupConfig, objectKey, retention, safeFailure } fro
 
 export interface PgBackup {
   precheck(): Promise<void>;
-  dump(path: string): Promise<void>;
+  dump(path: string, captureSnapshot?: boolean): Promise<void | SnapshotEvidence>;
   validate(path: string): Promise<void>;
+}
+export interface SnapshotEvidence {
+  users: number;
+  workspaces: number;
+  boards: number;
+  cards: number;
+  vaultHasRows: boolean | 'UNKNOWN';
 }
 export interface Manifest { schemaVersion: 1; key: string; archiveBytes: number; sha256: string; archiveFormat: 'pg_dump-custom'; encrypted: false; status: 'verified' }
 export interface BackupStorage {
@@ -23,7 +30,7 @@ async function cleanup(directory: string, root: string) {
   if (actual !== directory || dirname(actual) !== root || !basename(actual).startsWith('flowboard-backup-')) throw new Error('FAILED CLEANUP SCOPE');
   await rm(actual, { recursive: true, force: true }).catch(() => { throw new Error('FAILED CLEANUP REMOVE'); });
 }
-export async function runBackup(c: BackupConfig, pg: PgBackup, storage: BackupStorage, date = new Date()) {
+export async function runBackup(c: BackupConfig, pg: PgBackup, storage: BackupStorage, date = new Date(), captureSnapshot = false) {
   let stage = 'PRECHECK';
   let directory: string | undefined;
   const root = await realpath(tmpdir());
@@ -34,7 +41,8 @@ export async function runBackup(c: BackupConfig, pg: PgBackup, storage: BackupSt
     await chmod(directory, 0o700);
     const path = join(directory, 'archive.dump');
     stage = 'DUMP';
-    await pg.dump(path);
+    const snapshot = await (captureSnapshot ? pg.dump(path, true) : pg.dump(path));
+    if (captureSnapshot && !snapshot) throw new BackupError('SNAPSHOT_EVIDENCE_MISSING');
     stage = 'VALIDATION';
     await chmod(path, 0o600);
     if ((await stat(path)).size < 1) throw new BackupError('EMPTY_ARCHIVE');
@@ -52,7 +60,8 @@ export async function runBackup(c: BackupConfig, pg: PgBackup, storage: BackupSt
     const plan = retention(await storage.verifiedKeys(), c.prefix, c.environment, c.count);
     if (!plan.keep.includes(key)) throw new BackupError('NEW_BACKUP_NOT_RETAINED');
     for (const old of plan.remove) await storage.remove(old);
-    return { status: 'SUCCESS', bytes: bytes.length, sha256: manifest.sha256, retained: plan.keep.length, deleted: plan.remove.length };
+    return { status: 'SUCCESS', key, bytes: bytes.length, sha256: manifest.sha256,
+      retained: plan.keep.length, deleted: plan.remove.length, snapshot: snapshot || undefined };
   } catch (error) {
     throw new Error(safeFailure(stage, error));
   } finally {

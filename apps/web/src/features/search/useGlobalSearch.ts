@@ -9,6 +9,7 @@ const idle: SearchState = { status: 'idle', result: null }
 export function useGlobalSearch(open: boolean, adapter: SearchAdapter = searchApi) {
   const [input, setInputState] = useState('')
   const [composing, setComposingState] = useState(false)
+  const [activation, setActivation] = useState(0)
   const [state, setState] = useState<SearchState>(idle)
   const controller = useRef<AbortController | null>(null)
   const version = useRef(0)
@@ -22,6 +23,11 @@ export function useGlobalSearch(open: boolean, adapter: SearchAdapter = searchAp
     pending.current = false
   }, [])
   const reset = useCallback(() => { cancel(); setState(idle); failedPage.current = 1 }, [cancel])
+  // Native dialogs can restore focus in the same batch that closed search.
+  // A fresh activation must restart debounce even if `open` ends up unchanged.
+  const activate = useCallback(() => {
+    if (controller.current?.signal.aborted) setActivation(value => value + 1)
+  }, [])
   const setInput = (value: string) => { reset(); setInputState(value) }
   const setComposing = (value: boolean) => { reset(); setComposingState(value) }
   const run = useCallback(async (q: string, page: number) => {
@@ -52,10 +58,10 @@ export function useGlobalSearch(open: boolean, adapter: SearchAdapter = searchAp
     if (!open || !valid || composing || !searchConfig.enabled) return
     const timer = window.setTimeout(() => { void run(query, 1) }, searchConfig.debounceMs)
     return () => { window.clearTimeout(timer); cancel() }
-  }, [query, input, open, valid, composing, run, cancel])
+  }, [query, input, open, valid, composing, run, cancel, activation])
   useEffect(() => cancel, [cancel])
   const allowed = open && valid && !composing && searchConfig.enabled
-  return { input, setInput, composing, setComposing, query, valid, reset, ...(open && !composing ? state : idle),
+  return { input, setInput, composing, setComposing, query, valid, reset, activate, ...(open && !composing ? state : idle),
     retry: () => { if (allowed) void run(query, failedPage.current) },
     loadMore: () => {
       const pagination = state.result?.pagination
