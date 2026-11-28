@@ -3,10 +3,10 @@ import { persist, createJSONStorage } from 'zustand/middleware'
 import { z } from 'zod'
 import type { AuthErrorCode, AuthState, LoginCredentials, RegisterCredentials, User } from '../types/auth.types'
 import { AUTH_ERROR_CODES, AUTH_MESSAGES } from '../constants/auth.constants'
-import { apiRequest, ApiError, unwrapAuthResponse } from '../../../api'
+import { apiRequest, ApiError, unwrapAuthResponse, refreshAccessToken } from '../../../api'
 import { isMockMode } from '../../../dataMode'
 import { wsService } from '../../../shared/services/websocket'
-import { apiSessionRevision, trackApiSession } from '../apiSession'
+import { apiSessionRevision, trackApiSession, subscribeApiSession } from '../apiSession'
 
 interface AuthSessionResponse {
   user: User
@@ -124,7 +124,10 @@ export const useAuthStore = create<AuthState>()(
 
       logout: async () => {
         wsService.disconnect()
-        let errorMessage: string | null = null
+        // End the local session before waiting for HTTP: pending refreshes and
+        // notification requests must become obsolete immediately.
+        set({ user: null, token: null, isAuthenticated: false, errorMessage: null, errorCode: null })
+        const endedSession = apiSessionRevision()
         try {
           await apiRequest<void>(
             '/api/auth/logout',
@@ -132,15 +135,10 @@ export const useAuthStore = create<AuthState>()(
             { refreshOnUnauthorized: false },
           )
         } catch {
-          errorMessage = 'Không thể xác nhận đăng xuất với máy chủ. Phiên đăng nhập đã được xóa trên thiết bị này.'
+          if (endedSession === apiSessionRevision()) {
+            set({ errorMessage: 'Không thể xác nhận đăng xuất với máy chủ. Phiên đăng nhập đã được xóa trên thiết bị này.' })
+          }
         }
-        set({
-          user: null,
-          token: null,
-          isAuthenticated: false,
-          errorMessage,
-          errorCode: null,
-        })
       },
 
       clearError: () => {
@@ -164,6 +162,21 @@ export const useAuthStore = create<AuthState>()(
 )
 
 trackApiSession(useAuthStore)
+subscribeApiSession(() => wsService.disconnect())
+
+wsService.setAuthFailureCallback(async () => {
+  const started = apiSessionRevision()
+  if (!useAuthStore.getState().isAuthenticated) return false
+  try {
+    const token = await refreshAccessToken(started)
+    if (started !== apiSessionRevision()) return false
+    if (token) return true
+  } catch {
+    if (started !== apiSessionRevision()) return false
+  }
+  useAuthStore.setState({ user: null, token: null, isAuthenticated: false })
+  return false
+})
 
 export function getApiAuthOptions() {
   const started = apiSessionRevision()

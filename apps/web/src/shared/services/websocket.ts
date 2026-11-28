@@ -25,9 +25,11 @@ export class WebSocketService {
   private activeRooms = new Set<string>()
   private isIntentionallyClosed = false
   private hasConnectedBefore = false
-  private onAuthFailure?: () => void
+  private onAuthFailure?: () => void | boolean | Promise<void | boolean>
+  private authRefreshInProgress = false
+  private generation = 0
 
-  public setAuthFailureCallback(cb: () => void) {
+  public setAuthFailureCallback(cb: () => void | boolean | Promise<void | boolean>) {
     this.onAuthFailure = cb
   }
 
@@ -43,6 +45,7 @@ export class WebSocketService {
   }
 
   public connect(customUrl?: string): void {
+    if (this.authRefreshInProgress) return
     this.isIntentionallyClosed = false
     if (
       this.socket &&
@@ -50,12 +53,19 @@ export class WebSocketService {
     ) {
       return
     }
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer)
+      this.reconnectTimer = null
+    }
+    const generation = ++this.generation
+    const isCurrent = () => generation === this.generation && !this.isIntentionallyClosed
 
     try {
       const url = customUrl || resolveWsUrl('/ws')
       this.socket = new WebSocket(url)
 
       this.socket.onopen = () => {
+        if (!isCurrent()) return
         const wasReconnection = this.hasConnectedBefore
         this.hasConnectedBefore = true
         this.reconnectAttempts = 0
@@ -79,6 +89,7 @@ export class WebSocketService {
       }
 
       this.socket.onmessage = (event: MessageEvent) => {
+        if (!isCurrent()) return
         try {
           const raw = typeof event.data === 'string' ? event.data : String(event.data)
           const message: WsServerMessage = JSON.parse(raw)
@@ -106,17 +117,31 @@ export class WebSocketService {
       }
 
       this.socket.onerror = (error) => {
+        if (!isCurrent()) return
         this.emit('connection:error', error)
       }
 
       this.socket.onclose = (event: CloseEvent) => {
+        if (!isCurrent()) return
+        if (this.authRefreshInProgress) return
         this.emit('connection:close', { code: event.code, reason: event.reason })
 
         // 4401 / 4001: Token không hợp lệ hoặc hết hạn
         if (event.code === 4401 || event.code === 4001) {
-          console.warn('[WebSocket] Token hết hạn, thử refresh...')
           if (this.onAuthFailure) {
-            this.onAuthFailure()
+            this.authRefreshInProgress = true
+            if (this.reconnectTimer) {
+              clearTimeout(this.reconnectTimer)
+              this.reconnectTimer = null
+            }
+            void Promise.resolve().then(() => isCurrent() ? this.onAuthFailure!() : false).then(recovered => {
+              if (!isCurrent()) return
+              this.authRefreshInProgress = false
+              if (recovered === true) this.connect()
+              else this.disconnect()
+            }).catch(() => {
+              if (isCurrent()) this.disconnect()
+            })
           }
           return
         }
@@ -137,6 +162,7 @@ export class WebSocketService {
   }
 
   public scheduleReconnect(): void {
+    if (this.isIntentionallyClosed || this.authRefreshInProgress) return
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer)
 
     // Exponential Backoff + Jitter (+-20%)
@@ -148,12 +174,15 @@ export class WebSocketService {
     this.reconnectAttempts++
 
     this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null
       this.connect()
     }, jitter)
   }
 
   public disconnect(): void {
     this.isIntentionallyClosed = true
+    this.generation++
+    this.authRefreshInProgress = false
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer)
       this.reconnectTimer = null

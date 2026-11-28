@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState, type ComponentProps } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState, type ComponentProps } from 'react'
 import FullCalendar from '@fullcalendar/react'
 import dayGridPlugin from '@fullcalendar/daygrid'
 import interactionPlugin from '@fullcalendar/interaction'
@@ -18,6 +18,11 @@ type FullCalendarProps = ComponentProps<typeof FullCalendar>
 type EventDropArg = Parameters<NonNullable<FullCalendarProps['eventDrop']>>[0]
 type DropArg = Parameters<NonNullable<FullCalendarProps['drop']>>[0]
 type EventClickArg = Parameters<NonNullable<FullCalendarProps['eventClick']>>[0]
+
+// FullCalendar rebuilds its date environment when the locales array changes.
+// A fresh array on every loading/events render retriggers datesSet and fetches.
+const CALENDAR_PLUGINS = [dayGridPlugin, interactionPlugin]
+const CALENDAR_LOCALES = [viLocale]
 
 export interface CalendarViewProps {
   boardId: string
@@ -55,7 +60,7 @@ function CalendarSession({ boardId, onCardClick }: CalendarViewProps) {
   } | null>(null)
 
   const board = useBoardStore(state => state.getBoardById(boardId))
-  const { openCard } = useContext(CardDetailsContext)
+  const { board: detailsBoard, openCard } = useContext(CardDetailsContext)
 
   const active = useRef(true)
   useEffect(() => {
@@ -74,9 +79,9 @@ function CalendarSession({ boardId, onCardClick }: CalendarViewProps) {
     return () => clearTimeout(timer)
   }, [lastReschedule, clearLastReschedule])
 
-  const handleDatesSet = (dateInfo: DatesSetArg) => {
+  const handleDatesSet = useCallback((dateInfo: DatesSetArg) => {
     void loadRange(dateInfo.start, dateInfo.end)
-  }
+  }, [loadRange])
 
   const handleEventDrop = async (info: EventDropArg) => {
     if (!info.event.start) return
@@ -134,8 +139,11 @@ function CalendarSession({ boardId, onCardClick }: CalendarViewProps) {
       onCardClick(cardId)
       return
     }
-    if (openCard) {
+    // The Board owner already renders its dialog. The default context opener
+    // is a no-op, so keep the local fallback for standalone Calendar usage.
+    if (detailsBoard?.id === boardId) {
       openCard(cardId)
+      return
     }
     const foundCard = board?.lists.flatMap(l => l.cards).find(c => c.id === cardId)
     if (foundCard) {
@@ -176,10 +184,10 @@ function CalendarSession({ boardId, onCardClick }: CalendarViewProps) {
         >
           <FullCalendar
             ref={calendarRef}
-            plugins={[dayGridPlugin, interactionPlugin]}
+            plugins={CALENDAR_PLUGINS}
             initialView="dayGridMonth"
             locale="vi"
-            locales={[viLocale]}
+            locales={CALENDAR_LOCALES}
             firstDay={1}
             eventTimeFormat={{ hour: '2-digit', minute: '2-digit', hour12: false }}
             headerToolbar={{

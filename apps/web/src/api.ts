@@ -55,7 +55,7 @@ export function unwrapAuthResponse(payload: unknown): unknown {
   return isRecord(payload) && 'data' in payload ? payload.data : payload
 }
 
-async function refreshAccessToken(session: number): Promise<string | null> {
+export async function refreshAccessToken(session: number): Promise<string | null> {
   let refreshRequest = refreshRequests.get(session)
   if (!refreshRequest) {
     refreshRequest = fetch(resolveApiUrl('/api/auth/refresh'), {

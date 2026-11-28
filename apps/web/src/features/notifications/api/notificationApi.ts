@@ -1,21 +1,12 @@
 import { apiRequest } from '../../../api'
 import { isMockMode } from '../../../dataMode'
-import { useAuthStore } from '../../auth/stores/useAuthStore'
+import { getApiAuthOptions } from '../../auth/stores/useAuthStore'
 import type {
   InAppNotificationDto,
   ListNotificationsParams,
   ListNotificationsResult,
   UnreadCountResult,
 } from '../types/notification.types'
-
-function getAuthOptions() {
-  const session = useAuthStore.getState()
-  return {
-    accessToken: session.token,
-    onAccessToken: (token: string) => useAuthStore.setState({ token }),
-    onUnauthorized: () => useAuthStore.getState().logout(),
-  }
-}
 
 let mockNotifications: InAppNotificationDto[] = [
   {
@@ -110,7 +101,7 @@ export const notificationApi = {
     const res = await apiRequest<{ data: ListNotificationsResult }>(
       `/api/notifications?${query.toString()}`,
       { method: 'GET' },
-      getAuthOptions()
+      getApiAuthOptions()
     )
     return res.data
   },
@@ -123,7 +114,7 @@ export const notificationApi = {
     const res = await apiRequest<{ data: UnreadCountResult }>(
       '/api/notifications/unread-count',
       { method: 'GET' },
-      getAuthOptions()
+      getApiAuthOptions()
     )
     return res.data.unreadCount
   },
@@ -142,7 +133,7 @@ export const notificationApi = {
     const res = await apiRequest<{ data: InAppNotificationDto }>(
       `/api/notifications/${id}/read`,
       { method: 'PATCH' },
-      getAuthOptions()
+      getApiAuthOptions()
     )
     return res.data
   },
@@ -164,7 +155,7 @@ export const notificationApi = {
     const res = await apiRequest<{ data: { updatedCount: number } }>(
       '/api/notifications/read-all',
       { method: 'PATCH' },
-      getAuthOptions()
+      getApiAuthOptions()
     )
     return res.data
   },

@@ -97,6 +97,67 @@
   cursor: grabbing;
 }
 
+@media (max-width: 639px) {
+  .calendar-main {
+    padding: 8px;
+  }
+
+  .calendar-main .fc-header-toolbar {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .calendar-main .fc-toolbar-chunk:nth-child(2) {
+    order: -1;
+    flex-basis: 100%;
+    text-align: center;
+  }
+
+  .calendar-main .fc-toolbar-title {
+    font-size: 1rem;
+  }
+
+  .calendar-main .fc-button {
+    padding: 6px 8px;
+    font-size: 0.75rem;
+  }
+
+  /* Keep time and status, then give the title the full narrow day cell. */
+  .calendar-main .fc-daygrid-dot-event {
+    display: grid;
+    grid-template-columns: 6px minmax(0, 1fr);
+    align-items: start;
+    column-gap: 2px;
+    margin-inline: 1px;
+    padding: 2px;
+    white-space: normal;
+  }
+
+  .calendar-main .fc-daygrid-event-dot {
+    margin: 4px 0 0;
+    border-width: 3px;
+  }
+
+  .calendar-main .fc-event-time {
+    margin: 0;
+    font-size: 0.625rem;
+    line-height: 1.3;
+    white-space: normal;
+  }
+
+  .calendar-main .fc-daygrid-event .fc-event-title {
+    min-width: 0;
+    font-size: 0.6875rem;
+    line-height: 1.35;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .calendar-main .fc-daygrid-dot-event .fc-event-title {
+    grid-column: 1 / -1;
+  }
+}
+
 .fc .fc-more-link {
   color: #3b82f6;
   font-size: 0.75rem;

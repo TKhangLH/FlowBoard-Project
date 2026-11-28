@@ -41,6 +41,7 @@ function DragSession({ board, controller, children }: BoardDragDropProps & { con
   const [activeId, setActiveId] = useState<string | null>(null)
   const [slot, setSlot] = useState<Slot | null>(null)
   const slotRef = useRef(slot)
+  const keyboardTarget = useRef<Slot | null>(null)
   const root = useRef<HTMLDivElement>(null)
   const pointer = useRef<{ x: number; y: number } | null>(null)
   const gestureCancelled = useRef(false)
@@ -55,7 +56,8 @@ function DragSession({ board, controller, children }: BoardDragDropProps & { con
   const chooseSlot = (next: Slot | null) => { slotRef.current = next; setSlot(next) }
   const clear = () => {
     if (suppressClickUntil.current) suppressClickUntil.current = Date.now() + 700
-    gestureCancelled.current = true; setActiveId(null); chooseSlot(null); pointer.current = null
+    gestureCancelled.current = true; keyboardTarget.current = null
+    setActiveId(null); chooseSlot(null); pointer.current = null
   }
 
   useEffect(() => {
@@ -76,8 +78,8 @@ function DragSession({ board, controller, children }: BoardDragDropProps & { con
   const keyboardCoordinates: KeyboardCoordinateGetter = (event, { currentCoordinates, context }) => {
     if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code)) return
     event.preventDefault()
-    const current = slotRef.current
-    if (!current || !context.collisionRect) return
+    const current = keyboardTarget.current
+    if (!current) return
     let listIndex = board.lists.findIndex(list => list.id === current.listId)
     let index = current.index
     if (event.code === 'ArrowLeft') listIndex--
@@ -85,14 +87,19 @@ function DragSession({ board, controller, children }: BoardDragDropProps & { con
     const list = board.lists[listIndex]
     if (!list) return
     // A sensor retains its activation callback: use the sensor's active ID, not render state.
-    const cards = cardElements(list.id, String(context.active?.id))
+    const cards = list.cards.filter(card => card.id !== String(context.active?.id))
     if (event.code === 'ArrowUp') index--
     if (event.code === 'ArrowDown') index++
     index = Math.max(0, Math.min(index, cards.length))
+    // Keyboard intent is logical, not the collision rect during smooth scroll.
+    // Commit it synchronously so a following drop or arrow cannot use an old slot.
+    keyboardTarget.current = { listId: list.id, index }
+    chooseSlot(keyboardTarget.current)
     const region = listElements().find(element => element.dataset.cardList === list.id)?.getBoundingClientRect()
-    if (!region) return
-    const before = cards[index]?.getBoundingClientRect()
-    const last = cards.at(-1)?.getBoundingClientRect()
+    if (!region || !context.collisionRect) return
+    const elements = cardElements(list.id, String(context.active?.id))
+    const before = elements[index]?.getBoundingClientRect()
+    const last = elements.at(-1)?.getBoundingClientRect()
     const y = before ? before.top + 1 : last ? last.bottom + 5 : region.top + region.height / 2
     const x = region.left + region.width / 2
     return { x: currentCoordinates.x + x - (context.collisionRect.left + context.collisionRect.width / 2),
@@ -107,7 +114,9 @@ function DragSession({ board, controller, children }: BoardDragDropProps & { con
     return args.pointerCoordinates ? pointerWithin({ ...args, droppableContainers }) : rectIntersection({ ...args, droppableContainers })
   }
   const locate = (event: DragMoveEvent) => {
-    if (gestureCancelled.current || cancelled || !event.over) { chooseSlot(null); return }
+    if (gestureCancelled.current || cancelled) { chooseSlot(null); return }
+    if (keyboardTarget.current) return
+    if (!event.over) { chooseSlot(null); return }
     const listId = event.over.data.current?.listId as string | undefined
     if (!listId) { chooseSlot(null); return }
     const rect = event.active.rect.current.translated
@@ -152,13 +161,15 @@ function DragSession({ board, controller, children }: BoardDragDropProps & { con
           suppressClickUntil.current = Infinity
           setDragOrder(boardOrder)
           setActiveId(cardId)
-          chooseSlot({ listId: source.id, index: source.cards.findIndex(card => card.id === cardId) })
+          const initialSlot = { listId: source.id, index: source.cards.findIndex(card => card.id === cardId) }
+          keyboardTarget.current = event.activatorEvent instanceof KeyboardEvent ? initialSlot : null
+          chooseSlot(initialSlot)
         }}
         onDragMove={locate} onDragOver={locate} onDragCancel={clear}
         onDragEnd={event => {
-          const target = slotRef.current
-          const intent = !gestureCancelled.current && !cancelled && event.over && target ? intentAt(board, String(event.active.id), target.listId, target.index) : null
           const keyboard = event.activatorEvent instanceof KeyboardEvent
+          const target = keyboard ? keyboardTarget.current : slotRef.current
+          const intent = !gestureCancelled.current && !cancelled && (keyboard || event.over) && target ? intentAt(board, String(event.active.id), target.listId, target.index) : null
           const focused = document.activeElement
           clear()
           // The keyboard sensor can finish during document capture, before the

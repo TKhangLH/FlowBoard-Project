@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { notificationApi } from '../api/notificationApi'
+import { apiSessionRevision, subscribeApiSession } from '../../auth/apiSession'
 import type { InAppNotificationDto } from '../types/notification.types'
 
 interface NotificationState {
@@ -111,6 +112,7 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
   },
 
   markAsRead: async (id: string) => {
+    const session = apiSessionRevision()
     const { notifications, unreadCount, filter, total, hasMore } = get()
     const target = notifications.find((n) => n.id === id)
 
@@ -123,6 +125,7 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
     try {
       await notificationApi.markAsRead(id)
     } catch (err) {
+      if (session !== apiSessionRevision()) return
       console.error('Lỗi khi đánh dấu thông báo đã đọc:', err)
       if (get().filter === filter && get().notifications === optimisticNotifications) {
         set({ notifications, unreadCount, total, hasMore })
@@ -133,12 +136,14 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
   },
 
   markAllAsRead: async () => {
+    const session = apiSessionRevision()
     if (get().unreadCount === 0) return
     get().handleNotificationReadAll(0)
 
     try {
       await notificationApi.markAllAsRead()
     } catch (err) {
+      if (session !== apiSessionRevision()) return
       console.error('Lỗi khi đánh dấu tất cả đã đọc:', err)
       // Re-fetch nếu lỗi
       void get().fetchNotifications(true)
@@ -245,3 +250,14 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
     }))
   },
 }))
+
+// Token rotation through publishApiAccessToken and same-user metadata updates
+// preserve this revision. Logout/account replacement invalidates every request.
+subscribeApiSession(() => {
+  listRequestId++
+  countRequestId++
+  useNotificationStore.setState({
+    notifications: [], unreadCount: 0, total: 0, hasMore: false,
+    isLoading: false, error: null, filter: 'all', minimumRevisions: new Map(),
+  })
+})

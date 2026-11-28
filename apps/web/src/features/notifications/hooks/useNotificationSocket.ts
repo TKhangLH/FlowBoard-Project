@@ -1,7 +1,6 @@
 import { useEffect } from 'react'
 import { wsService } from '../../../shared/services/websocket'
 import { isMockMode } from '../../../dataMode'
-import { useAuthStore } from '../../auth/stores/useAuthStore'
 import { useNotificationStore } from '../stores/useNotificationStore'
 import type { InAppNotificationDto } from '../types/notification.types'
 
@@ -74,24 +73,12 @@ export function useNotificationSocket(enabled = true, listVisible = false) {
       }
     })
 
-    const unsubAuthFail = wsService.on<{ code: number }>('connection:close', (data) => {
-      if (data?.code === 4401 || data?.code === 4001) {
-        // Token hết hạn → refresh rồi reconnect sau 1s nếu người dùng vẫn đăng nhập
-        setTimeout(() => {
-          if (useAuthStore.getState().isAuthenticated) {
-            wsService.connect()
-          }
-        }, 1000)
-      }
-    })
-
     return () => {
       unsubNew()
       unsubRead()
       unsubReadAll()
       unsubChanged()
       unsubReconnected()
-      unsubAuthFail()
     }
   }, [enabled, listVisible])
 }
