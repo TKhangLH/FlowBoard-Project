@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { apiRequest } from '../../../api'
+import { apiRequest, refreshAccessToken } from '../../../api'
 import * as dataMode from '../../../dataMode'
+import { apiSessionRevision } from '../apiSession'
 import { useAuthStore } from './useAuthStore'
 
 const user = { id: 'synthetic-user', email: 'qa042@example.invalid', name: 'Synthetic QA', isEmailVerified: true }
@@ -57,6 +58,44 @@ describe('auth response compatibility', () => {
 
     expect(disconnectSpy).toHaveBeenCalled()
     expect(useAuthStore.getState()).toMatchObject({ user: null, token: null, isAuthenticated: false })
+  })
+
+  it.each([204, 503])('chờ logout HTTP %i trước khi gửi đăng nhập mới', async status => {
+    useAuthStore.setState({ user, token: session.accessToken, isAuthenticated: true })
+    const newSession = { user: { ...user, id: 'synthetic-user-b' }, accessToken: 'synthetic-access-b' }
+    let finishLogout!: (response: Response) => void
+    fetchMock.mockReturnValueOnce(new Promise(resolve => { finishLogout = resolve }))
+      .mockResolvedValueOnce(json(newSession))
+
+    const logout = useAuthStore.getState().logout()
+    const login = useAuthStore.getState().login({ email: user.email, password: 'Synthetic-Only42!' })
+    expect(useAuthStore.getState().isAuthenticated).toBe(false)
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/auth/logout'])
+
+    finishLogout(new Response(null, { status }))
+    await logout
+    await expect(login).resolves.toBe(true)
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/auth/logout', '/api/auth/login'])
+    expect(useAuthStore.getState()).toMatchObject({ user: newSession.user, token: newSession.accessToken, errorMessage: null })
+  })
+
+  it('hoàn tất refresh đang chạy trước khi gửi logout và đăng nhập mới', async () => {
+    useAuthStore.setState({ user, token: session.accessToken, isAuthenticated: true })
+    let finishRefresh!: (response: Response) => void
+    fetchMock.mockReturnValueOnce(new Promise(resolve => { finishRefresh = resolve }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(json(session))
+
+    const refresh = refreshAccessToken(apiSessionRevision())
+    const logout = useAuthStore.getState().logout()
+    const login = useAuthStore.getState().login({ email: user.email, password: 'Synthetic-Only42!' })
+    expect(useAuthStore.getState().isAuthenticated).toBe(false)
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/auth/refresh'])
+
+    finishRefresh(json({ accessToken: 'synthetic-stale-refresh' }))
+    await Promise.all([refresh, logout, login])
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/auth/refresh', '/api/auth/logout', '/api/auth/login'])
+    expect(useAuthStore.getState()).toMatchObject({ user, token: session.accessToken, isAuthenticated: true })
   })
 
   it('xóa phiên ngay và gửi logout dù Firebase chưa phản hồi', async () => {

@@ -1,4 +1,17 @@
 import { resolveWsUrl } from '../utils/wsUrl'
+import { currentApiAccessToken } from '../../features/auth/apiSession'
+
+function isAccessTokenExpiring(): boolean {
+  const payload = currentApiAccessToken()?.split('.')[1]
+  if (!payload) return false
+  try {
+    const claims: { exp?: unknown } | null = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')))
+    // Allow time for the handshake. The gateway still verifies the token.
+    return typeof claims?.exp === 'number' && claims.exp * 1000 <= Date.now() + 5000
+  } catch {
+    return false
+  }
+}
 
 export type WsEventHandler<T = unknown> = (payload: T) => void
 
@@ -59,6 +72,12 @@ export class WebSocketService {
     }
     const generation = ++this.generation
     const isCurrent = () => generation === this.generation && !this.isIntentionallyClosed
+
+    // Browsers don't expose HTTP 401 from a rejected WebSocket handshake.
+    if (!customUrl && this.onAuthFailure && isAccessTokenExpiring()) {
+      this.recoverAuthentication(isCurrent)
+      return
+    }
 
     try {
       const url = customUrl || resolveWsUrl('/ws')
@@ -128,21 +147,7 @@ export class WebSocketService {
 
         // 4401 / 4001: Token không hợp lệ hoặc hết hạn
         if (event.code === 4401 || event.code === 4001) {
-          if (this.onAuthFailure) {
-            this.authRefreshInProgress = true
-            if (this.reconnectTimer) {
-              clearTimeout(this.reconnectTimer)
-              this.reconnectTimer = null
-            }
-            void Promise.resolve().then(() => isCurrent() ? this.onAuthFailure!() : false).then(recovered => {
-              if (!isCurrent()) return
-              this.authRefreshInProgress = false
-              if (recovered === true) this.connect()
-              else this.disconnect()
-            }).catch(() => {
-              if (isCurrent()) this.disconnect()
-            })
-          }
+          this.recoverAuthentication(isCurrent)
           return
         }
 
@@ -159,6 +164,24 @@ export class WebSocketService {
     } catch {
       this.scheduleReconnect()
     }
+  }
+
+  private recoverAuthentication(isCurrent: () => boolean): void {
+    const refresh = this.onAuthFailure
+    if (!refresh || !isCurrent()) return
+    this.authRefreshInProgress = true
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer)
+      this.reconnectTimer = null
+    }
+    void Promise.resolve().then(() => isCurrent() ? refresh() : false).then(recovered => {
+      if (!isCurrent()) return
+      this.authRefreshInProgress = false
+      if (recovered === true && !isAccessTokenExpiring()) this.connect()
+      else this.disconnect()
+    }).catch(() => {
+      if (isCurrent()) this.disconnect()
+    })
   }
 
   public scheduleReconnect(): void {

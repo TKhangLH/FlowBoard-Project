@@ -127,3 +127,45 @@ test('expired socket refreshes once, rejoins Board and delivers notifications; l
   await snapshot(page, 'notification-B')
   expect(fixture.state.unexpected).toEqual([])
 })
+
+test('a delayed logout cannot clear the next login refresh cookie', async ({ page, context }, info) => {
+  const fixture = await releaseFixture(page, info.project.use.colorScheme ?? 'light')
+  await fixture.openBoard()
+  const origin = new URL(page.url()).origin
+  await context.addCookies([{ name: 'refresh_token', value: 'synthetic-refresh-a', url: origin, httpOnly: true }])
+
+  let releaseLogout!: () => void
+  const logoutGate = new Promise<void>(resolve => { releaseLogout = resolve })
+  const requests: string[] = []
+  await page.route('**/api/auth/logout', async route => {
+    requests.push('logout')
+    await logoutGate
+    await route.fulfill({ status: 204, headers: { 'Set-Cookie': 'refresh_token=; Path=/; Max-Age=0; HttpOnly' } })
+  })
+  await page.route('**/api/auth/login', async route => {
+    requests.push('login')
+    fixture.state.account = 'B'
+    await route.fulfill({
+      headers: { 'Set-Cookie': 'refresh_token=synthetic-refresh-b; Path=/; HttpOnly' },
+      json: { user: { id: 'B', email: 'B@example.invalid', name: 'Synthetic B', isEmailVerified: true }, accessToken: 'synthetic-B' },
+    })
+  })
+
+  try {
+    await page.getByTitle('Đăng xuất khỏi hệ thống').click()
+    await expect.poll(() => requests).toEqual(['logout'])
+    await page.getByLabel('Email', { exact: true }).fill('B@example.invalid')
+    await page.getByLabel('Mật khẩu', { exact: true }).fill('Synthetic-Only34!')
+    await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Đang đăng nhập...' })).toBeDisabled()
+    expect(requests).toEqual(['logout'])
+  } finally {
+    releaseLogout()
+  }
+
+  await expect(page.getByRole('button', { name: 'Xem hồ sơ cá nhân', exact: true })).toBeVisible()
+  expect(requests).toEqual(['logout', 'login'])
+  expect(await context.cookies(origin)).toEqual(expect.arrayContaining([
+    expect.objectContaining({ name: 'refresh_token', value: 'synthetic-refresh-b', httpOnly: true }),
+  ]))
+})

@@ -66,6 +66,29 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+it.each([-1, 2])('refreshes a JWT expiring in %s seconds before opening a WebSocket', async secondsUntilExpiry => {
+  const expiresAt = Math.floor(Date.now() / 1000) + secondsUntilExpiry
+  const oldToken = `synthetic.${btoa(JSON.stringify({ exp: expiresAt })).replace(/=+$/, '')}.signature`
+  useAuthStore.setState({ token: oldToken })
+  const refresh = deferred<Response>()
+  fetchMock.mockReturnValueOnce(refresh.promise)
+
+  wsService.connect()
+  wsService.joinBoard('synthetic-board')
+  await vi.advanceTimersByTimeAsync(0)
+  window.dispatchEvent(new Event('online'))
+  wsService.connect()
+  expect(Socket.instances).toHaveLength(0)
+  expect(fetchMock.mock.calls.map(([path]) => path)).toEqual(['/api/auth/refresh'])
+
+  refresh.resolve(json({ accessToken: 'synthetic-fresh-jwt' }))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(Socket.instances).toHaveLength(1)
+  expect(new URL(Socket.instances[0].url).searchParams.get('token')).toBe('synthetic-fresh-jwt')
+  Socket.instances[0].open()
+  expect(Socket.instances[0].sent).toContain(JSON.stringify({ type: 'join_board', boardId: 'synthetic-board' }))
+})
+
 it.each([4401, 4001])('refreshes once for close %s with multiple subscribers, then rejoins and resyncs', async code => {
   const refresh = deferred<Response>()
   fetchMock.mockReturnValueOnce(refresh.promise)
