@@ -118,6 +118,8 @@ export async function cardRoutes(app: FastifyInstance, { service, activityServic
         ? (hasSortBy
           ? 'Đã xảy ra lỗi trong quá trình sắp xếp. Vui lòng thử lại sau.'
           : 'Đã xảy ra lỗi khi tải danh sách thẻ. Vui lòng thử lại sau.')
+        : request.method === 'DELETE'
+        ? 'Không thể xóa thẻ. Vui lòng thử lại sau.'
         : isArchive
         ? 'Đã xảy ra lỗi trong quá trình lưu trữ. Vui lòng thử lại sau.'
         : isMove
@@ -507,6 +509,21 @@ export async function cardRoutes(app: FastifyInstance, { service, activityServic
 
     return reply.code(200).send({ data: dto });
   }
+
+  app.delete('/api/cards/:id', async (request, reply) => {
+    const params = cardIdParamSchema.safeParse(request.params);
+    if (!params.success) throw new CardCreateError(400, 'VALIDATION_ERROR', 'Mã thẻ không hợp lệ.');
+    const cardId = params.data.id;
+    const boardId = await service.deleteArchived({ userId: request.userId! }, cardId);
+    boardRealtime?.publish({
+      type: 'card:deleted',
+      boardId,
+      actorUserId: request.userId!,
+      clientId: extractClientId(request.headers),
+      payload: { cardId },
+    });
+    return reply.code(200).send({ data: { id: cardId, deleted: true } });
+  });
 
   app.patch('/api/cards/:id/archive', async (request, reply) => handleCardArchive(request, reply, true));
   app.patch('/api/cards/:id/restore', async (request, reply) => handleCardArchive(request, reply, false));

@@ -16,6 +16,8 @@ import type { EmailNotificationService } from './email-notifications/contracts.j
 import { emailNotificationRoutes } from './email-notifications/routes.js';
 import type { InAppNotificationService } from './notifications/contracts.js';
 import { notificationRoutes } from './notifications/routes.js';
+import type { PushNotificationService } from './push/contracts.js';
+import { pushInstallationRoutes } from './push/routes.js';
 import { createPasswords } from './password.js';
 import type { Passwords } from './password.js';
 import type { Repository, WorkspaceRepository } from './repository.js';
@@ -111,6 +113,7 @@ export async function buildApp(options: {
   emailVerificationRepo?: EmailVerificationRepository;
   emailNotificationService?: EmailNotificationService;
   inAppNotificationService?: InAppNotificationService;
+  pushNotificationService?: PushNotificationService;
   boardRealtime?: BoardRealtimeHub;
   workspaceRepo?: WorkspaceRepository;
   boardRepo?: BoardRepository;
@@ -284,6 +287,9 @@ export async function buildApp(options: {
 
   if (options.inAppNotificationService) {
     app.register(notificationRoutes, { service: options.inAppNotificationService });
+  }
+  if (options.pushNotificationService) {
+    app.register(pushInstallationRoutes, { service: options.pushNotificationService });
   }
   if (options.boardViewConfigRepo) {
     app.register(boardViewsRoutes, { repo: options.boardViewConfigRepo });

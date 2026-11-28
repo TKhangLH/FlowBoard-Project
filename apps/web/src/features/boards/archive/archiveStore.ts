@@ -3,7 +3,7 @@ import { ApiError } from '../../../api'
 import { canBoard, normalizeBoardRole } from '../../board-permissions'
 import { useBoardStore } from '../stores/useBoardStore'
 import { getTableSessionRevision, subscribeTableSession } from '../table/tableApi'
-import { patchArchived, readActiveBoard, readArchived, type ArchivedItems } from './archiveApi'
+import { deleteArchivedCard, patchArchived, readActiveBoard, readArchived, type ArchivedItems } from './archiveApi'
 import { coverReadRevision, preserveNewerCovers } from '../attachments/attachmentCoverState'
 
 export interface ArchiveState {
@@ -20,6 +20,7 @@ interface ArchiveStore {
   boards: Record<string, ArchiveState>
   refresh: (boardId: string) => Promise<void>
   mutate: (boardId: string, kind: 'card' | 'list', id: string, archived: boolean) => Promise<void>
+  deleteCard: (boardId: string, cardId: string) => Promise<void>
 }
 const versions = new Map<string, number>()
 const forbidden = 'Bạn không có quyền thực hiện thao tác này.'
@@ -47,6 +48,30 @@ export const useArchiveStore = create<ArchiveStore>((set, get) => {
         update(boardId, { loading: false, error: error instanceof ApiError && error.status === 403 ? forbidden
           : 'Không thể làm mới dữ liệu Board và mục đã lưu trữ. Vui lòng thử lại bước đọc dữ liệu.' })
       }
+    },
+    deleteCard: async (boardId, cardId) => {
+      const state = get().boards[boardId] ?? initial
+      if (state.pending || state.loading || state.needsRefresh) throw new Error('Dữ liệu đang được cập nhật. Vui lòng thử lại.')
+      const role = normalizeBoardRole(useBoardStore.getState().getBoardById(boardId)?.role)
+      if (!canBoard(role, 'card:delete')) throw new Error(forbidden)
+      if (!state.data?.cards.some(card => card.id === cardId && card.isArchived)) {
+        throw new Error('Hãy lưu trữ thẻ trước khi xóa vĩnh viễn.')
+      }
+      const session = getTableSessionRevision()
+      update(boardId, { pending: true, error: null })
+      try {
+        await deleteArchivedCard(cardId)
+      } catch (error) {
+        if (session === getTableSessionRevision()) update(boardId, { pending: false })
+        throw error
+      }
+      if (session !== getTableSessionRevision()) return
+      update(boardId, {
+        data: { ...state.data, cards: state.data.cards.filter(card => card.id !== cardId) },
+        pending: false,
+        needsRefresh: true,
+      })
+      void get().refresh(boardId)
     },
     mutate: async (boardId, kind, id, archived) => {
       const state = get().boards[boardId] ?? initial

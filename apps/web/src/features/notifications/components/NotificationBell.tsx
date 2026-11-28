@@ -3,6 +3,7 @@ import { Bell } from 'lucide-react'
 import { useNotificationStore } from '../stores/useNotificationStore'
 import { useNotificationSocket } from '../hooks/useNotificationSocket'
 import { NotificationPopover } from './NotificationPopover'
+import { usePushNotifications } from '../hooks/usePushNotifications'
 
 interface NotificationBellProps {
   onNavigateToNotifications?: () => void
@@ -12,6 +13,7 @@ export function NotificationBell({ onNavigateToNotifications }: NotificationBell
   const [isOpen, setIsOpen] = useState(false)
   const unreadCount = useNotificationStore((state) => state.unreadCount)
   const fetchUnreadCount = useNotificationStore((state) => state.fetchUnreadCount)
+  const pushNotifications = usePushNotifications()
 
   // Kết nối socket tự động để nhận notification realtime
   useNotificationSocket(true, isOpen)
@@ -61,6 +63,7 @@ export function NotificationBell({ onNavigateToNotifications }: NotificationBell
         isOpen={isOpen}
         onClose={() => setIsOpen(false)}
         onViewAll={handleViewAll}
+        pushNotifications={pushNotifications}
       />
     </div>
   )

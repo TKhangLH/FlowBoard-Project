@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuthStore } from '../../auth/stores/useAuthStore'
 import { KanbanBoard } from '../components/KanbanBoard'
+import { KanbanCard } from '../components/KanbanCard'
 import { useBoardStore } from '../stores/useBoardStore'
 import type { Board, BoardList } from '../types/board.types'
 import { useArchiveStore } from './archiveStore'
@@ -91,8 +92,12 @@ function failure(status: number, code: string) {
 }
 
 let active: ReturnType<typeof activePayload>
-let archived: ReturnType<typeof archivedPayload>
+let archived: { data: {
+  lists: ReturnType<typeof archivedPayload>['data']['lists']
+  cards: (Omit<ReturnType<typeof archivedPayload>['data']['cards'][number], 'isArchived'> & { isArchived?: boolean })[]
+} }
 let patch: (path: string, init: RequestInit) => Promise<Response>
+let remove: (path: string) => Promise<Response>
 let read: ((path: string) => Promise<Response>) | undefined
 const fetcher = vi.fn<(path: string, init: RequestInit) => Promise<Response>>()
 const savedShowModal = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'showModal')
@@ -108,8 +113,10 @@ beforeEach(() => {
   archived = noArchived()
   read = undefined
   patch = async path => { throw new Error(`Unexpected test PATCH: ${path}`) }
+  remove = async path => { throw new Error(`Unexpected test DELETE: ${path}`) }
   fetcher.mockReset().mockImplementation(async (path, init) => {
     if (init.method === 'PATCH') return patch(path, init)
+    if (init.method === 'DELETE') return remove(path)
     if (init.method !== 'GET') throw new Error(`Unexpected test method: ${init.method}`)
     if (read) return read(path)
     const url = new URL(path, 'http://localhost')
@@ -166,6 +173,64 @@ function prepareRestore(kind: Kind) {
   active = activePayload(withoutArchived(board(), kind))
   useBoardStore.setState({ boards: [withoutArchived(board(), kind)] })
 }
+
+describe('Kanban archive and permanent card deletion', () => {
+  it('archives from the card menu, then deletes only after explicit confirmation', async () => {
+    const originalBoard = board()
+    const target = originalBoard.lists[0].cards[1]
+    patch = async () => {
+      archived = archivedPayload(originalBoard, 'card')
+      active = activePayload(withoutArchived(originalBoard, 'card'))
+      return Response.json(patchPayload('card', true))
+    }
+    remove = async path => {
+      expect(path).toBe(`/api/cards/${cardId}`)
+      archived = noArchived()
+      return Response.json({ data: { id: cardId, deleted: true } })
+    }
+    await mount()
+    const kanban = render(<ol><KanbanCard card={target} boardId={boardId} canUpdate /></ol>)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Thao tác thẻ Target' }))
+    const menu = screen.getByRole('dialog', { name: 'Thao tác với thẻ' })
+    expect(within(menu).queryByRole('button', { name: /xóa vĩnh viễn/i })).toBeNull()
+    fireEvent.click(within(menu).getByRole('button', { name: 'Lưu trữ thẻ' }))
+    await waitFor(() => expect(currentBoard().lists[0].cards.some(card => card.id === cardId)).toBe(false))
+    expect(patches()[0][0]).toBe(`/api/cards/${cardId}/archive`)
+    kanban.unmount()
+
+    const catalog = await openArchived()
+    const deleteButton = within(catalog).getByRole('button', { name: 'Xóa vĩnh viễn thẻ Target' })
+    fireEvent.click(deleteButton)
+    const confirmation = () => screen.getByRole('dialog', { name: 'Xóa vĩnh viễn thẻ' })
+    fireEvent.click(within(confirmation()).getByRole('button', { name: 'Hủy' }))
+    expect(fetcher.mock.calls.some(([, init]) => init.method === 'DELETE')).toBe(false)
+
+    fireEvent.click(deleteButton)
+    fireEvent.click(within(confirmation()).getByRole('button', { name: 'Xác nhận xóa' }))
+    await waitFor(() => expect(within(catalog).queryByText('Target')).toBeNull())
+    expect(fetcher.mock.calls.filter(([, init]) => init.method === 'DELETE')).toHaveLength(1)
+  })
+
+  it('does not offer deletion for a card that is only visible because its list is archived', async () => {
+    prepareRestore('list')
+    archived.data.cards = archived.data.cards.map((card, index) => ({ ...card, isArchived: index === 0 ? false : undefined }))
+    await mount()
+    const catalog = await openArchived()
+    expect(within(catalog).getByText('Target')).toBeTruthy()
+    expect(within(catalog).queryByRole('button', { name: 'Xóa vĩnh viễn thẻ Target' })).toBeNull()
+    expect(within(catalog).queryByRole('button', { name: 'Xóa vĩnh viễn thẻ Before' })).toBeNull()
+  })
+
+  it('offers deletion for an archived card in an active list when the catalog omits its archive flag', async () => {
+    prepareRestore('card')
+    archived.data.cards = archived.data.cards.map(card => ({ ...card, isArchived: undefined }))
+    await mount()
+    const catalog = await openArchived()
+    const deleteButton = within(catalog).getByRole<HTMLButtonElement>('button', { name: 'Xóa vĩnh viễn thẻ Target' })
+    expect(deleteButton.disabled).toBe(false)
+  })
+})
 
 describe('PBI-035 pending and failed writes', () => {
   it.each([
