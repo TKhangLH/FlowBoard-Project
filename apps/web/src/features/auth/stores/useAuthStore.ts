@@ -3,10 +3,10 @@ import { persist, createJSONStorage } from 'zustand/middleware'
 import { z } from 'zod'
 import type { AuthErrorCode, AuthState, LoginCredentials, RegisterCredentials, User } from '../types/auth.types'
 import { AUTH_ERROR_CODES, AUTH_MESSAGES } from '../constants/auth.constants'
-import { apiRequest, ApiError, unwrapAuthResponse } from '../../../api'
+import { apiRequest, ApiError, unwrapAuthResponse, refreshAccessToken } from '../../../api'
 import { isMockMode } from '../../../dataMode'
 import { wsService } from '../../../shared/services/websocket'
-import { apiSessionRevision, trackApiSession } from '../apiSession'
+import { apiSessionRevision, trackApiSession, subscribeApiSession } from '../apiSession'
 
 interface AuthSessionResponse {
   user: User
@@ -124,22 +124,24 @@ export const useAuthStore = create<AuthState>()(
 
       logout: async () => {
         wsService.disconnect()
-        const activeSession = get()
+        const { token } = get()
         const pushFid = localStorage.getItem('flowboard-firebase-push-fid')
-        if (pushFid && activeSession.token) {
-          try {
-            await apiRequest('/api/push/installations', {
+        localStorage.removeItem('flowboard-firebase-push-fid')
+        localStorage.removeItem('flowboard-firebase-push-enabled')
+
+        // Invalidate pending refresh and notification work before starting network cleanup.
+        set({ user: null, token: null, isAuthenticated: false, errorMessage: null, errorCode: null })
+        const endedSession = apiSessionRevision()
+
+        const removePushInstallation = pushFid && token
+          ? apiRequest<void>('/api/push/installations', {
               method: 'DELETE',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ fid: pushFid }),
-            }, { accessToken: activeSession.token, refreshOnUnauthorized: false })
-            localStorage.removeItem('flowboard-firebase-push-fid')
-            localStorage.removeItem('flowboard-firebase-push-enabled')
-          } catch {
-            // Logging out must still work if the push-installation endpoint is unavailable.
-          }
-        }
-        let errorMessage: string | null = null
+            }, { accessToken: token, refreshOnUnauthorized: false }).catch(() => {
+              // Push cleanup is best effort and cannot block the logout request.
+            })
+          : undefined
         try {
           await apiRequest<void>(
             '/api/auth/logout',
@@ -147,15 +149,11 @@ export const useAuthStore = create<AuthState>()(
             { refreshOnUnauthorized: false },
           )
         } catch {
-          errorMessage = 'Không thể xác nhận đăng xuất với máy chủ. Phiên đăng nhập đã được xóa trên thiết bị này.'
+          if (endedSession === apiSessionRevision()) {
+            set({ errorMessage: 'Không thể xác nhận đăng xuất với máy chủ. Phiên đăng nhập đã được xóa trên thiết bị này.' })
+          }
         }
-        set({
-          user: null,
-          token: null,
-          isAuthenticated: false,
-          errorMessage,
-          errorCode: null,
-        })
+        await removePushInstallation
       },
 
       clearError: () => {
@@ -179,6 +177,21 @@ export const useAuthStore = create<AuthState>()(
 )
 
 trackApiSession(useAuthStore)
+subscribeApiSession(() => wsService.disconnect())
+
+wsService.setAuthFailureCallback(async () => {
+  const started = apiSessionRevision()
+  if (!useAuthStore.getState().isAuthenticated) return false
+  try {
+    const token = await refreshAccessToken(started)
+    if (started !== apiSessionRevision()) return false
+    if (token) return true
+  } catch {
+    if (started !== apiSessionRevision()) return false
+  }
+  useAuthStore.setState({ user: null, token: null, isAuthenticated: false })
+  return false
+})
 
 export function getApiAuthOptions() {
   const started = apiSessionRevision()
