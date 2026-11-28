@@ -60,5 +60,6 @@ export function compareCounts(expected: Counts, actual: Partial<Counts>) {
 }
 export function safeReport(status: 'FAIL' | 'BLOCKED', error: unknown) {
   const code = error instanceof BackupError && /^[A-Z0-9_]+$/.test(error.code) ? error.code : 'INTERNAL';
-  return { status, code, ...(error instanceof PostgresCommandError ? { postgresError: error.postgresError } : {}) };
+  if (!(error instanceof PostgresCommandError)) return { status, code };
+  return { status, code, postgresError: error.postgresError, ...(error.missingRole ? { missingRole: error.missingRole } : {}) };
 }

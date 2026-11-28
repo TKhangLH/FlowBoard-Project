@@ -76,4 +76,8 @@ it('accepts only a fixed PostgreSQL category associated with a restore command f
   expect(readRestoreEvidence(JSON.stringify({ ...diagnostic, stderr: 'synthetic-secret' }), source)).toEqual(diagnostic);
   expect(readRestoreEvidence(JSON.stringify({ ...diagnostic, postgresError: 'synthetic-secret' }), source)).toBeUndefined();
   expect(readRestoreEvidence(JSON.stringify({ ...diagnostic, code: 'NO_BACKUP' }), source)).toBeUndefined();
+  const publicRole = { ...diagnostic, missingRole: 'authenticated' };
+  expect(readRestoreEvidence(JSON.stringify(publicRole), source)).toEqual(publicRole);
+  expect(readRestoreEvidence(JSON.stringify({ ...publicRole, missingRole: 'synthetic-private-role' }), source)).toBeUndefined();
+  expect(readRestoreEvidence(JSON.stringify({ ...publicRole, postgresError: 'MISSING_OBJECT' }), source)).toBeUndefined();
 });

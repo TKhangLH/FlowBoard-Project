@@ -28,7 +28,7 @@ export class PostgresRestore {
         args, { env: this.env, windowsHide: true, timeout, maxBuffer: 16 * 1024 * 1024 })).stdout;
     } catch (error) { throw new PostgresCommandError(error); }
   }
-  async inspect(path: string) {
+  async validateArchive(path: string) {
     const list = await this.command('pg_restore', ['--list', path], 60000);
     const source = /Dumped from database version: (\d+)\./.exec(list);
     const dumper = /Dumped by pg_dump version: (\d+)\./.exec(list);
@@ -52,6 +52,9 @@ export class PostgresRestore {
         throw new BackupError('VAULT_NOT_CONFIGURED');
       }
     }
+  }
+  async inspect(path: string) {
+    await this.validateArchive(path);
     const output = join(dirname(path), 'snapshot.sql');
     await this.command('pg_restore', ['--data-only', '--schema=public', ...tables.map(table => `--table=${table}`),
       '--file', output, path]);
@@ -87,6 +90,11 @@ export class PostgresRestore {
   async restore(path: string) {
     await this.guard();
     await this.command('pg_restore', ['-w', '--dbname', this.url.pathname.slice(1), '--single-transaction', '--exit-on-error', '--no-owner', '--no-acl', path]);
+  }
+  async restoreSchema(path: string) {
+    await this.guard();
+    await this.command('pg_restore', ['-w', '--dbname', this.url.pathname.slice(1), '--schema-only',
+      '--single-transaction', '--exit-on-error', '--no-owner', '--no-acl', path], 60000);
   }
   async verify() {
     const counts: Partial<Counts> = {};

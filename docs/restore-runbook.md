@@ -314,6 +314,7 @@ không suy đoán từ attachments hay database:
 | BACKUP_ENVIRONMENT | `staging` chỉ định **nguồn archive** cho diễn tập này |
 | PBI036_APPROVED_BACKUP_KEY | Key đầy đủ của archive Staging đã được duyệt, kết thúc bằng `.dump` |
 | PBI036_APPROVED_BACKUP_SHA256 | SHA-256 gồm 64 ký tự hex chữ thường, lấy từ bằng chứng của lượt backup đã duyệt |
+| PBI036_APPROVED_NOLOGIN_ROLES | Tùy chọn. Danh sách role Supabase công khai đã duyệt cho đúng archive, phân cách bằng dấu phẩy |
 | RESTORE_TEST_EMAIL / RESTORE_TEST_PASSWORD | Tài khoản kiểm thử được duyệt đã tồn tại trong backup |
 
 Không cấp BACKUP_DB_URL/DATABASE_URL, không chạy lệnh backup để tạo bằng chứng.
@@ -366,6 +367,26 @@ pg_restore -w --dbname <disposable-db-name> --single-transaction --exit-on-error
 ```
 
 ## 4. Cách chọn và kiểm chứng
+
+Khi cần rà soát role của một archive đã duyệt, operator gắn file dump chỉ đọc
+vào container Linux riêng chạy bằng `--network none`. Chạy launcher với
+`--schema-role-check=/input/backup.dump`, `--archive-sha256=<SHA-256 đã duyệt>`
+và cấu hình Vault đã duyệt nếu archive chứa extension. Launcher đối chiếu hash
+của bản sao cục bộ rồi thử `pg_restore --schema-only --no-owner --no-acl`
+trong các transaction riêng trên PostgreSQL tạm. Mỗi role Supabase công khai
+được báo thiếu chỉ được tạo với `NOLOGIN` trong cụm kiểm tra. Chế độ này không
+đọc hay nạp bản ghi qua pg_restore và không gọi Storage hoặc API FlowBoard.
+
+Chỉ dùng `missingRoles` làm danh sách cần duyệt khi có `status=PASS` và
+`cleanup=VERIFIED`. `FAIL` có thể kèm danh sách một phần nếu gặp role tùy chỉnh
+hoặc lỗi schema khác. Không cấp danh sách một phần cho lượt restore thật.
+
+Backup Staging #13 (run `46049507316`, attempt `1`) đã qua kiểm tra SHA-256
+và schema ngoại tuyến với `missingRoles=["authenticated"]` và `cleanup=VERIFIED`.
+Nếu Lead duyệt lượt chạy lại cho đúng archive, đặt
+`PBI036_APPROVED_NOLOGIN_ROLES=authenticated`. Áp dụng cấu hình này cho cụm
+tạm của lượt #13. Lấy kết quả restore dữ liệu, API và đối chiếu số đếm nguồn
+riêng để nghiệm thu AC03.
 
 Preflight Storage liệt kê các archive đã xác minh để kiểm tra bản mới nhất.
 `--storage-drill` đọc trực tiếp archive Staging đã được duyệt và manifest v1
@@ -438,7 +459,8 @@ FAIL/BLOCKED đều exit khác 0, không chạy tiếp hoặc tự chọn bản 
 | EXTENSION_UNAVAILABLE / EXTENSION_NOT_PRELOADED / VAULT_NOT_CONFIGURED | Chuẩn bị cụm tạm có extension và cấu hình preload/khóa Vault đã duyệt |
 | VAULT_VERIFICATION_FAILED | Dừng nghiệm thu, xác minh phương án cấp khóa Vault. Chỉ kiểm tra thành công/thất bại, không xuất dữ liệu Vault |
 | UNSAFE_DESTINATION / DESTINATION_NOT_EMPTY | Dừng, chạy launcher mới; không xóa bảng để vượt guard |
-| RESTORE_COMMAND_FAILED | Xem `restore.postgresError` trong JSON. Ví dụ `MISSING_ROLE`, `MISSING_EXTENSION`, `PERMISSION_DENIED` hoặc `CONSTRAINT_VIOLATION`. `UNKNOWN` nghĩa là không nhận diện được theo danh mục. Báo cáo chỉ ghi mã cố định, không đưa stderr, câu SQL hay tên đối tượng vào báo cáo. |
+| RESTORE_COMMAND_FAILED | Xem `restore.postgresError` trong JSON. Nếu là `MISSING_ROLE`, báo cáo chỉ bổ sung `restore.missingRole` khi tên trùng danh sách role Supabase công khai. Stderr, câu SQL, tên role tùy chỉnh và dữ liệu bản ghi không được đưa vào báo cáo. |
+| APPROVED_NOLOGIN_ROLE_INVALID | Kiểm tra danh sách role công khai đã được duyệt cho đúng archive. Launcher tạo role sau khi xác minh cụm tạm, với `NOLOGIN`, không có membership, quyền quản trị hay khả năng bỏ qua RLS. |
 | COUNT_MISMATCH / COUNTS_UNAVAILABLE | FAIL/BLOCKED; xem schema/định dạng archive, không sửa expected để PASS |
 | API_AUTH BLOCKED/FAIL | Kiểm tra tài khoản test tại thời điểm backup và dependency auth; không mock |
 | CLEANUP_FAILED | Không tự xóa ngoài scope, xác minh cluster đã dừng và đường dẫn canonical |

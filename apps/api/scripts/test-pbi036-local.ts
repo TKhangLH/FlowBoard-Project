@@ -3,7 +3,7 @@ import { promisify } from 'node:util';
 import { randomUUID } from 'node:crypto';
 import { access, appendFile, mkdtemp, readFile, realpath, rm, stat } from 'node:fs/promises';
 import { constants, existsSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { networkInterfaces, tmpdir } from 'node:os';
 import { basename, dirname, join, relative, isAbsolute } from 'node:path';
 import { createServer } from 'node:net';
 import { createRequire } from 'node:module';
@@ -12,10 +12,14 @@ import { approvedArchive, isolatedEnvironment, storageConfiguration, childOutput
 import { verifyClusterProcess } from '../src/restore/identity.js';
 import { BackupError } from '../src/backup/core.js';
 import { readDrillOutcome, readRestoreEvidence, saveDrillReport, type DrillOutcome } from '../src/restore/drill-report.js';
+import { approvedNoLoginRoles, createNoLoginRoleSql } from '../src/restore/disposable-roles.js';
+import { PostgresRestore } from '../src/restore/pg.js';
+import { checkSchemaRoles } from '../src/restore/schema-role-check.js';
 
 const exec = promisify(execFile);
 const storageDrill = process.argv.includes('--storage-drill');
 const safetyOnly = process.argv.includes('--safety-only');
+const schemaOption = process.argv.find(arg => arg === '--schema-role-check' || arg.startsWith('--schema-role-check='));
 const vaultOption = process.argv.find(arg => arg === '--vault-key-script' || arg.startsWith('--vault-key-script='));
 const vaultArgs = vaultOption ? [vaultOption] : [];
 const bin = process.argv.slice(2).find(arg => !arg.startsWith('--')) ?? (process.platform === 'win32'
@@ -37,6 +41,24 @@ async function freePort() {
 }
 
 async function main() {
+  if (schemaOption) {
+    const archive = schemaOption.slice('--schema-role-check='.length);
+    const sha256 = process.argv.find(arg => arg.startsWith('--archive-sha256='))?.slice('--archive-sha256='.length);
+    if (storageDrill || safetyOnly || process.platform !== 'linux' || !isAbsolute(archive) || !sha256
+      || !/^[a-f0-9]{64}$/.test(sha256)
+      || Object.values(networkInterfaces()).flat().some(address => address && !address.internal)
+      || !(await stat(archive).catch(() => undefined))?.isFile()) {
+      console.log(JSON.stringify({ status: 'FAIL', code: 'SCHEMA_CHECK_CONFIGURATION', cleanup: 'NOT_CREATED' }));
+      process.exitCode = 1;
+      return;
+    }
+    const result = await runIsolated({ archive, sha256 }).catch(() => ({ cleanup: 'UNVERIFIED' as const, schema: undefined, failure: undefined }));
+    const status = result.schema?.status === 'PASS' && !result.failure && result.cleanup === 'VERIFIED' ? 'PASS' : 'FAIL';
+    console.log(JSON.stringify({ status, code: result.failure?.code ?? result.schema?.code,
+      missingRoles: result.schema?.missingRoles, cleanup: result.cleanup }));
+    if (status !== 'PASS') process.exitCode = 1;
+    return;
+  }
   if (process.argv.includes('--isolated-child')) {
     let result: DrillOutcome;
     try {
@@ -74,6 +96,7 @@ async function runStorageDrill() {
     if (safetyOnly) throw new BackupError('CONFLICTING_MODES');
     const { source } = storageConfiguration(childEnv);
     const approved = approvedArchive(childEnv, source);
+    approvedNoLoginRoles(childEnv);
     const child = await exec(process.execPath, [process.argv[1], bin, '--isolated-child', '--storage-drill', ...vaultArgs], {
       env: childEnv, windowsHide: true, timeout: 1200000, maxBuffer: 2 * 1024 * 1024,
     }).then(({ stdout }) => ({ stdout, failed: false }), (error: { stdout?: string; code?: number; killed?: boolean; signal?: string }) => {
@@ -86,7 +109,7 @@ async function runStorageDrill() {
     result = report;
   } catch (error) {
     const code = error instanceof BackupError ? error.code : 'ISOLATED_RUN_FAILED';
-    result = ['CONFIGURATION', 'CONFLICTING_MODES', 'APPROVED_ARCHIVE_REQUIRED'].includes(code)
+    result = ['CONFIGURATION', 'CONFLICTING_MODES', 'APPROVED_ARCHIVE_REQUIRED', 'APPROVED_NOLOGIN_ROLE_INVALID'].includes(code)
       ? { cleanup: 'NOT_CREATED', failure: { stage: 'configuration', code } }
       : { cleanup: 'UNVERIFIED', failure: { stage: 'isolated runner', code } };
   }
@@ -94,7 +117,7 @@ async function runStorageDrill() {
   try {
     const report = await saveDrillReport(process.cwd(), { status, ...result });
     console.log(JSON.stringify({ status, code: result.failure?.code ?? result.restore?.code,
-      postgresError: result.restore?.postgresError, cleanup: result.cleanup, report }));
+      postgresError: result.restore?.postgresError, missingRole: result.restore?.missingRole, cleanup: result.cleanup, report }));
   } catch {
     console.log(JSON.stringify({ status: 'FAIL', code: 'REPORT_WRITE_FAILED', cleanup: result.cleanup }));
     process.exitCode = 1;
@@ -103,7 +126,8 @@ async function runStorageDrill() {
   if (status !== 'PASS') process.exitCode = 1;
 }
 
-async function runIsolated(): Promise<DrillOutcome> {
+async function runIsolated(schemaInput?: { archive: string; sha256: string }):
+  Promise<DrillOutcome & { schema?: Awaited<ReturnType<typeof checkSchemaRoles>> }> {
   const { default: pg } = await import('pg');
   const temporaryRoot = await realpath(tmpdir());
   const runId = randomUUID().replaceAll('-', '');
@@ -114,6 +138,7 @@ async function runIsolated(): Promise<DrillOutcome> {
   let stage: LauncherFailure['stage'] = 'temporary scope';
   let failure: Omit<LauncherFailure, 'status' | 'cleanup'> | undefined;
   let restore: DrillOutcome['restore'];
+  let schema: Awaited<ReturnType<typeof checkSchemaRoles>> | undefined;
 
   async function assertTemporaryScope() {
     const actual = await realpath(directory);
@@ -237,24 +262,37 @@ async function runIsolated(): Promise<DrillOutcome> {
       PBI036_TEST_DATABASE_URL: `postgresql://flowboard_disposable@127.0.0.1:${port}/${database}`,
       ...(vaultKeyScript ? { PBI036_TEST_VAULT: 'true' } : {}),
     };
-    if (storageDrill) {
+    if (schemaInput || storageDrill) {
+      if (storageDrill) {
+        for (const role of approvedNoLoginRoles(childEnv)) await maintenance.query(createNoLoginRoleSql(role));
+      }
       const target = `flowboard_restore_${runId}`;
       await maintenance.query(`CREATE DATABASE ${target}`);
       await maintenance.query(`COMMENT ON DATABASE ${target} IS 'pbi036:${runId}'`);
       stage = 'storage drill';
-      const cli = await exec(process.execPath, [join(process.cwd(), 'dist/src/restore/cli.js')], {
-        env: { ...childEnv, RESTORE_DB_URL: `postgresql://flowboard_disposable@127.0.0.1:${port}/${target}`,
-          RESTORE_DISPOSABLE_ID: runId, RESTORE_DATA_DIRECTORY: data, BACKUP_PG_BIN: bin },
-        windowsHide: true, timeout: 900000, maxBuffer: 2 * 1024 * 1024,
-      }).then(({ stdout }) => ({ stdout, failed: false }), (error: { stdout?: string; code?: number }) => {
-        if (error.code === 1) return { stdout: error.stdout ?? '', failed: true };
-        throw error;
-      });
-      const { source } = storageConfiguration(childEnv);
-      restore = readRestoreEvidence(cli.stdout, source);
-      if (!restore || cli.failed !== (restore.status !== 'PASS')) {
-        restore = undefined;
-        throw new BackupError('INVALID_RESTORE_REPORT');
+      const targetUrl = `postgresql://flowboard_disposable@127.0.0.1:${port}/${target}`;
+      if (schemaInput) {
+        const restoreDb = new PostgresRestore(targetUrl, runId, data, bin);
+        try {
+          schema = await checkSchemaRoles(schemaInput.archive, schemaInput.sha256, directory, restoreDb, maintenance);
+        } finally {
+          await restoreDb.close();
+        }
+      } else {
+        const cli = await exec(process.execPath, [join(process.cwd(), 'dist/src/restore/cli.js')], {
+          env: { ...childEnv, RESTORE_DB_URL: targetUrl,
+            RESTORE_DISPOSABLE_ID: runId, RESTORE_DATA_DIRECTORY: data, BACKUP_PG_BIN: bin },
+          windowsHide: true, timeout: 900000, maxBuffer: 2 * 1024 * 1024,
+        }).then(({ stdout }) => ({ stdout, failed: false }), (error: { stdout?: string; code?: number }) => {
+          if (error.code === 1) return { stdout: error.stdout ?? '', failed: true };
+          throw error;
+        });
+        const { source } = storageConfiguration(childEnv);
+        restore = readRestoreEvidence(cli.stdout, source);
+        if (!restore || cli.failed !== (restore.status !== 'PASS')) {
+          restore = undefined;
+          throw new BackupError('INVALID_RESTORE_REPORT');
+        }
       }
     } else {
       stage = safetyOnly ? 'safety integration' : 'fixture integration';
@@ -285,7 +323,7 @@ async function runIsolated(): Promise<DrillOutcome> {
   // Even a failed start may have created a running process.
   const cleaned = await cleanup();
   if (!cleaned) failure ??= { stage: 'cleanup', code: 'CLEANUP_FAILED' };
-  return { failure, restore, cleanup: cleaned ? 'VERIFIED' : 'UNVERIFIED' };
+  return { failure, restore, schema, cleanup: cleaned ? 'VERIFIED' : 'UNVERIFIED' };
 }
 
 await main();

@@ -5,7 +5,7 @@ export const storageConnectionKeys = ['BACKUP_STORAGE_ENDPOINT', 'BACKUP_STORAGE
   'BACKUP_STORAGE_PREFIX', 'BACKUP_ENVIRONMENT', 'BACKUP_ENCRYPTION_KEY_REF',
   'PBI036_STORAGE_PUBLISHABLE_KEY', 'PBI036_STORAGE_ACCESS_TOKEN'] as const;
 const storageKeys = [...storageConnectionKeys, 'PBI036_APPROVED_BACKUP_KEY', 'PBI036_APPROVED_BACKUP_SHA256',
-  'RESTORE_TEST_EMAIL', 'RESTORE_TEST_PASSWORD'] as const;
+  'PBI036_APPROVED_NOLOGIN_ROLES', 'RESTORE_TEST_EMAIL', 'RESTORE_TEST_PASSWORD'] as const;
 
 export type ApprovedArchive = { backupKey: string; sha256: string };
 export type RestoreSource = { prefix: string; environment: string };

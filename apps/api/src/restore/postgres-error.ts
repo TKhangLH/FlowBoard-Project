@@ -1,4 +1,5 @@
 import { BackupError } from '../backup/core.js';
+import { isSupabaseRole } from './disposable-roles.js';
 
 const categories = [
   ['MISSING_ROLE', /^role ".+" does not exist$/],
@@ -19,15 +20,22 @@ export function isPostgresErrorCategory(value: unknown): value is ErrorCategory 
 
 export class PostgresCommandError extends BackupError {
   readonly postgresError: ErrorCategory;
+  readonly missingRole?: ReturnType<typeof findPublicRole>;
 
   constructor(error: unknown) {
     super('RESTORE_COMMAND_FAILED');
     const stderr = error && typeof error === 'object' && 'stderr' in error ? error.stderr : undefined;
     // Only the first pg_restore error header is eligible. SQL, DETAIL and CONTEXT
-    // may contain archive data. No substring of stderr is copied to the error.
+    // may contain archive data. Only fixed categories and public role names are retained.
     const header = typeof stderr === 'string' ? /^pg_restore: error: ([^\r\n]*)/m.exec(stderr)?.[1] : undefined;
     const primary = header?.replace(/^(?:could not execute query: |COPY failed for table ".+": )?(?:ERROR|FATAL):\s*/, '');
     this.postgresError = primary === undefined ? 'UNKNOWN'
       : categories.find(([, pattern]) => pattern.test(primary))?.[0] ?? 'UNKNOWN';
+    if (this.postgresError === 'MISSING_ROLE') this.missingRole = findPublicRole(primary);
   }
+}
+
+function findPublicRole(primary: string | undefined) {
+  const role = primary && /^role "([^"]+)" does not exist$/.exec(primary)?.[1];
+  return isSupabaseRole(role) ? role : undefined;
 }

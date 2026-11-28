@@ -23,7 +23,7 @@ export async function runRestore(source: RestoreSource, storage: RestoreStorage,
   let smokeResult: SmokeResult | undefined;
   let restoreStartedAt: string | undefined; let restoreEndedAt: string | undefined; let restoreDurationMs: number | undefined;
   const root = await realpath(tmpdir());
-  let result: { status: 'PASS' | 'FAIL' | 'BLOCKED'; code?: string; postgresError?: ReturnType<typeof safeReport>['postgresError'] };
+  let result: Omit<Partial<ReturnType<typeof safeReport>>, 'status'> & { status: 'PASS' | 'FAIL' | 'BLOCKED' };
   try {
     await storage.initialize();
     backupKey = approved?.backupKey ?? latest(await storage.verifiedKeys(), source.prefix, source.environment);

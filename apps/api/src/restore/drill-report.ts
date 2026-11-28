@@ -5,6 +5,7 @@ import { retention } from '../backup/core.js';
 import { childOutput, type LauncherFailure } from './config.js';
 import { tables } from './core.js';
 import { isPostgresErrorCategory } from './postgres-error.js';
+import { isSupabaseRole } from './disposable-roles.js';
 
 type BackupSource = { prefix: string; environment: string };
 const checkStatus = z.enum(['PASS', 'FAIL']);
@@ -25,6 +26,7 @@ const restoreReport = z.object({
   status,
   code: z.string().transform(code => restoreCodes.has(code) || /^HTTP_[45]\d\d$/.test(code) ? code : 'INTERNAL').optional(),
   postgresError: z.custom(isPostgresErrorCategory).optional(),
+  missingRole: z.custom(isSupabaseRole).optional(),
   stage: z.enum(['DISCOVERY', 'VALIDATION', 'SAFETY', 'RESTORE', 'VERIFICATION', 'API_AUTH']).optional(),
   backupKey: z.string().max(1024).optional(),
   startedAt: timestamp.optional(),
@@ -60,6 +62,7 @@ function safeEvidence(value: unknown, source: BackupSource): RestoreEvidence | u
   if (!parsed.success) return;
   const report = parsed.data;
   if (report.postgresError !== undefined && (report.code !== 'RESTORE_COMMAND_FAILED' || report.status !== 'FAIL')) return;
+  if (report.missingRole !== undefined && report.postgresError !== 'MISSING_ROLE') return;
   if (report.backupKey !== undefined && retention([report.backupKey], source.prefix, source.environment, 1).keep.length !== 1) return;
   if (report.status === 'PASS' && (report.code || report.stage !== 'API_AUTH' || !report.backupKey
     || !report.startedAt || !report.endedAt || report.durationMs === undefined

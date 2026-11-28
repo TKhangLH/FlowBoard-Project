@@ -14,6 +14,21 @@ vi.mock('node:child_process', async () => {
 import { PostgresRestore } from '../src/restore/pg.js';
 import { PostgresCommandError } from '../src/restore/postgres-error.js';
 import { safeReport } from '../src/restore/core.js';
+import { approvedNoLoginRoles } from '../src/restore/disposable-roles.js';
+
+it('reports only public built-in role names and accepts only a distinct approved set', () => {
+  const error = new PostgresCommandError({
+    stderr: 'pg_restore: error: could not execute query: ERROR:  role "authenticated" does not exist\nDETAIL: synthetic-secret',
+  });
+  expect(safeReport('FAIL', error)).toEqual({
+    status: 'FAIL', code: 'RESTORE_COMMAND_FAILED', postgresError: 'MISSING_ROLE', missingRole: 'authenticated',
+  });
+  expect(approvedNoLoginRoles({})).toEqual([]);
+  expect(approvedNoLoginRoles({ PBI036_APPROVED_NOLOGIN_ROLES: 'anon,authenticated' })).toEqual(['anon', 'authenticated']);
+  for (const value of ['private_fixture', 'anon,anon', 'authenticated"']) {
+    expect(() => approvedNoLoginRoles({ PBI036_APPROVED_NOLOGIN_ROLES: value })).toThrow('APPROVED_NOLOGIN_ROLE_INVALID');
+  }
+});
 it.each([
   ['could not execute query: ERROR:  role "private_fixture" does not exist', 'MISSING_ROLE'],
   ['could not execute query: ERROR:  extension "private_fixture" is not available', 'MISSING_EXTENSION'],
