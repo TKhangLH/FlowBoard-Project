@@ -8,6 +8,7 @@ import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
 import { z } from 'zod';
 import { AuthError, createAuth } from './auth.js';
+import { createGoogleVerifier, type GoogleVerifier } from './google-auth.js';
 import type { Config } from './config.js';
 import type { EmailVerificationRepository } from './email-verification/contracts.js';
 import { emailVerificationRoutes } from './email-verification/routes.js';
@@ -108,6 +109,7 @@ export async function buildApp(options: {
   avatarStorage?: AvatarStorage;
   config: Config;
   repo: Repository;
+  googleVerifier?: GoogleVerifier;
   invitationService?: InvitationService;
   passwordResetRepo?: PasswordResetRepository;
   emailVerificationRepo?: EmailVerificationRepository;
@@ -149,6 +151,9 @@ export async function buildApp(options: {
   logStream?: { write(line: string): void };
 }) {
   const { config, repo } = options;
+  const googleVerifier = config.googleClientId
+    ? options.googleVerifier ?? createGoogleVerifier(config.googleClientId)
+    : undefined;
   const now = options.now ?? (() => new Date());
   const cardEvents = createCardEventHub();
   const boardRealtime = options.boardRealtime ?? createBoardRealtimeHub(now, options.boardResourceLookup);
@@ -430,13 +435,18 @@ export async function buildApp(options: {
     return { status: 'FlowBoard API is running' };
   });
 
+  app.get('/api/auth/google/config', async (_request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    return { clientId: config.googleClientId ?? null };
+  });
+
   app.register(async routes => {
     routes.addHook('onRequest', async (request, reply) => {
       reply.header('Cache-Control', 'no-store');
       if (!request.headers.origin || !config.origins.includes(request.headers.origin)) {
         throw new AuthError(403, 'Nguồn yêu cầu không được phép.');
       }
-      if ((request.routeOptions.url === '/api/auth/login' || request.routeOptions.url === '/api/auth/register')
+      if (['/api/auth/login', '/api/auth/register', '/api/auth/google', '/api/auth/google/link'].includes(request.routeOptions.url ?? '')
         && !request.headers['content-type']?.toLowerCase().startsWith('application/json')) {
         throw new AuthError(415, 'Yêu cầu phải dùng application/json.');
       }
@@ -487,6 +497,30 @@ export async function buildApp(options: {
       setRefresh(reply, session.refreshToken);
       return { user: session.user, accessToken: session.accessToken };
     });
+
+    if (googleVerifier) {
+      const googleBody = z.object({ credential: z.string().min(1).max(12000) }).strict();
+      const verifyGoogleBody = async (body: unknown, invalidCredentialStatus: 400 | 401) => {
+        const parsed = googleBody.safeParse(body);
+        if (!parsed.success) throw new AuthError(400, 'Dữ liệu đăng nhập Google không hợp lệ.');
+        return googleVerifier(parsed.data.credential).catch(() => {
+          throw new AuthError(invalidCredentialStatus, 'Không thể xác thực với Google. Vui lòng thử lại.');
+        });
+      };
+
+      routes.post('/google', async (request, reply) => {
+        const session = await auth.loginWithGoogle(await verifyGoogleBody(request.body, 401));
+        setRefresh(reply, session.refreshToken);
+        return { user: session.user, accessToken: session.accessToken };
+      });
+
+      routes.post('/google/link', async request => {
+        const session = await verifySession(request);
+        if (!session) throw new AuthError(401, 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.');
+        await auth.linkGoogle(await verifyGoogleBody(request.body, 400), session);
+        return { linked: true };
+      });
+    }
 
     routes.post('/refresh', async (request, reply) => {
       if (!request.cookies.refresh_token) {

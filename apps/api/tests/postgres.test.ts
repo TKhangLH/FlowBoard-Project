@@ -235,3 +235,47 @@ describe('isolated PostgreSQL transactions and concurrency', () => {
     expect((await refresh(first)).statusCode).toBe(200);
   });
 });
+
+it('applies the Google migration and gives concurrent first logins the same user', async () => {
+  const connectionString = requireIsolatedDatabase(process.env, 'test');
+  const schema = `flowboard_test_${randomUUID().replaceAll('-', '')}`;
+  const admin = new pg.Pool({ connectionString, connectionTimeoutMillis: 3000 });
+  const pool = new pg.Pool({ connectionString, options: `-c search_path=${schema}`, connectionTimeoutMillis: 3000 });
+  let schemaCreated = false;
+  let googleApp: FastifyInstance | undefined;
+  try {
+    await admin.query(`CREATE SCHEMA ${schema}`);
+    schemaCreated = true;
+    for (const file of [
+      '0000_lush_nick_fury.sql',
+      '0008_password_reset.sql',
+      '0010_user_profile_avatar.sql',
+      '0023_google_identities.sql',
+      '0023_google_identities.sql',
+    ]) {
+      await pool.query(await readFile(new URL(`../drizzle/${file}`, import.meta.url), 'utf8'));
+    }
+    googleApp = await buildApp({
+      config: { ...config(), googleClientId: 'synthetic-client.apps.googleusercontent.com' },
+      repo: createRepository(pool),
+      googleVerifier: async () => ({
+        sub: 'synthetic-parallel-subject',
+        email: 'member@example.invalid',
+        email_verified: true,
+        hd: 'example.invalid',
+      }),
+    });
+    const responses = await Promise.all(Array.from({ length: 5 }, () => googleApp!.inject({
+      method: 'POST', url: '/api/auth/google', headers: origin, payload: { credential: 'synthetic' },
+    })));
+    expect(responses.map(response => response.statusCode)).toEqual([200, 200, 200, 200, 200]);
+    const ids = responses.map(response => response.json().data.user.id);
+    expect(new Set(ids).size).toBe(1);
+    expect((await pool.query('SELECT user_id FROM google_identities')).rows).toEqual([{ user_id: ids[0] }]);
+  } finally {
+    await googleApp?.close();
+    await pool.end();
+    if (schemaCreated) await admin.query(`DROP SCHEMA ${schema} CASCADE`);
+    await admin.end();
+  }
+});

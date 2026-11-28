@@ -36,7 +36,7 @@ export interface AuthState {
   // Actions
   login: (credentials: LoginCredentials) => Promise<boolean>
   register: (credentials: RegisterCredentials) => Promise<boolean>
-  loginWithGoogle: () => Promise<boolean>
+  loginWithGoogle: (credential?: string) => Promise<boolean>
   logout: () => Promise<void>
   clearError: () => void
   setError: (message: string | null, code?: AuthErrorCode | null) => void

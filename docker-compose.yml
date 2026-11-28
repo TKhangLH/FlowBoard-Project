@@ -30,6 +30,7 @@ services:
       DATABASE_URL: ${DOCKER_DATABASE_URL:-postgresql://flowboard:flowboard_dev_password@postgres:5432/flowboard}
       JWT_SECRET: ${JWT_SECRET:-replace-this-with-a-32-char-secret-key-for-staging}
       AUTH_ALLOWED_ORIGINS: ${AUTH_ALLOWED_ORIGINS:-https://localhost}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-true}
       FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-}
       GOOGLE_APPLICATION_CREDENTIALS: ${GOOGLE_APPLICATION_CREDENTIALS:-}

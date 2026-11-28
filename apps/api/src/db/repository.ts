@@ -1,7 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type { Pool } from 'pg';
-import { avatarCleanupJobs, loginAttempts, refreshTokens, users } from './schema.js';
+import { avatarCleanupJobs, googleIdentities, loginAttempts, refreshTokens, users } from './schema.js';
 import type { Repository } from '../repository.js';
 
 export function createRepository(pool: Pool): Repository {
@@ -132,6 +133,32 @@ export function createRepository(pool: Pool): Repository {
             updatedAt: now,
           }).returning();
           return row;
+        },
+        google: {
+          async lockSubject(subject) {
+            await dbtx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${'google:' + subject}, 0))`);
+          },
+          async findUserId(subject) {
+            const [row] = await dbtx.select({ userId: googleIdentities.userId }).from(googleIdentities)
+              .where(eq(googleIdentities.subject, subject));
+            return row?.userId;
+          },
+          async createUser({ fullName, email, now }) {
+            const [row] = await dbtx.insert(users).values({
+              id: randomUUID(),
+              fullName,
+              email,
+              emailVerifiedAt: now,
+              createdAt: now,
+              updatedAt: now,
+            }).onConflictDoNothing().returning();
+            return row;
+          },
+          async linkUser(subject, userId) {
+            const rows = await dbtx.insert(googleIdentities).values({ subject, userId })
+              .onConflictDoNothing().returning({ subject: googleIdentities.subject });
+            return rows.length > 0;
+          },
         },
         async lockUser(id) {
           const [row] = await dbtx.select().from(users).where(eq(users.id, id)).for('update');

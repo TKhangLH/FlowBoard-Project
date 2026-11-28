@@ -1,6 +1,7 @@
 import type { Config } from './config.js';
 import type { Passwords } from './password.js';
-import type { Repository } from './repository.js';
+import type { Repository, User } from './repository.js';
+import type { GoogleIdentity } from './google-auth.js';
 import { digest, type Tokens } from './tokens.js';
 import { atStep } from './diagnostics.js';
 
@@ -12,6 +13,20 @@ export class AuthError extends Error {
     super(message);
   }
 }
+
+function sessionUser(user: User) {
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.fullName,
+    ...(user.avatarUrl ? { avatarUrl: user.avatarUrl } : {}),
+    isEmailVerified: user.emailVerifiedAt !== null,
+  };
+}
+
+const linkRequired = () => new AuthError(409,
+  'Email này đã có tài khoản FlowBoard. Đăng nhập bằng mật khẩu rồi liên kết Google trong Hồ sơ.');
+const linkConflict = () => new AuthError(409, 'Tài khoản Google hoặc tài khoản FlowBoard đã được liên kết.');
 
 export function createAuth(
   repo: Repository,
@@ -65,16 +80,7 @@ export function createAuth(
 
         const pair = await atStep('login.issue_tokens', () => tokens.issue(user.id, undefined, user.authVersion));
         await atStep('login.insert_refresh', () => tx.insertRefresh(pair.record));
-        return {
-          ...pair,
-          user: {
-            id: user.id,
-            email: user.email,
-            name: user.fullName,
-            ...(user.avatarUrl ? { avatarUrl: user.avatarUrl } : {}),
-            isEmailVerified: user.emailVerifiedAt !== null,
-          },
-        };
+        return { ...pair, user: sessionUser(user) };
       }));
 
       if (result instanceof AuthError) throw result;
@@ -107,20 +113,59 @@ export function createAuth(
 
         const pair = await tokens.issue(user.id, undefined, user.authVersion);
         await tx.insertRefresh(pair.record);
-        return {
-          ...pair,
-          user: {
-            id: user.id,
-            email: user.email,
-            name: user.fullName,
-            ...(user.avatarUrl ? { avatarUrl: user.avatarUrl } : {}),
-            isEmailVerified: user.emailVerifiedAt !== null,
-          },
-        };
+        return { ...pair, user: sessionUser(user) };
       });
 
       if (result instanceof AuthError) throw result;
       return result;
+    },
+
+    async loginWithGoogle(identity: GoogleIdentity) {
+      return repo.transaction(async tx => {
+        const google = tx.google;
+        if (!google) throw new Error('Google identity storage is unavailable');
+        await google.lockSubject(identity.sub);
+        const userId = await google.findUserId(identity.sub);
+        let user = userId ? await tx.lockUser(userId) : undefined;
+        const time = now();
+        if (!user) {
+          const email = identity.email;
+          if (email && await tx.findUser(email)) throw linkRequired();
+          if (!email || !identity.email_verified || (!email.endsWith('@gmail.com') && !identity.hd)) {
+            throw new AuthError(403, 'Hãy đăng ký FlowBoard bằng email, sau đó liên kết Google trong Hồ sơ.');
+          }
+          user = await google.createUser({
+            fullName: identity.name?.slice(0, 100) || email.split('@')[0],
+            email,
+            now: time,
+          });
+          if (!user) throw linkRequired();
+          if (!await google.linkUser(identity.sub, user.id)) throw linkConflict();
+        }
+        const lockRemaining = (user.lockedUntil?.getTime() ?? 0) - time.getTime();
+        if (lockRemaining > 0) {
+          throw new AuthError(429, 'Tài khoản tạm thời bị khóa. Vui lòng thử lại sau.', Math.ceil(lockRemaining / 1000));
+        }
+        const pair = await tokens.issue(user.id, undefined, user.authVersion);
+        await tx.insertRefresh(pair.record);
+        return { ...pair, user: sessionUser(user) };
+      });
+    },
+
+    async linkGoogle(identity: GoogleIdentity, session: { sub: string; auth_version: number }) {
+      await repo.transaction(async tx => {
+        const google = tx.google;
+        if (!google) throw new Error('Google identity storage is unavailable');
+        await google.lockSubject(identity.sub);
+        const user = await tx.lockUser(session.sub);
+        if (!user || user.authVersion !== session.auth_version) throw denied();
+        if (!identity.email_verified || identity.email !== user.email.trim().toLowerCase()) {
+          throw new AuthError(403, 'Hãy chọn tài khoản Google đã xác minh có cùng email với tài khoản FlowBoard.');
+        }
+        const linked = await google.findUserId(identity.sub);
+        if (linked === user.id) return;
+        if (linked || !await google.linkUser(identity.sub, user.id)) throw linkConflict();
+      });
     },
 
     async refresh(raw: string) {
