@@ -4,8 +4,22 @@ import { tableCardSchema, tableRequest } from '../table/tableApi'
 import type { BoardList } from '../types/board.types'
 
 const archivedListSchema = z.object({ id: z.string().uuid(), title: z.string(), boardId: z.string().uuid(), updatedAt: z.iso.datetime({ offset: true }).optional() })
-const archivedCardSchema = z.object({ id: z.string().uuid(), title: z.string(), listId: z.string().uuid(), listTitle: z.string(), updatedAt: z.iso.datetime({ offset: true }).optional() })
-const archivedSchema = z.object({ data: z.object({ cards: z.array(archivedCardSchema), lists: z.array(archivedListSchema) }) })
+const archivedCardSchema = z.object({ id: z.string().uuid(), title: z.string(), listId: z.string().uuid(), listTitle: z.string(), isArchived: z.boolean().optional(), updatedAt: z.iso.datetime({ offset: true }).optional() })
+const archivedItemsSchema = z.object({
+  cards: z.array(archivedCardSchema),
+  lists: z.array(archivedListSchema),
+}).transform(({ cards, lists }) => {
+  const archivedListIds = new Set(lists.map(list => list.id))
+  return {
+    lists,
+    // The catalog includes cards that are only hidden because their parent list is archived.
+    cards: cards.map(card => ({
+      ...card,
+      isArchived: card.isArchived ?? !archivedListIds.has(card.listId),
+    })),
+  }
+})
+const archivedSchema = z.object({ data: archivedItemsSchema })
 export type ArchivedItems = z.infer<typeof archivedSchema>['data']
 const activePageSchema = z.object({ data: z.object({
   cards: z.array(tableCardSchema),
@@ -70,4 +84,8 @@ export async function patchArchived(boardId: string, kind: 'card' | 'list', id: 
   // HTTP success has already confirmed the write. Even an invalid DTO must
   // proceed to authoritative GETs, never invite a second PATCH as a read retry.
   return result.success ? result.data.data : null
+}
+
+export async function deleteArchivedCard(id: string) {
+  await tableRequest(`/api/cards/${encodeURIComponent(id)}`, { method: 'DELETE' })
 }

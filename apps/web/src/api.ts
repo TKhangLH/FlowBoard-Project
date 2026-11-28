@@ -49,34 +49,53 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 const refreshRequests = new Map<number, Promise<string | null>>()
+const authCookiePaths = new Set([
+  '/api/auth/login', '/api/auth/register', '/api/auth/logout', '/api/auth/reset-password',
+])
+let authCookieTail: Promise<void> | undefined
+
+function serializeAuthCookieMutation<T>(request: () => Promise<T>): Promise<T> {
+  // The browser applies Set-Cookie before application code can ignore stale responses.
+  const preceding: Promise<unknown>[] = [...refreshRequests.values()]
+  if (authCookieTail) preceding.push(authCookieTail)
+  const result = preceding.length > 0 ? Promise.allSettled(preceding).then(request) : request()
+  const tail = result.then(() => {}, () => {})
+  authCookieTail = tail
+  void tail.then(() => {
+    if (authCookieTail === tail) authCookieTail = undefined
+  })
+  return result
+}
 
 // Keep Auth compatibility local; other callers own their data envelopes.
 export function unwrapAuthResponse(payload: unknown): unknown {
   return isRecord(payload) && 'data' in payload ? payload.data : payload
 }
 
-async function refreshAccessToken(session: number): Promise<string | null> {
+export async function refreshAccessToken(session: number): Promise<string | null> {
   let refreshRequest = refreshRequests.get(session)
   if (!refreshRequest) {
-    refreshRequest = fetch(resolveApiUrl('/api/auth/refresh'), {
-      method: 'POST',
-      credentials: 'include',
+    const startRefresh = async () => {
+      if (session !== apiSessionRevision()) return null
+      const response = await fetch(resolveApiUrl('/api/auth/refresh'), {
+        method: 'POST',
+        credentials: 'include',
+      })
+      if (!response.ok) return null
+      const payload = unwrapAuthResponse(await response.json())
+      if (
+        isRecord(payload) &&
+        typeof payload.accessToken === 'string' && payload.accessToken.length > 0
+      ) {
+        publishApiAccessToken(session, payload.accessToken)
+        return payload.accessToken
+      }
+      throw new Error('API refresh response did not contain an access token.')
+    }
+    // Pending account changes must settle first. Refreshes for distinct revisions remain independent.
+    refreshRequest = (authCookieTail ? authCookieTail.then(startRefresh) : startRefresh()).finally(() => {
+      refreshRequests.delete(session)
     })
-      .then(async (response) => {
-        if (!response.ok) return null
-        const payload = unwrapAuthResponse(await response.json())
-        if (
-          isRecord(payload) &&
-          typeof payload.accessToken === 'string' && payload.accessToken.length > 0
-        ) {
-          publishApiAccessToken(session, payload.accessToken)
-          return payload.accessToken
-        }
-        throw new Error('API refresh response did not contain an access token.')
-      })
-      .finally(() => {
-        refreshRequests.delete(session)
-      })
     refreshRequests.set(session, refreshRequest)
   }
 
@@ -121,10 +140,23 @@ async function toApiError(response: Response): Promise<ApiError> {
   return new ApiError(`Yêu cầu API thất bại (${response.status}).`, response.status)
 }
 
-export async function apiRequest<T>(
+export function apiRequest<T>(
   path: string,
   init: RequestInit = {},
   options: ApiRequestOptions = {},
+): Promise<T> {
+  if (init.method === 'POST' && authCookiePaths.has(path)) {
+    return serializeAuthCookieMutation(() => sendApiRequest<T>(path, init, {
+      ...options, refreshOnUnauthorized: false,
+    }))
+  }
+  return sendApiRequest<T>(path, init, options)
+}
+
+async function sendApiRequest<T>(
+  path: string,
+  init: RequestInit,
+  options: ApiRequestOptions,
 ): Promise<T> {
   const session = apiSessionRevision()
   const tokenAtStart = currentApiAccessToken()

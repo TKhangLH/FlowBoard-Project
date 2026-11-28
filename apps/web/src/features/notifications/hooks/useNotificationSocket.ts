@@ -1,8 +1,6 @@
 import { useEffect } from 'react'
-import { refreshSessionToken } from '../../../api'
 import { wsService } from '../../../shared/services/websocket'
 import { isMockMode } from '../../../dataMode'
-import { useAuthStore } from '../../auth/stores/useAuthStore'
 import { useNotificationStore } from '../stores/useNotificationStore'
 import type { InAppNotificationDto } from '../types/notification.types'
 
@@ -75,38 +73,12 @@ export function useNotificationSocket(enabled = true, listVisible = false) {
       }
     })
 
-    let active = true
-    let authRetryTimer: ReturnType<typeof setTimeout> | null = null
-
-    const unsubAuthFail = wsService.on<{ code: number }>('connection:close', (data) => {
-      if (data?.code === 4401 || data?.code === 4001) {
-        if (authRetryTimer) clearTimeout(authRetryTimer)
-        authRetryTimer = setTimeout(() => {
-          authRetryTimer = null
-          if (!active || !useAuthStore.getState().isAuthenticated) return
-          void refreshSessionToken().then((newToken) => {
-            if (!active) return
-            if (newToken && useAuthStore.getState().isAuthenticated) {
-              wsService.connect()
-            } else {
-              useAuthStore.setState({ user: null, token: null, isAuthenticated: false })
-            }
-          }).catch(() => {
-            // Transient network failure: do not clear session or tight-loop on 4401.
-          })
-        }, 1000)
-      }
-    })
-
     return () => {
-      active = false
-      if (authRetryTimer) clearTimeout(authRetryTimer)
       unsubNew()
       unsubRead()
       unsubReadAll()
       unsubChanged()
       unsubReconnected()
-      unsubAuthFail()
     }
   }, [enabled, listVisible])
 }

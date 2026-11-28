@@ -8,10 +8,6 @@ import type {
   UnreadCountResult,
 } from '../types/notification.types'
 
-function getAuthOptions() {
-  return getApiAuthOptions()
-}
-
 let mockNotifications: InAppNotificationDto[] = [
   {
     id: 'mock-notif-1',
@@ -105,7 +101,7 @@ export const notificationApi = {
     const res = await apiRequest<{ data: ListNotificationsResult }>(
       `/api/notifications?${query.toString()}`,
       { method: 'GET' },
-      getAuthOptions()
+      getApiAuthOptions()
     )
     return res.data
   },
@@ -118,7 +114,7 @@ export const notificationApi = {
     const res = await apiRequest<{ data: UnreadCountResult }>(
       '/api/notifications/unread-count',
       { method: 'GET' },
-      getAuthOptions()
+      getApiAuthOptions()
     )
     return res.data.unreadCount
   },
@@ -137,7 +133,7 @@ export const notificationApi = {
     const res = await apiRequest<{ data: InAppNotificationDto }>(
       `/api/notifications/${id}/read`,
       { method: 'PATCH' },
-      getAuthOptions()
+      getApiAuthOptions()
     )
     return res.data
   },
@@ -159,7 +155,7 @@ export const notificationApi = {
     const res = await apiRequest<{ data: { updatedCount: number } }>(
       '/api/notifications/read-all',
       { method: 'PATCH' },
-      getAuthOptions()
+      getApiAuthOptions()
     )
     return res.data
   },

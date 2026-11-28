@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import type { HTMLAttributes, KeyboardEvent, ReactNode, Ref } from 'react'
-import { FileText, Pencil } from 'lucide-react'
+import { Ellipsis, FileText, Pencil } from 'lucide-react'
 import type { BoardCardItem } from '../types/board.types'
 import { cardTitleSchema } from '../schemas/cardSchema'
 import { CARD_ERROR_MESSAGES, CARD_TITLE_MAX_LENGTH } from '../constants/board.constants'
@@ -14,6 +14,8 @@ import { DUE_DATE_UNSAVED, isDoneList } from '../due-date/dueDate'
 import { useDueDate } from '../due-date/useDueDate'
 import { AssigneeAvatars } from '../assignees/AssigneeAvatars'
 import { CardCover } from '../attachments/CardCover'
+import { ArchiveButton } from '../archive/ArchiveControls'
+import { Popover } from './Popover'
 
 interface KanbanCardProps {
   card: BoardCardItem
@@ -38,6 +40,8 @@ export function KanbanCard({
 }: KanbanCardProps) {
   const [isEditing, setIsEditing] = useState(false)
   const [pending, setPending] = useState(false)
+  const [actionsOpen, setActionsOpen] = useState(false)
+  const actionsButton = useRef<HTMLButtonElement>(null)
   const detailsTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const cancelDetails = () => {
     if (detailsTimer.current !== null) clearTimeout(detailsTimer.current)
@@ -238,7 +242,7 @@ export function KanbanCard({
             >
               {card.title}
             </span>
-            {canUpdate && (
+            {canUpdate && <div className="flex shrink-0 items-center gap-0.5" data-no-drag>
               <button
                 type="button"
                 data-no-drag
@@ -253,7 +257,23 @@ export function KanbanCard({
               >
                 <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
-            )}
+              {targetBoardId && <>
+                <button
+                  ref={actionsButton}
+                  type="button"
+                  aria-label={`Thao tác thẻ ${card.title}`}
+                  aria-haspopup="dialog"
+                  aria-expanded={actionsOpen}
+                  onClick={() => setActionsOpen(open => !open)}
+                  className="rounded p-1 text-[var(--clr-text-muted)] opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100 [@media(hover:none)]:opacity-100 hover:bg-[var(--clr-surface-hover)]"
+                >
+                  <Ellipsis className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+                {actionsOpen && <Popover title="Thao tác với thẻ" anchorRef={actionsButton} align="end" onClose={() => setActionsOpen(false)}>
+                  <ArchiveButton boardId={targetBoardId} kind="card" id={card.id} />
+                </Popover>}
+              </>}
+            </div>}
           </div>
         )
       )}

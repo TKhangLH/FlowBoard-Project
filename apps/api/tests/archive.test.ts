@@ -47,6 +47,7 @@ async function setupArchiveFixture(options: {
   const cardId = randomUUID();
 
   let cardArchived = false;
+  let cardDeleted = false;
   let listArchived = false;
 
   const listRecord: ListRecord = {
@@ -65,7 +66,7 @@ async function setupArchiveFixture(options: {
     },
     resources: {
       findList: vi.fn(async id => (listExists && id === listId ? { id: listId, boardId } : null)),
-      findCard: vi.fn(async id => (id === cardId ? { id: cardId, listId } : null)),
+      findCard: vi.fn(async id => (id === cardId && !cardDeleted ? { id: cardId, listId } : null)),
     },
     lockBoard: vi.fn(async id => id === boardId),
     getCardStats: vi.fn(async () => ({ count: 1, lastKey: 'a0' })),
@@ -92,6 +93,10 @@ async function setupArchiveFixture(options: {
         createdAt: now(),
         updatedAt: new Date('2026-11-13T01:00:00.000Z'),
       };
+    }),
+    deleteArchivedCard: vi.fn(async (id, targetBoardId) => {
+      cardDeleted = id === cardId && targetBoardId === boardId && cardArchived;
+      return cardDeleted;
     }),
   };
 
@@ -209,6 +214,27 @@ async function setupArchiveFixture(options: {
 }
 
 describe('[PBI-035] API Lưu trữ (Archive) & Khôi phục (Restore) Thẻ và Danh sách', () => {
+  it('permanently deletes an archived card and rejects deleting an active card', async () => {
+    const f = await setupArchiveFixture();
+    const url = `/api/cards/${f.cardId}`;
+    const remove = () => f.app.inject({ method: 'DELETE', url, headers: f.headers });
+    const active = await remove();
+    expect(active.statusCode).toBe(409);
+    expect(active.json().error.code).toBe('CARD_NOT_ARCHIVED');
+    expect((await f.app.inject({ method: 'PATCH', url: `${url}/archive`, headers: f.headers })).statusCode).toBe(200);
+    const deleted = await remove();
+    expect(deleted.statusCode).toBe(200);
+    expect(deleted.json().data).toEqual({ id: f.cardId, deleted: true });
+    expect((await remove()).statusCode).toBe(404);
+  });
+
+  it('requires authentication and card-delete permission', async () => {
+    const f = await setupArchiveFixture({ role: 'Observer' });
+    const url = `/api/cards/${f.cardId}`;
+    expect((await f.app.inject({ method: 'DELETE', url })).statusCode).toBe(401);
+    expect((await f.app.inject({ method: 'DELETE', url, headers: f.headers })).statusCode).toBe(403);
+  });
+
   it('Scenario 1 & 2: lưu trữ một thẻ (PATCH /api/cards/:id/archive) và khôi phục lại thẻ (PATCH /api/cards/:id/restore)', async () => {
     const f = await setupArchiveFixture({ role: 'Member' });
 
@@ -361,6 +387,24 @@ describe('[PBI-035] API Lưu trữ (Archive) & Khôi phục (Restore) Thẻ và 
 });
 
 describe('[PBI-035] PostgreSQL Repository Soft-delete Unit Tests', () => {
+  it('scopes the permanent delete to an archived card on its authorized board', async () => {
+    const cardId = randomUUID();
+    const boardId = randomUUID();
+    const query = vi.fn(async (sql: string, _params?: unknown[]) => ({
+      rows: sql.includes('DELETE') ? [{ id: cardId }] : [],
+    }));
+    const client = { query, release: vi.fn() } as unknown as PoolClient;
+    const repo = createCardPostgresRepository({ connect: async () => client } as Pick<Pool, 'connect'>);
+
+    const removed = await repo.transaction(tx => (tx as CardTransaction<string>).deleteArchivedCard!(cardId, boardId));
+
+    expect(removed).toBe(true);
+    const [sql, params] = query.mock.calls.find(([statement]) => statement.includes('DELETE'))!;
+    expect(sql).toContain('c.is_archived = TRUE');
+    expect(sql).toContain('c.list_id = l.id AND l.board_id = $2');
+    expect(params).toEqual([cardId, boardId]);
+  });
+
   it('CardRepository.updateArchived cập nhật cột is_archived không dùng DELETE', async () => {
     const cardId = randomUUID();
     const listId = randomUUID();

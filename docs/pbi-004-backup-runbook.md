@@ -120,6 +120,22 @@ với cùng prefix. Không đổi prefix/bucket của run đang hoạt động.
 Thành công có summary SUCCESS, size/hash, số giữ/xóa. Stage lỗi:
 CONFIGURATION, PRECHECK, DUMP, VALIDATION, UPLOAD, VERIFY, RETENTION, CLEANUP.
 Mọi lỗi thiết yếu trả exit != 0. Job đỏ và summary luôn là kênh quan sát chính.
+
+### Bằng chứng snapshot Staging cho PBI-036
+
+Trong **Actions → PostgreSQL private backup → lượt Staging thành công → Summary**,
+lấy dòng `SNAPSHOT_EVIDENCE`. Đối chiếu `archiveKey` và `sha256` với bản
+`.verified.json` của đúng archive. Dòng này còn ghi link lượt chạy, mã lượt,
+lần thử và số bản ghi nguồn của `users`, `workspaces`, `boards`, `cards`.
+Các số này được lấy trực tiếp từ nguồn trong transaction chỉ đọc, dùng chung
+snapshot đã export với `pg_dump`. Các lượt cũ thiếu dòng này cần một backup mới
+để có số đếm cùng snapshot.
+
+`vault_has_rows` là `true` nếu Vault có bản ghi, `false` nếu bảng trống
+hoặc không tồn tại, và `UNKNOWN` nếu role backup không thể xác định an toàn.
+Khi giá trị là `true` hoặc `UNKNOWN`, cần chốt phương án Vault trước khi
+duyệt restore thật. Dòng bằng chứng chỉ ghi trạng thái hiện diện của dữ liệu
+Vault. Manifest v1 và retention tiếp tục dùng định dạng hiện hành.
 Webhook cấu hình thì CLI gửi cảnh báo lỗi backup; webhook lỗi không che lỗi gốc.
 Step cuối `if: failure()` chạy script Node chuẩn `.github/scripts/backup-workflow.mjs`
 để báo lỗi trước CLI, không cần pnpm dependencies, API build hay PostgreSQL client.

@@ -15,6 +15,7 @@ export type FailureStep = 'login.transaction' | 'login.lock_attempt' | 'login.fi
   | 'login.issue_tokens' | 'login.insert_refresh' | 'cleanup.delete_attempts'
   | 'email_verification.issue'
   | 'email_verification.verify'
+  | 'health.database'
   | 'db.connect' | 'db.inspect' | 'db.rollback' | 'db.release' | 'db.end' | 'request';
 
 class OperationFailure extends Error {

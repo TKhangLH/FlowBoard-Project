@@ -30,6 +30,7 @@ export function Modal({ title, onClose, children, className, hideHeader = false,
     }}
     onKeyDown={event => {
       if (event.key !== 'Tab') return
+      event.stopPropagation()
       const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href], [tabindex]'))
         .filter(element => element.tabIndex >= 0 && !element.matches(':disabled') && element.getClientRects().length > 0)
       const first = controls[0]
@@ -37,7 +38,7 @@ export function Modal({ title, onClose, children, className, hideHeader = false,
       if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus() }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus() }
     }}
-    onCancel={event => { event.preventDefault(); onClose() }}>
+    onCancel={event => { event.preventDefault(); event.stopPropagation(); onClose() }}>
     <div className={isCardModal ? 'flow-modal__panel' : undefined}>
       <h2 id={titleId} className="sr-only">{title}</h2>
       {!hideHeader && <header className="mb-5 flex items-start justify-between gap-4">

@@ -16,6 +16,8 @@ import type { EmailNotificationService } from './email-notifications/contracts.j
 import { emailNotificationRoutes } from './email-notifications/routes.js';
 import type { InAppNotificationService } from './notifications/contracts.js';
 import { notificationRoutes } from './notifications/routes.js';
+import type { PushNotificationService } from './push/contracts.js';
+import { pushInstallationRoutes } from './push/routes.js';
 import { createPasswords } from './password.js';
 import type { Passwords } from './password.js';
 import type { Repository, WorkspaceRepository } from './repository.js';
@@ -111,6 +113,7 @@ export async function buildApp(options: {
   emailVerificationRepo?: EmailVerificationRepository;
   emailNotificationService?: EmailNotificationService;
   inAppNotificationService?: InAppNotificationService;
+  pushNotificationService?: PushNotificationService;
   boardRealtime?: BoardRealtimeHub;
   workspaceRepo?: WorkspaceRepository;
   boardRepo?: BoardRepository;
@@ -141,6 +144,7 @@ export async function buildApp(options: {
   commentService?: CommentService;
   now?: () => Date;
   passwords?: Passwords;
+  checkDatabase?: () => Promise<void>;
   logger?: boolean;
   logStream?: { write(line: string): void };
 }) {
@@ -285,6 +289,9 @@ export async function buildApp(options: {
   if (options.inAppNotificationService) {
     app.register(notificationRoutes, { service: options.inAppNotificationService });
   }
+  if (options.pushNotificationService) {
+    app.register(pushInstallationRoutes, { service: options.pushNotificationService });
+  }
   if (options.boardViewConfigRepo) {
     app.register(boardViewsRoutes, { repo: options.boardViewConfigRepo });
   }
@@ -404,7 +411,24 @@ export async function buildApp(options: {
       });
     }
   }
-  app.get('/health', async () => ({ status: 'FlowBoard API is running' }));
+  app.get('/health', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    if (options.checkDatabase) {
+      try {
+        await options.checkDatabase();
+      } catch (error) {
+        request.log.warn(
+          { event: 'health_check_failed', requestId: request.id, ...safeFailure(error, 'health.database') },
+          'Database health check failed (details withheld)',
+        );
+        return reply.code(503).send({
+          code: 'DATABASE_UNAVAILABLE',
+          message: 'Không thể kết nối cơ sở dữ liệu.',
+        });
+      }
+    }
+    return { status: 'FlowBoard API is running' };
+  });
 
   app.register(async routes => {
     routes.addHook('onRequest', async (request, reply) => {
