@@ -6,6 +6,7 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   envDir: false, // Build without loading local .env files.
   plugins: [react(), tailwindcss()],
+  worker: { format: 'es' },
   server: {
     proxy: {
       '/api': {

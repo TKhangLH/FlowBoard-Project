@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "restore": "node dist/src/restore/cli.js",
+    "preflight:pbi036:storage": "tsc -p tsconfig.scripts.json && node .cache/script-tools/scripts/preflight-pbi036-storage.js",
+    "test:pbi036:local": "tsc -p tsconfig.scripts.json && node .cache/script-tools/scripts/test-pbi036-local.js",
     "backup": "node dist/src/backup/cli.js",
     "test:pbi004:local": "tsc -p tsconfig.scripts.json && node .cache/script-tools/scripts/test-pbi004-local.js",
     "test:pbi046:local": "tsc -p tsconfig.scripts.json && node .cache/script-tools/scripts/test-pbi046-local.js",
@@ -41,6 +44,7 @@
     "dotenv": "^18.0.9",
     "drizzle-orm": "^0.45.4",
     "fastify": "^5.0.0",
+    "firebase-admin": "^14.5.1",
     "jose": "^6.2.13",
     "nodemailer": "^10.5.0",
     "pg": "^8.23.1",

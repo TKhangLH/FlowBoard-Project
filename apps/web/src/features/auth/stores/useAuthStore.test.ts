@@ -58,4 +58,35 @@ describe('auth response compatibility', () => {
     expect(disconnectSpy).toHaveBeenCalled()
     expect(useAuthStore.getState()).toMatchObject({ user: null, token: null, isAuthenticated: false })
   })
+
+  it('xóa phiên ngay và gửi logout dù Firebase chưa phản hồi', async () => {
+    const fid = 'synthetic-old-installation'
+    localStorage.setItem('flowboard-firebase-push-fid', fid)
+    localStorage.setItem('flowboard-firebase-push-enabled', 'true')
+    useAuthStore.setState({ user, token: session.accessToken, isAuthenticated: true })
+
+    let finishRemoval!: (response: Response) => void
+    fetchMock.mockReturnValueOnce(new Promise(resolve => { finishRemoval = resolve }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+
+    const logout = useAuthStore.getState().logout()
+
+    expect(useAuthStore.getState()).toMatchObject({ user: null, token: null, isAuthenticated: false })
+    expect(localStorage.getItem('flowboard-firebase-push-fid')).toBeNull()
+    expect(localStorage.getItem('flowboard-firebase-push-enabled')).toBeNull()
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/push/installations', '/api/auth/logout'])
+    const pushRequest = fetchMock.mock.calls[0][1]
+    expect(pushRequest).toMatchObject({ method: 'DELETE', body: JSON.stringify({ fid }) })
+    expect(new Headers(pushRequest?.headers).get('Authorization')).toBe(`Bearer ${session.accessToken}`)
+
+    localStorage.setItem('flowboard-firebase-push-fid', 'synthetic-new-installation')
+    localStorage.setItem('flowboard-firebase-push-enabled', 'true')
+    finishRemoval(json({ message: 'Synthetic Firebase failure' }, 503))
+    await logout
+
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(useAuthStore.getState().errorMessage).toBeNull()
+    expect(localStorage.getItem('flowboard-firebase-push-fid')).toBe('synthetic-new-installation')
+    expect(localStorage.getItem('flowboard-firebase-push-enabled')).toBe('true')
+  })
 })

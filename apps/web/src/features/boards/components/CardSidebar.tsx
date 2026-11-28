@@ -1,10 +1,11 @@
 import {
-  Archive, ArrowRightLeft, CalendarDays, CheckSquare, Copy, Image, Paperclip, RotateCcw, Tag, Trash2, UserRound,
+  Archive, ArrowRightLeft, CalendarDays, CheckSquare, Copy, Image, Paperclip, RotateCcw, Tag, UserRound,
 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { ReactNode, Ref } from 'react'
 import { canBoard, normalizeBoardRole } from '../../board-permissions'
 import { useArchiveState, useArchiveStore } from '../archive/archiveStore'
+import { DeleteArchivedCardButton } from '../archive/DeleteArchivedCardButton'
 import { boardMoveController } from '../dnd/storePort'
 import { intentAt } from '../dnd/model'
 import { useBoardStore } from '../stores/useBoardStore'
@@ -25,13 +26,14 @@ function SidebarButton({ icon, children, onClick, disabled, title, ariaLabel, cl
   </button>
 }
 
-export function CardSidebar({ board, card, archived, onFocusSection, onError, onMoved, coverAnchorRef, coverOpen }: {
+export function CardSidebar({ board, card, archived, onFocusSection, onError, onMoved, onDeleted, coverAnchorRef, coverOpen }: {
   board: Board
   card: BoardCardItem
   archived: boolean
   onFocusSection: (section: SidebarSection) => void
   onError: (message: string) => void
   onMoved: () => void
+  onDeleted: () => void
   coverAnchorRef?: Ref<HTMLButtonElement>
   coverOpen?: boolean
 }) {
@@ -132,11 +134,7 @@ export function CardSidebar({ board, card, archived, onFocusSection, onError, on
         onClick={() => void useArchiveStore.getState().mutate(board.id, 'card', card.id, !archived)}
         ariaLabel={archived ? 'Gửi về bảng thẻ' : 'Lưu trữ thẻ'}
       >{archived ? 'Gửi về bảng' : 'Lưu trữ'}</SidebarButton>}
-      {archived && <>
-        {/* TODO(BE): Cần API xóa vĩnh viễn thẻ đã lưu trữ và xác nhận trước khi xóa. */}
-        <SidebarButton icon={<Trash2 className={iconClass} aria-hidden="true" />} disabled title="Sắp có"
-          className="text-rose-400">Xóa vĩnh viễn</SidebarButton>
-      </>}
+      {archived && <DeleteArchivedCardButton board={board} card={card} className="w-full" onDeleted={onDeleted} />}
       {state.error && <div role="alert" className="space-y-2 text-xs text-red-400">
         <p>{state.error}</p>
         {(state.needsRefresh || state.error.includes('Không thể làm mới')) && !state.loading &&

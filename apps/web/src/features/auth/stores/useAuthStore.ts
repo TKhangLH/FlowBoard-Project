@@ -27,7 +27,7 @@ const loginResponseSchema = z.object({
 
 export const useAuthStore = create<AuthState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       user: null,
       token: null,
       isAuthenticated: false,
@@ -124,10 +124,24 @@ export const useAuthStore = create<AuthState>()(
 
       logout: async () => {
         wsService.disconnect()
-        // End the local session before waiting for HTTP: pending refreshes and
-        // notification requests must become obsolete immediately.
+        const { token } = get()
+        const pushFid = localStorage.getItem('flowboard-firebase-push-fid')
+        localStorage.removeItem('flowboard-firebase-push-fid')
+        localStorage.removeItem('flowboard-firebase-push-enabled')
+
+        // Invalidate pending refresh and notification work before starting network cleanup.
         set({ user: null, token: null, isAuthenticated: false, errorMessage: null, errorCode: null })
         const endedSession = apiSessionRevision()
+
+        const removePushInstallation = pushFid && token
+          ? apiRequest<void>('/api/push/installations', {
+              method: 'DELETE',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ fid: pushFid }),
+            }, { accessToken: token, refreshOnUnauthorized: false }).catch(() => {
+              // Push cleanup is best effort and cannot block the logout request.
+            })
+          : undefined
         try {
           await apiRequest<void>(
             '/api/auth/logout',
@@ -139,6 +153,7 @@ export const useAuthStore = create<AuthState>()(
             set({ errorMessage: 'Không thể xác nhận đăng xuất với máy chủ. Phiên đăng nhập đã được xóa trên thiết bị này.' })
           }
         }
+        await removePushInstallation
       },
 
       clearError: () => {

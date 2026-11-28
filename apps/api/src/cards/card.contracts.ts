@@ -112,6 +112,7 @@ export interface CardMoveTransaction<Key> extends CardCreateTransaction<Key> {
   updateDueDate?(cardId: string, dueDate: Date | null): Promise<CardRecord<Key> & { listTitle?: string }>;
   /** Cập nhật trạng thái lưu trữ is_archived của thẻ (PBI-035). */
   updateArchived?(cardId: string, isArchived: boolean): Promise<CardRecord<Key>>;
+  deleteArchivedCard?(cardId: string, boardId: string): Promise<boolean>;
 }
 
 export interface CardMoveRepository<Key> {

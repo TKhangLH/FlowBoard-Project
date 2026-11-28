@@ -15,7 +15,7 @@ import {
 } from './card.schema.js';
 
 export type CardErrorCode = 'VALIDATION_ERROR' | 'LIST_NOT_FOUND' | 'BOARD_NOT_FOUND'
-  | 'CARD_NOT_FOUND' | 'CARD_LIMIT_REACHED' | 'CARD_ORDER_UNAVAILABLE' | 'INTERNAL_ERROR';
+  | 'CARD_NOT_FOUND' | 'CARD_NOT_ARCHIVED' | 'CARD_LIMIT_REACHED' | 'CARD_ORDER_UNAVAILABLE' | 'INTERNAL_ERROR';
 export type CardCreateErrorCode = CardErrorCode;
 
 export class CardCreateError extends Error {
@@ -33,6 +33,7 @@ export interface CardTransaction<Key> extends CardCreateTransaction<Key> {
   moveCard?(input: { cardId: string; listId: string; position: Key }): Promise<CardRecord<Key>>;
   updateDueDate?(cardId: string, dueDate: Date | null): Promise<CardRecord<Key> & { listTitle?: string }>;
   updateArchived?(cardId: string, isArchived: boolean): Promise<CardRecord<Key>>;
+  deleteArchivedCard?(cardId: string, boardId: string): Promise<boolean>;
 }
 
 export type CardRepository<Key> = {
@@ -357,6 +358,34 @@ export function createCardService<Key>(
             throw new CardMoveError(500, 'INTERNAL_ERROR', 'Không thể di chuyển thẻ.');
           }
           return tx.moveCard({ cardId: data.id, listId: targetListId, position: newPosition });
+        });
+      });
+    },
+
+    async deleteArchived(actor: AuthenticatedActor, cardId: string): Promise<string> {
+      const identity = actorSchema.safeParse(actor);
+      if (!identity.success) throw new BoardAuthorizationError(401);
+      const parsed = cardIdParamSchema.safeParse({ id: cardId });
+      if (!parsed.success) throw new CardCreateError(400, 'VALIDATION_ERROR', 'Mã thẻ không hợp lệ.');
+      const id = parsed.data.id;
+
+      return (repository as CardRepository<Key>).transaction(async tx => {
+        const card = await tx.resources.findCard(id);
+        if (!card) throw new CardCreateError(404, 'CARD_NOT_FOUND', 'Không tìm thấy thẻ.');
+        const list = await requireList(tx, card.listId);
+        if (!await tx.lockBoard(list.boardId)) {
+          throw new CardCreateError(404, 'BOARD_NOT_FOUND', 'Không tìm thấy bảng.');
+        }
+        return createBoardAuthorization(tx).runAuthorized({
+          actor: identity.data,
+          action: 'card.delete',
+          target: { kind: 'card', cardId: id, expectedBoardId: list.boardId },
+        }, async context => {
+          if (!tx.deleteArchivedCard) throw new Error('deleteArchivedCard is not implemented on transaction');
+          if (!await tx.deleteArchivedCard(id, context.boardId)) {
+            throw new CardCreateError(409, 'CARD_NOT_ARCHIVED', 'Hãy lưu trữ thẻ trước khi xóa vĩnh viễn.');
+          }
+          return context.boardId;
         });
       });
     },
