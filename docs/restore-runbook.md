@@ -438,7 +438,7 @@ FAIL/BLOCKED đều exit khác 0, không chạy tiếp hoặc tự chọn bản 
 | EXTENSION_UNAVAILABLE / EXTENSION_NOT_PRELOADED / VAULT_NOT_CONFIGURED | Chuẩn bị cụm tạm có extension và cấu hình preload/khóa Vault đã duyệt |
 | VAULT_VERIFICATION_FAILED | Dừng nghiệm thu, xác minh phương án cấp khóa Vault. Chỉ kiểm tra thành công/thất bại, không xuất dữ liệu Vault |
 | UNSAFE_DESTINATION / DESTINATION_NOT_EMPTY | Dừng, chạy launcher mới; không xóa bảng để vượt guard |
-| RESTORE_COMMAND_FAILED | Có thể timeout/exit/signal; kiểm tra công cụ trên fixture local, không in raw stderr chứa dữ liệu |
+| RESTORE_COMMAND_FAILED | Xem `restore.postgresError` trong JSON. Ví dụ `MISSING_ROLE`, `MISSING_EXTENSION`, `PERMISSION_DENIED` hoặc `CONSTRAINT_VIOLATION`. `UNKNOWN` nghĩa là không nhận diện được theo danh mục. Báo cáo chỉ ghi mã cố định, không đưa stderr, câu SQL hay tên đối tượng vào báo cáo. |
 | COUNT_MISMATCH / COUNTS_UNAVAILABLE | FAIL/BLOCKED; xem schema/định dạng archive, không sửa expected để PASS |
 | API_AUTH BLOCKED/FAIL | Kiểm tra tài khoản test tại thời điểm backup và dependency auth; không mock |
 | CLEANUP_FAILED | Không tự xóa ngoài scope, xác minh cluster đã dừng và đường dẫn canonical |

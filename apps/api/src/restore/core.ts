@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { BackupError, retention } from '../backup/core.js';
+import { PostgresCommandError } from './postgres-error.js';
 export const tables = ['users', 'workspaces', 'boards', 'cards'] as const;
 export type Counts = Record<typeof tables[number], number>;
 export function latest(keys: string[], prefix: string, environment: string) {
@@ -58,5 +59,6 @@ export function compareCounts(expected: Counts, actual: Partial<Counts>) {
     status: actual[table] === expected[table] ? 'PASS' as const : 'FAIL' as const }));
 }
 export function safeReport(status: 'FAIL' | 'BLOCKED', error: unknown) {
-  return { status, code: error instanceof BackupError && /^[A-Z0-9_]+$/.test(error.code) ? error.code : 'INTERNAL' };
+  const code = error instanceof BackupError && /^[A-Z0-9_]+$/.test(error.code) ? error.code : 'INTERNAL';
+  return { status, code, ...(error instanceof PostgresCommandError ? { postgresError: error.postgresError } : {}) };
 }

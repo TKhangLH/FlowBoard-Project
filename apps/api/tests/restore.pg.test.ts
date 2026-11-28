@@ -12,6 +12,21 @@ vi.mock('node:child_process', async () => {
   return { execFile: Object.assign(() => {}, { [promisify.custom]: output }) };
 });
 import { PostgresRestore } from '../src/restore/pg.js';
+import { PostgresCommandError } from '../src/restore/postgres-error.js';
+import { safeReport } from '../src/restore/core.js';
+it.each([
+  ['could not execute query: ERROR:  role "private_fixture" does not exist', 'MISSING_ROLE'],
+  ['could not execute query: ERROR:  extension "private_fixture" is not available', 'MISSING_EXTENSION'],
+  ['COPY failed for table "private_fixture": ERROR:  duplicate key value violates unique constraint "private_fixture"', 'CONSTRAINT_VIOLATION'],
+  ['could not execute query: ERROR:  permission denied for schema private_fixture', 'PERMISSION_DENIED'],
+  ['could not execute query: ERROR:  private_fixture', 'UNKNOWN'],
+])('emits only the safe category for a pg_restore failure (%#)', (header, postgresError) => {
+  const stderr = `pg_restore: error: ${header}\nDETAIL: synthetic-secret\nCommand was: SELECT 'synthetic-secret';\n`
+    + 'pg_restore: error: could not execute query: ERROR:  role "synthetic-secret" does not exist';
+  const error = new PostgresCommandError({ stderr });
+  expect(safeReport('FAIL', error)).toEqual({ status: 'FAIL', code: 'RESTORE_COMMAND_FAILED', postgresError });
+  expect(JSON.stringify(error)).not.toMatch(/private_fixture|synthetic-secret|stderr/);
+});
 const id = 'a'.repeat(32);
 const adapter = (timeout = 600000) => new PostgresRestore(`postgresql://flowboard_disposable:synthetic@127.0.0.1:5433/flowboard_restore_${id}`, id, 'unused', '', timeout);
 beforeEach(() => { state.failure = false; state.source = 18; state.extension = ''; state.calls = []; });

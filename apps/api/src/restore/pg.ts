@@ -8,6 +8,7 @@ import { BackupError } from '../backup/core.js';
 import { archiveCounts, destination, tables, type Counts } from './core.js';
 import { verifyClusterProcess } from './identity.js';
 import { archiveExtensions } from './extensions.js';
+import { PostgresCommandError } from './postgres-error.js';
 const exec = promisify(execFile);
 export class PostgresRestore {
   readonly pool: pg.Pool;
@@ -18,14 +19,14 @@ export class PostgresRestore {
     for (const key of ['PATH', 'SystemRoot', 'WINDIR', 'TEMP', 'TMP']) if (process.env[key]) this.env[key] = process.env[key];
     Object.assign(this.env, { PGHOST: '127.0.0.1', PGPORT: this.url.port, PGUSER: 'flowboard_disposable',
       PGPASSWORD: decodeURIComponent(this.url.password), PGDATABASE: this.url.pathname.slice(1), PGSSLMODE: 'disable',
-      PGCONNECT_TIMEOUT: '3', PGOPTIONS: '-c statement_timeout=600000' });
+      LC_ALL: 'C', PGCONNECT_TIMEOUT: '3', PGOPTIONS: '-c statement_timeout=600000' });
     this.pool = new pg.Pool({ connectionString: uri, ssl: false, connectionTimeoutMillis: 3000, statement_timeout: 10000, max: 2 });
   }
   private async command(name: string, args: string[], timeout = this.timeout) {
     try {
       return (await exec(this.bin ? join(this.bin, name + (process.platform === 'win32' ? '.exe' : '')) : name,
         args, { env: this.env, windowsHide: true, timeout, maxBuffer: 16 * 1024 * 1024 })).stdout;
-    } catch { throw new BackupError('RESTORE_COMMAND_FAILED'); }
+    } catch (error) { throw new PostgresCommandError(error); }
   }
   async inspect(path: string) {
     const list = await this.command('pg_restore', ['--list', path], 60000);

@@ -93,7 +93,8 @@ async function runStorageDrill() {
   const status = result.failure ? 'FAIL' : result.restore?.status ?? 'FAIL';
   try {
     const report = await saveDrillReport(process.cwd(), { status, ...result });
-    console.log(JSON.stringify({ status, code: result.failure?.code ?? result.restore?.code, cleanup: result.cleanup, report }));
+    console.log(JSON.stringify({ status, code: result.failure?.code ?? result.restore?.code,
+      postgresError: result.restore?.postgresError, cleanup: result.cleanup, report }));
   } catch {
     console.log(JSON.stringify({ status: 'FAIL', code: 'REPORT_WRITE_FAILED', cleanup: result.cleanup }));
     process.exitCode = 1;

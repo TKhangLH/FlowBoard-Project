@@ -70,3 +70,10 @@ it('keeps partial blocked and failed evidence and distinguishes unverified clean
     .toEqual({ cleanup: 'UNVERIFIED', failure, restore: synthetic });
   expect(readDrillOutcome(JSON.stringify({ cleanup: 'UNVERIFIED', restore: synthetic }), source)).toBeUndefined();
 });
+
+it('accepts only a fixed PostgreSQL category associated with a restore command failure', () => {
+  const diagnostic = { status: 'FAIL', code: 'RESTORE_COMMAND_FAILED', stage: 'RESTORE', postgresError: 'MISSING_ROLE' };
+  expect(readRestoreEvidence(JSON.stringify({ ...diagnostic, stderr: 'synthetic-secret' }), source)).toEqual(diagnostic);
+  expect(readRestoreEvidence(JSON.stringify({ ...diagnostic, postgresError: 'synthetic-secret' }), source)).toBeUndefined();
+  expect(readRestoreEvidence(JSON.stringify({ ...diagnostic, code: 'NO_BACKUP' }), source)).toBeUndefined();
+});

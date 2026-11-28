@@ -96,6 +96,37 @@ afterAll(async () => {
     await rm(directory, { recursive: true });
   }
 });
+test('reports a PostgreSQL role failure without exposing the role name or restoring partial data', async () => {
+  const role = 'pbi036_fixture_role_only_in_source';
+  const path = join(directory, 'missing-role.dump');
+  await source.query(`CREATE ROLE ${role}; CREATE POLICY fixture_policy ON public.users TO ${role} USING (true)`);
+  try {
+    const backup = new PostgresBackup(process.env.PBI036_TEST_DATABASE_URL!, process.env.PBI036_PG_BIN);
+    await backup.dump(path);
+  } finally {
+    await source.query(`DROP POLICY fixture_policy ON public.users; DROP ROLE ${role}`);
+  }
+  const bytes = await readFile(path);
+  const storage = {
+    initialize: async () => {},
+    verifiedKeys: async () => [key],
+    readManifest: async () => ({ schemaVersion: 1, key, archiveBytes: bytes.length,
+      sha256: createHash('sha256').update(bytes).digest('hex'), archiveFormat: 'pg_dump-custom', encrypted: false, status: 'verified' }),
+    download: async () => bytes,
+  };
+  const backupSource = storageConfiguration(storageEnv).source;
+  const report = await runRestore(backupSource, storage, restore, async () => {
+    throw new Error('API should not run after restore fails');
+  });
+  const json = JSON.stringify(report);
+  expect(readRestoreEvidence(json, backupSource)).toMatchObject({
+    status: 'FAIL', code: 'RESTORE_COMMAND_FAILED', stage: 'RESTORE', postgresError: 'MISSING_ROLE',
+  });
+  expect(json).not.toContain(role);
+  expect(json).not.toContain('fixture_policy');
+  await expect(restore.guard()).resolves.toBeUndefined();
+}, 20000);
+
 test('TC11/17/22/26–28/30 restore downloaded PBI004 bytes and use real HTTP API/auth', async () => {
   const preflight = await storagePreflight({
     ...storageEnv, PBI036_PREFLIGHT_PG_BIN: process.env.PBI036_PG_BIN,
