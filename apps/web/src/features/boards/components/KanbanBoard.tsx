@@ -100,7 +100,7 @@ function KanbanBoardSession({ board, onBack }: KanbanBoardProps) {
     <div className="min-w-0">
       <BoardHeader board={board} onBack={onBack} />
       <BoardViews boardId={board.id}>
-      <div className="sticky top-[7.5rem] z-20 mb-4 flex flex-wrap items-center gap-3 bg-[var(--clr-bg)] py-2">
+      <div className="mb-4 flex flex-wrap items-center gap-3 py-2">
         <button type="button" className="board-tool-button" onClick={() => setManagingLabels(true)}>
           <Tags size={15} aria-hidden="true" /><span>Quản lý nhãn</span>
           {!!board.labels?.length && <span className="board-tool-count">{board.labels.length}</span>}

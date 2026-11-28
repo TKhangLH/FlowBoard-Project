@@ -79,7 +79,7 @@ export function BoardViews({ boardId, children }: { boardId: string; children: R
 
   return (
     <>
-      <div role="tablist" aria-label="Chế độ xem Board" className="sticky top-[7.5rem] z-20 mb-4 flex flex-wrap gap-1 border-b border-[var(--clr-border)] bg-[var(--clr-surface-header)] px-4">
+      <div role="tablist" aria-label="Chế độ xem Board" className="sticky top-[7.5rem] z-20 mb-4 flex flex-wrap gap-1 border-b border-[var(--clr-border)] bg-[var(--clr-surface-header-solid)] px-4">
         {VIEW_OPTIONS.map((option, index) => {
           const isSelected = view === option.id
           return (

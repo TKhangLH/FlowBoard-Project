@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react'
 import { Bell } from 'lucide-react'
+import { navigateSearchPath } from '../../search/searchNavigation'
 import { useNotificationStore } from '../stores/useNotificationStore'
 import { useNotificationSocket } from '../hooks/useNotificationSocket'
-import { NotificationPopover } from './NotificationPopover'
 import { usePushNotifications } from '../hooks/usePushNotifications'
+import { NotificationPopover } from './NotificationPopover'
 
 interface NotificationBellProps {
   onNavigateToNotifications?: () => void
@@ -26,8 +27,7 @@ export function NotificationBell({ onNavigateToNotifications }: NotificationBell
     if (onNavigateToNotifications) {
       onNavigateToNotifications()
     } else {
-      window.history.pushState(null, '', '/notifications')
-      window.dispatchEvent(new PopStateEvent('popstate'))
+      navigateSearchPath('/notifications')
     }
   }
 

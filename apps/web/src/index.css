@@ -8,6 +8,7 @@
 
   --clr-bg: #0b0f19;
   --clr-surface-header: rgba(3, 7, 18, 0.85);
+  --clr-surface-header-solid: #0b0f19;
   --clr-surface-page: #111827;
   --clr-surface-modal: #111827;
   --clr-surface-column: #151b24;
@@ -31,6 +32,8 @@
   --clr-accent-soft-bg: rgba(99, 102, 241, 0.16);
   --clr-accent-soft-text: #c7d2fe;
   --clr-accent-soft-border: rgba(129, 140, 248, 0.42);
+  --clr-link: #818cf8;
+  --clr-link-hover: #a5b4fc;
   --clr-avatar-bg: rgba(99, 102, 241, 0.2);
   --clr-avatar-text: #c7d2fe;
   --clr-avatar-border: rgba(129, 140, 248, 0.48);
@@ -61,6 +64,7 @@
 
   --clr-bg: #e8eef8;
   --clr-surface-header: rgba(255, 255, 255, 0.92);
+  --clr-surface-header-solid: #ffffff;
   --clr-surface-page: #ffffff;
   --clr-surface-modal: #ffffff;
   --clr-surface-column: #e4ebf5;
@@ -84,6 +88,8 @@
   --clr-accent-soft-bg: #e0e7ff;
   --clr-accent-soft-text: #312e81;
   --clr-accent-soft-border: #818cf8;
+  --clr-link: #4338ca;
+  --clr-link-hover: #3730a3;
   --clr-avatar-bg: #e0e7ff;
   --clr-avatar-text: #3730a3;
   --clr-avatar-border: #a5b4fc;
@@ -164,4 +170,34 @@ body {
 input::-ms-reveal,
 input::-ms-clear {
   display: none;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes scaleIn {
+  from {
+    opacity: 0;
+    transform: scale(0.75);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-fadeIn {
+  animation: fadeIn 0.16s ease-out both;
+}
+
+.animate-scaleIn {
+  animation: scaleIn 0.16s ease-out both;
 }

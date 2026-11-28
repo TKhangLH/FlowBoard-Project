@@ -87,10 +87,12 @@ export function useBoardSocket(boardId: string | null | undefined) {
 
     // 3. Khi kết nối lại thành công, tự động re-sync dữ liệu mới nhất
     const unsubReconnected = wsService.on('connection:reconnected', () => {
-      const board = useBoardStore.getState().getBoardById(boardId)
+      const store = useBoardStore.getState()
+      const board = store.getBoardById(boardId)
       if (board?.workspaceId) {
-        void useBoardStore.getState().fetchBoards(board.workspaceId)
+        void store.fetchBoards(board.workspaceId)
       }
+      void store.fetchBoardListsById(boardId).catch(() => {})
     })
 
     // 4. Cleanup khi đổi board hoặc unmount

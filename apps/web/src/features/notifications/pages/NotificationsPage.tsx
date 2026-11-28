@@ -4,6 +4,7 @@ import { AppHeader, PageContainer, PageHeading } from '../../../shared'
 import { useNotificationStore } from '../stores/useNotificationStore'
 import { NotificationItem } from '../components/NotificationItem'
 import { useNotificationSocket } from '../hooks/useNotificationSocket'
+import { navigateSearchPath } from '../../search/searchNavigation'
 
 interface NotificationsPageProps {
   onBack?: () => void
@@ -29,8 +30,7 @@ export function NotificationsPage({ onBack }: NotificationsPageProps) {
     if (onBack) {
       onBack()
     } else {
-      window.history.pushState(null, '', '/')
-      window.dispatchEvent(new PopStateEvent('popstate'))
+      navigateSearchPath('/')
     }
   }
 
@@ -66,10 +66,11 @@ export function NotificationsPage({ onBack }: NotificationsPageProps) {
             <button
               type="button"
               onClick={() => void markAllAsRead()}
-              className="inline-flex items-center gap-1.5 self-start rounded-lg border px-3.5 py-2 text-xs font-medium text-indigo-400 hover:text-indigo-300 hover:bg-indigo-500/10 transition-colors"
+              className="inline-flex items-center gap-1.5 self-start rounded-lg border px-3.5 py-2 text-xs font-medium hover:bg-[var(--clr-accent-soft-bg)] transition-colors"
               style={{
                 borderColor: 'var(--clr-border)',
                 backgroundColor: 'var(--clr-surface-page)',
+                color: 'var(--clr-link)',
               }}
             >
               <CheckCheck className="h-4 w-4" />
@@ -80,7 +81,7 @@ export function NotificationsPage({ onBack }: NotificationsPageProps) {
 
         {/* Filter Tabs */}
         <div
-          className="mb-6 flex items-center gap-2 border-b pb-2"
+          className="mb-6 flex flex-wrap items-center gap-2 border-b pb-2"
           style={{ borderColor: 'var(--clr-border)' }}
         >
           {(

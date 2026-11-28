@@ -75,13 +75,26 @@ export function InvitationDestination({ scope, cardId }: { scope: InvitationScop
       <button type="button" onClick={logout} className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium text-[var(--clr-text-muted)]" style={{ borderColor: 'var(--clr-border)', backgroundColor: 'var(--clr-surface-page)' }}><LogOut className="h-3.5 w-3.5" aria-hidden="true" /><span className="hidden sm:inline">Đăng xuất</span></button>
     </div></AppHeader>
     <main className="p-4">
-    {notice && <p role="status" className="mx-auto mb-3 max-w-7xl rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-300">{notice}</p>}
-    {cardUnavailable && <p role="status" className="mx-auto mb-3 max-w-7xl rounded-lg border border-amber-500/30 bg-amber-950/20 px-3 py-2 text-sm text-amber-300">
+    {notice && <p role="status" className="mx-auto mb-3 max-w-7xl rounded-lg border px-3 py-2 text-sm font-medium" style={{ borderColor: 'var(--clr-due-done-border)', backgroundColor: 'var(--clr-due-done-bg)', color: 'var(--clr-due-done-text)' }}>{notice}</p>}
+    {cardUnavailable && <p role="status" className="mx-auto mb-3 max-w-7xl rounded-lg border px-3 py-2 text-sm font-medium" style={{ borderColor: 'var(--clr-due-upcoming-border)', backgroundColor: 'var(--clr-due-upcoming-bg)', color: 'var(--clr-due-upcoming-text)' }}>
       Không thể mở thẻ này. Thẻ có thể đã được lưu trữ hoặc xóa.
     </p>}
     {board ? <KanbanBoard board={board} onBack={() => { useBoardStore.getState().setCurrentBoardId(null); navigateSearchPath('/') }} /> : error
-      ? <div><p role="alert">{error}</p><button onClick={() => setAttempt(value => value + 1)}>Thử lại</button><button className="ml-4" onClick={() => navigateSearchPath('/')}>Về Workspace</button></div>
-      : <p role="status">Đang mở Board…</p>}
+      ? <div className="flex min-h-[calc(100vh-8rem)] items-center justify-center px-4">
+          <div className="flex max-w-md flex-col items-center gap-4 text-center">
+            <p role="alert" className="text-base font-medium text-red-400">{error}</p>
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <button type="button" onClick={() => setAttempt(value => value + 1)} className="rounded-lg border px-4 py-2 text-sm font-semibold transition-colors hover:bg-[var(--clr-surface-hover)]" style={{ borderColor: 'var(--clr-border)', backgroundColor: 'var(--clr-surface-page)', color: 'var(--clr-text)' }}>Thử lại</button>
+              <button type="button" onClick={() => navigateSearchPath('/')} className="rounded-lg border px-4 py-2 text-sm font-medium transition-colors hover:bg-[var(--clr-surface-hover)]" style={{ borderColor: 'var(--clr-border)', color: 'var(--clr-text-muted)' }}>Về Workspace</button>
+            </div>
+          </div>
+        </div>
+      : <div className="flex min-h-[calc(100vh-8rem)] items-center justify-center px-4">
+          <div className="flex flex-col items-center gap-4 text-center">
+            <div className="h-10 w-10 animate-spin rounded-full border-4 border-indigo-500 border-t-transparent" aria-hidden="true" />
+            <p role="status" className="text-xl font-bold tracking-tight sm:text-2xl" style={{ color: 'var(--clr-text)' }}>Đang mở Board…</p>
+          </div>
+        </div>}
     </main>
   </div>
 }

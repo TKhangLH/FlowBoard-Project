@@ -80,10 +80,13 @@ export function NotificationItem({ notification, onSelect }: NotificationItemPro
       }}
       className={`group relative flex items-start gap-3 p-3.5 transition-colors cursor-pointer border-b last:border-b-0 text-left ${
         !notification.isRead
-          ? 'bg-indigo-950/25 hover:bg-indigo-950/40'
+          ? 'hover:brightness-95'
           : 'hover:bg-[var(--clr-surface-hover)]'
       }`}
-      style={{ borderColor: 'var(--clr-border)' }}
+      style={{
+        borderColor: 'var(--clr-border)',
+        backgroundColor: !notification.isRead ? 'var(--clr-accent-soft-bg)' : undefined,
+      }}
     >
       <div
         className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${iconClassName}`}
@@ -95,9 +98,8 @@ export function NotificationItem({ notification, onSelect }: NotificationItemPro
       <div className="flex-1 min-w-0 pr-2">
         <div className="flex items-center justify-between gap-2 mb-1">
           <p
-            className={`text-xs font-semibold truncate ${
-              !notification.isRead ? 'text-indigo-200' : 'text-[var(--clr-text)]'
-            }`}
+            className="text-xs font-semibold truncate"
+            style={{ color: !notification.isRead ? 'var(--clr-accent-soft-text)' : 'var(--clr-text)' }}
           >
             {notification.title}
           </p>
@@ -110,11 +112,18 @@ export function NotificationItem({ notification, onSelect }: NotificationItemPro
           {notification.message}
         </p>
         {notification.invalidationReason && notification.invalidationReason !== 'comment_deleted' && (
-          <p className="mt-1 text-xs text-amber-300">{statusLabels[notification.invalidationReason]}</p>
+          <p className="mt-1 text-xs font-medium" style={{ color: 'var(--clr-due-upcoming-text)' }}>{statusLabels[notification.invalidationReason]}</p>
         )}
 
         {isTargetMissing && (
-          <div className="mt-1.5 inline-flex items-center gap-1 rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-300 border border-amber-500/20">
+          <div
+            className="mt-1.5 inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px]"
+            style={{
+              backgroundColor: 'var(--clr-due-upcoming-bg)',
+              color: 'var(--clr-due-upcoming-text)',
+              borderColor: 'var(--clr-due-upcoming-border)',
+            }}
+          >
             <AlertTriangle className="h-3 w-3 shrink-0" />
             <span>Thẻ không còn tồn tại hoặc không có quyền truy cập</span>
           </div>

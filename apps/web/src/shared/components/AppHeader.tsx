@@ -24,7 +24,14 @@ export function AppHeader({ badge, width = 'contained', children }: AppHeaderPro
       >
         <BrandLogo size="md" className="max-sm:[&>span:last-child]:hidden">
           {badge && (
-            <span className="hidden xl:inline-block ml-2.5 text-xs px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 font-medium">
+            <span
+              className="hidden xl:inline-block ml-2.5 text-xs px-2 py-0.5 rounded-full border font-medium"
+              style={{
+                backgroundColor: 'var(--clr-accent-soft-bg)',
+                color: 'var(--clr-accent-soft-text)',
+                borderColor: 'var(--clr-accent-soft-border)',
+              }}
+            >
               {badge}
             </span>
           )}
