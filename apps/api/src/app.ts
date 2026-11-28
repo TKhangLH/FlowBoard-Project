@@ -396,6 +396,11 @@ export async function buildApp(options: {
       });
     }
   }
+  app.get('/live', async (_request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    return { status: 'FlowBoard API is running' };
+  });
+
   app.get('/health', async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
     if (options.checkDatabase) {
