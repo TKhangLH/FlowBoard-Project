@@ -7,6 +7,7 @@ import { useArchiveStore, useArchiveState } from '../archive/archiveStore'
 import { useBoardStore } from '../stores/useBoardStore'
 import { boardMoveController } from '../dnd/storePort'
 import { intentAt } from '../dnd/model'
+import { canBoard, normalizeBoardRole } from '../../board-permissions'
 
 export function CardHeader({ board, card, listTitle, archived, onClose, onSaved, closeButtonRef }: {
   board: Board
@@ -24,13 +25,16 @@ export function CardHeader({ board, card, listTitle, archived, onClose, onSaved,
   const [moving, setMoving] = useState(false)
   const archive = useArchiveState(board.id)
   const source = board.lists.find(list => list.cards.some(item => item.id === card.id))
+  const canUpdate = canBoard(normalizeBoardRole(board.role), 'card:update')
   const openMove = () => {
+    if (!canUpdate || archived) return
     setTargetListId(board.lists.find(list => list.id !== source?.id)?.id ?? source?.id ?? '')
     setMoveOpen(true)
   }
   const moveCard = async () => {
+    const current = useBoardStore.getState().getBoardById(board.id)
+    if (!current || !canBoard(normalizeBoardRole(current.role), 'card:update')) return
     setMoving(true)
-    const current = useBoardStore.getState().getBoardById(board.id) ?? board
     const cards = current.lists.find(list => list.id === targetListId)?.cards.filter(item => item.id !== card.id) ?? []
     const intent = intentAt(current, card.id, targetListId, cards.length)
     if (intent) await boardMoveController.open(board.id).then(() => boardMoveController.move(intent))
@@ -44,7 +48,7 @@ export function CardHeader({ board, card, listTitle, archived, onClose, onSaved,
     </p>}
     <div className="flex items-start gap-3">
       <CardTitleEditor board={board} card={card} onSaved={onSaved} />
-      <div className="relative flex shrink-0 gap-1">
+      {canUpdate && <div className="relative flex shrink-0 gap-1">
         <button ref={menuRef} type="button" aria-label="Thêm thao tác cho thẻ" aria-expanded={menuOpen}
           className="rounded-lg p-2 text-[var(--clr-text-muted)] hover:bg-[var(--clr-surface-hover)]"
           onClick={() => { setMenuOpen(value => !value); setMoveOpen(false) }}>
@@ -53,7 +57,7 @@ export function CardHeader({ board, card, listTitle, archived, onClose, onSaved,
         {menuOpen && <Popover title="Thao tác thẻ" anchorRef={menuRef} align="end" onClose={() => setMenuOpen(false)}>
           <div className="space-y-2">
             {!moveOpen ? <>
-              <button type="button" className="label-button flex w-full items-center gap-2" onClick={openMove}>
+              <button type="button" className="label-button flex w-full items-center gap-2" disabled={archived} onClick={openMove}>
                 <ArrowRightLeft className="h-4 w-4" aria-hidden="true" />Di chuyển
               </button>
               <button type="button" className="label-button flex w-full items-center gap-2" disabled={archive.pending}
@@ -73,7 +77,7 @@ export function CardHeader({ board, card, listTitle, archived, onClose, onSaved,
             </div>}
           </div>
         </Popover>}
-      </div>
+      </div>}
       <button ref={closeButtonRef} type="button" className="shrink-0 rounded-lg p-2 text-[var(--clr-text-muted)] hover:bg-[var(--clr-surface-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--clr-accent-soft-border)]"
         onClick={onClose} aria-label="Đóng cửa sổ">
         <X className="h-5 w-5" aria-hidden="true" />

@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { ApiError } from '../../../api'
+import { apiSessionRevision, subscribeApiSession } from '../../auth/apiSession'
 import { useAuthStore } from '../../auth/stores/useAuthStore'
 import type { Board, BoardCardItem } from '../types/board.types'
 import {
@@ -19,14 +21,19 @@ import { UserAvatar } from '../components/UserAvatar'
 
 export function CardComments({ board, card }: { board: Board; card: BoardCardItem }) {
   const currentUserId = useAuthStore(state => state.user?.id ?? null)
+  const session = useSyncExternalStore(subscribeApiSession, apiSessionRevision, apiSessionRevision)
   if (!currentUserId) return null
-  return <CardCommentsContent key={`${card.id}:${currentUserId}`} board={board} cardId={card.id} />
+  return <CardCommentsContent key={`${board.id}:${card.id}:${currentUserId}:${session}`} board={board} cardId={card.id} />
 }
 
 function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }) {
   const currentUser = useAuthStore(state => state.user)
   const currentUserId = currentUser?.id ?? null
-  const writable = Boolean(currentUserId) && canWriteComments(board)
+  const [denied, setDenied] = useState('')
+  const writable = !denied && Boolean(currentUserId) && canWriteComments(board)
+  const writeScope = useMemo(() => ({ role: board.role, denied }), [board.role, denied])
+  const activeWriteScope = useRef(writeScope)
+  useLayoutEffect(() => { activeWriteScope.current = writeScope }, [writeScope])
 
   const [comments, setComments] = useState<CardCommentDto[]>([])
   const [loading, setLoading] = useState(true)
@@ -51,6 +58,47 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
   const mountedRef = useRef(true)
   const activeCardIdRef = useRef(cardId)
   const loadRequestIdRef = useRef(0)
+  const sectionRef = useRef<HTMLElement>(null)
+  const previousRole = useRef(board.role)
+
+  useEffect(() => {
+    if (previousRole.current === board.role) return
+    previousRole.current = board.role
+    setNewContentDraft(emptyMentionDraft())
+    setComposerExpanded(false)
+    setEditDrafts({}); setEditErrors({}); setDeleteErrors({})
+    setEditingCommentId(null); setConfirmDeleteId(null)
+    creatingRef.current = false; setCreating(false)
+    mutatingCommentRef.current = {}; setMutatingCommentIds({})
+  }, [board.role])
+
+  const handlePermissionError = (error: unknown) => {
+    if (!(error instanceof ApiError) || (error.status !== 401 && error.status !== 403)) return
+    activeWriteScope.current = { role: undefined, denied: commentErrorMessage(error) }
+    setDenied(commentErrorMessage(error))
+    setNewContentDraft(emptyMentionDraft())
+    setEditDrafts({})
+    setEditingCommentId(null)
+    setConfirmDeleteId(null)
+  }
+
+  const highlightTarget = () => {
+    const targetCommentId = new URLSearchParams(window.location.search).get('commentId')
+    if (!targetCommentId) return
+    // Compare dataset values directly: URL text must never become selector syntax.
+    const el = Array.from(sectionRef.current?.querySelectorAll<HTMLElement>('[data-comment-id]') ?? [])
+      .find(item => item.dataset.commentId === targetCommentId)
+    if (!el) return
+    el.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+    el.classList.add('ring-2', 'ring-indigo-500', 'bg-indigo-500/10')
+    return window.setTimeout(() => el.classList.remove('ring-2', 'ring-indigo-500', 'bg-indigo-500/10'), 3000)
+  }
+
+  useEffect(() => {
+    if (loading || loadError) return
+    const timer = highlightTarget()
+    return () => window.clearTimeout(timer)
+  }, [loading, loadError, comments])
 
   useEffect(() => {
     mountedRef.current = true
@@ -67,25 +115,13 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
         setLoadError('')
         setLoading(false)
 
-        const targetCommentId = new URLSearchParams(window.location.search).get('commentId')
-        if (targetCommentId) {
-          setTimeout(() => {
-            const el = document.querySelector(`[data-comment-id="${targetCommentId}"]`)
-            if (el) {
-              el.scrollIntoView({ behavior: 'smooth', block: 'center' })
-              el.classList.add('ring-2', 'ring-indigo-500', 'bg-indigo-500/10')
-              setTimeout(() => {
-                el.classList.remove('ring-2', 'ring-indigo-500', 'bg-indigo-500/10')
-              }, 3000)
-            }
-          }, 150)
-        }
       })
       .catch(error => {
         if (!mountedRef.current || activeCardIdRef.current !== cardId || loadRequestIdRef.current !== requestId) {
           return
         }
         setLoadError(commentErrorMessage(error))
+        handlePermissionError(error)
         setLoading(false)
       })
 
@@ -98,6 +134,7 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
     (targetCardId: string) => mountedRef.current && activeCardIdRef.current === targetCardId,
     [],
   )
+  const isCurrentWrite = (targetCardId: string) => isCurrentCard(targetCardId) && activeWriteScope.current === writeScope
 
   const handleRetryLoad = () => {
     const requestCardId = cardId
@@ -113,29 +150,17 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
         setLoadError('')
         setLoading(false)
 
-        const targetCommentId = new URLSearchParams(window.location.search).get('commentId')
-        if (targetCommentId) {
-          setTimeout(() => {
-            const el = document.querySelector(`[data-comment-id="${targetCommentId}"]`)
-            if (el) {
-              el.scrollIntoView({ behavior: 'smooth', block: 'center' })
-              el.classList.add('ring-2', 'ring-indigo-500', 'bg-indigo-500/10')
-              setTimeout(() => {
-                el.classList.remove('ring-2', 'ring-indigo-500', 'bg-indigo-500/10')
-              }, 3000)
-            }
-          }, 150)
-        }
       })
       .catch(error => {
         if (!isCurrentCard(requestCardId) || loadRequestIdRef.current !== requestId) return
         setLoadError(commentErrorMessage(error))
+        handlePermissionError(error)
         setLoading(false)
       })
   }
 
   const handleCreateComment = async () => {
-    if (!writable || loading || loadError || creatingRef.current) return
+    if (!isCurrentWrite(cardId) || !writable || loading || loadError || creatingRef.current) return
     const parsed = commentContentSchema.safeParse(newContentDraft.content)
     if (!parsed.success) {
       setCreateError(parsed.error.issues[0]?.message ?? 'Nội dung bình luận không hợp lệ.')
@@ -149,15 +174,16 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
 
     try {
       const created = await commentApi.createComment(requestCardId, newContentDraft.content, newContentDraft.mentions)
-      if (!isCurrentCard(requestCardId)) return
+      if (!isCurrentWrite(requestCardId)) return
       setComments(prev => [...prev, created])
       setNewContentDraft(emptyMentionDraft())
       setComposerExpanded(false)
     } catch (error) {
-      if (!isCurrentCard(requestCardId)) return
+      if (!isCurrentWrite(requestCardId)) return
       setCreateError(commentErrorMessage(error))
+      handlePermissionError(error)
     } finally {
-      if (isCurrentCard(requestCardId)) {
+      if (isCurrentWrite(requestCardId)) {
         creatingRef.current = false
         setCreating(false)
       }
@@ -165,7 +191,7 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
   }
 
   const handleStartEdit = (comment: CardCommentDto) => {
-    if (!canManageOwnComment(board, comment, currentUserId) || mutatingCommentRef.current[comment.id]) {
+    if (!isCurrentWrite(cardId) || !writable || !canManageOwnComment(board, comment, currentUserId) || mutatingCommentRef.current[comment.id]) {
       return
     }
     setConfirmDeleteId(prev => (prev === comment.id ? null : prev))
@@ -182,7 +208,7 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
   }
 
   const handleSaveEdit = async (comment: CardCommentDto) => {
-    if (!canManageOwnComment(board, comment, currentUserId) || mutatingCommentRef.current[comment.id]) {
+    if (!isCurrentWrite(cardId) || !writable || !canManageOwnComment(board, comment, currentUserId) || mutatingCommentRef.current[comment.id]) {
       return
     }
     const rawDraft = editDrafts[comment.id] ?? emptyMentionDraft()
@@ -202,17 +228,18 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
 
     try {
       const updated = await commentApi.updateComment(comment.id, rawDraft.content, rawDraft.mentions)
-      if (!isCurrentCard(requestCardId)) return
+      if (!isCurrentWrite(requestCardId)) return
       setComments(prev => prev.map(item => (item.id === comment.id ? updated : item)))
       setEditingCommentId(prev => (prev === comment.id ? null : prev))
     } catch (error) {
-      if (!isCurrentCard(requestCardId)) return
+      if (!isCurrentWrite(requestCardId)) return
       setEditErrors(prev => ({
         ...prev,
         [comment.id]: commentErrorMessage(error),
       }))
+      handlePermissionError(error)
     } finally {
-      if (isCurrentCard(requestCardId)) {
+      if (isCurrentWrite(requestCardId)) {
         mutatingCommentRef.current[comment.id] = false
         setMutatingCommentIds(prev => ({ ...prev, [comment.id]: undefined }))
       }
@@ -220,7 +247,7 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
   }
 
   const handleRequestDelete = (comment: CardCommentDto) => {
-    if (!canManageOwnComment(board, comment, currentUserId) || mutatingCommentRef.current[comment.id]) {
+    if (!isCurrentWrite(cardId) || !writable || !canManageOwnComment(board, comment, currentUserId) || mutatingCommentRef.current[comment.id]) {
       return
     }
     setEditingCommentId(prev => (prev === comment.id ? null : prev))
@@ -236,7 +263,7 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
   }
 
   const handleConfirmDelete = async (comment: CardCommentDto) => {
-    if (!canManageOwnComment(board, comment, currentUserId) || mutatingCommentRef.current[comment.id]) {
+    if (!isCurrentWrite(cardId) || !writable || !canManageOwnComment(board, comment, currentUserId) || mutatingCommentRef.current[comment.id]) {
       return
     }
     const requestCardId = cardId
@@ -246,17 +273,18 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
 
     try {
       await commentApi.deleteComment(comment.id)
-      if (!isCurrentCard(requestCardId)) return
+      if (!isCurrentWrite(requestCardId)) return
       setComments(prev => prev.filter(item => item.id !== comment.id))
       setConfirmDeleteId(prev => (prev === comment.id ? null : prev))
     } catch (error) {
-      if (!isCurrentCard(requestCardId)) return
+      if (!isCurrentWrite(requestCardId)) return
       setDeleteErrors(prev => ({
         ...prev,
         [comment.id]: commentErrorMessage(error),
       }))
+      handlePermissionError(error)
     } finally {
-      if (isCurrentCard(requestCardId)) {
+      if (isCurrentWrite(requestCardId)) {
         mutatingCommentRef.current[comment.id] = false
         setMutatingCommentIds(prev => ({ ...prev, [comment.id]: undefined }))
       }
@@ -265,10 +293,12 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
 
   return (
     <section
+      ref={sectionRef}
       aria-label="Bình luận của thẻ"
       className="mt-6 space-y-4 border-t pt-4"
       style={{ borderColor: 'var(--clr-border-subtle)' }}
     >
+      {denied && !loadError && <p role="alert" className="text-sm text-rose-400">{denied}</p>}
       {writable && (
         <form
           noValidate
@@ -346,7 +376,7 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
       {!loading && !loadError && comments.length > 0 && (
         <ul aria-label="Danh sách bình luận" className="space-y-3">
           {[...comments].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).map(comment => {
-            const canManage = canManageOwnComment(board, comment, currentUserId)
+            const canManage = writable && canManageOwnComment(board, comment, currentUserId)
             const isEditing = canManage && editingCommentId === comment.id
             const isConfirmingDelete = canManage && confirmDeleteId === comment.id
             const mutatingMode = mutatingCommentIds[comment.id]

@@ -1,10 +1,14 @@
 import { canBoard, normalizeBoardRole } from '../../board-permissions'
-import type { Board } from '../types/board.types'
+import type { Board, CardAssignee } from '../types/board.types'
 import { useBoardStore } from '../stores/useBoardStore'
 import { assigneeApi, assigneeSessionRevision } from './assigneeApi'
 
 export const canAssignMembers = (board: Board) => canBoard(normalizeBoardRole(board.role), 'card:update')
-const pending = new Set<string>()
+const pending = new Map<string, { isCurrent: () => boolean }>()
+
+export class StaleAssigneeMutationError extends Error {
+  constructor() { super('Thẻ, quyền hoặc phiên đăng nhập đã thay đổi. Vui lòng mở lại thẻ.') }
+}
 
 export function syncBoardAssigneeAvatarUrls(boardId: string, members: { id: string; avatarUrl?: string | null }[]) {
   const avatarUrls = new Map(members.map(member => [member.id, member.avatarUrl]))
@@ -42,30 +46,59 @@ export function syncBoardAssigneeAvatarUrls(boardId: string, members: { id: stri
   })
 }
 
-export async function toggleAssignee(boardId: string, cardId: string, userId: string, selected: boolean) {
+export async function toggleAssignee(boardId: string, cardId: string, userId: string, selected: boolean,
+  optimistic?: { member: CardAssignee; signal: AbortSignal }) {
   const key = JSON.stringify([boardId, cardId])
-  if (pending.has(key)) throw new Error('Đang cập nhật thành viên. Vui lòng chờ.')
+  if (pending.get(key)?.isCurrent()) throw new Error('Đang cập nhật thành viên. Vui lòng chờ.')
   const find = () => useBoardStore.getState().boards.find(board => board.id === boardId)
+  const findCard = () => find()?.lists.flatMap(list => list.cards).find(card => card.id === cardId)
   const board = find()
   if (!board || !canAssignMembers(board)) throw new Error('Bạn không có quyền phân công thành viên.')
-  const containsCard = () => find()?.lists.some(list => list.cards.some(card => card.id === cardId))
-  if (!containsCard()) throw new Error('Không tìm thấy thẻ trong Board.')
-  pending.add(key)
+  const card = findCard()
+  if (!card) throw new Error('Không tìm thấy thẻ trong Board.')
   const revision = assigneeSessionRevision()
+  const previous = card.assignees
+  const currentBoardId = useBoardStore.getState().currentBoardId
+  const expected = optimistic ? selected
+    ? [...(previous ?? []).filter(member => member.id !== userId), optimistic.member]
+    : (previous ?? []).filter(member => member.id !== userId) : previous
   let stale = false
+  const operation = { isCurrent: (): boolean => {
+    const latest = find()
+    return !stale && !optimistic?.signal.aborted && revision === assigneeSessionRevision()
+      && pending.get(key) === operation && !!latest && canAssignMembers(latest)
+      && latest.role === board.role && latest.workspaceId === board.workspaceId
+      && useBoardStore.getState().currentBoardId === currentBoardId
+      && !!findCard() && findCard()?.assignees === expected
+  } }
+  if (optimistic?.signal.aborted) throw new StaleAssigneeMutationError()
+  pending.set(key, operation)
+  const patch = (assignees: CardAssignee[] | undefined) => {
+    useBoardStore.setState(state => ({ boards: state.boards.map(item => item.id !== boardId ? item : {
+      ...item, lists: item.lists.map(list => ({ ...list, cards: list.cards.map(item => item.id !== cardId ? item : { ...item, assignees }) })),
+    }) }))
+  }
+  if (optimistic) patch(expected)
   const unsubscribe = useBoardStore.subscribe((state, previous) => {
     const latest = find()
-    if (!latest || !canAssignMembers(latest) || !containsCard() || latest.workspaceId !== board.workspaceId
+    // Array identity is ownership: a refetch/realtime/new operation replaces it,
+    // even when the values happen to match. Changes to other Card fields are safe.
+    if (!latest || !canAssignMembers(latest) || latest.role !== board.role || !findCard()
+      || findCard()?.assignees !== expected || latest.workspaceId !== board.workspaceId
       || state.currentBoardId !== previous.currentBoardId) stale = true
   })
   try {
     const assignees = await assigneeApi.toggle(cardId, userId, selected)
-    if (stale || revision !== assigneeSessionRevision()) throw new Error('Thẻ, quyền hoặc phiên đăng nhập đã thay đổi. Vui lòng mở lại thẻ.')
-    useBoardStore.setState(state => ({ boards: state.boards.map(item => item.id !== boardId ? item : {
-      ...item, lists: item.lists.map(list => ({ ...list, cards: list.cards.map(card => card.id !== cardId ? card : { ...card, assignees }) })),
-    }) }))
+    if (!operation.isCurrent()) throw new StaleAssigneeMutationError()
+    unsubscribe()
+    patch(assignees)
+  } catch (error) {
+    if (!operation.isCurrent()) throw new StaleAssigneeMutationError()
+    unsubscribe()
+    if (optimistic) patch(previous)
+    throw error
   } finally {
     unsubscribe()
-    pending.delete(key)
+    if (pending.get(key) === operation) pending.delete(key)
   }
 }

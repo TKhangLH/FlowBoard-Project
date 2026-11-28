@@ -4,9 +4,10 @@ import type { Board, BoardCardItem } from '../types/board.types'
 import { useBoardStore } from '../stores/useBoardStore'
 import { isMockMode } from '../../../dataMode'
 import { ApiError } from '../../../api'
+import { canBoard, normalizeBoardRole } from '../../board-permissions'
 import { ATTACHMENT_MIMES, isAttachmentImage, validateAttachment } from './attachment'
 import { getAttachmentUrl } from './attachmentUrls'
-import { canEditAttachments } from './attachmentPermissions'
+import { canEditAttachments, canReadAttachments } from './attachmentPermissions'
 import { useArchiveStore } from '../archive/archiveStore'
 import { attachmentSessionRevision, subscribeAttachmentSession } from './attachmentSession'
 import { initialAttachmentState, useAttachmentStore } from './attachmentStore'
@@ -31,7 +32,8 @@ function AttachmentsContent({ board, card, onSaved, showAttachments, onOpenChang
   const currentBoard = useBoardStore(store => store.getBoardById(board.id))
   const archive = useArchiveStore(store => store.boards[board.id])
   // Subscribe to role/archive changes as well as enforcing them at the state boundary.
-  const canEdit = !!currentBoard && !archive?.pending && canEditAttachments(board.id, card.id) && !state.forbidden
+  const canEdit = canBoard(normalizeBoardRole(board.role), 'card:update')
+    && !!currentBoard && !archive?.pending && canEditAttachments(board.id, card.id) && !state.forbidden
   const previousCanEdit = useRef(canEdit)
   const inputRef = useRef<HTMLInputElement>(null)
   const chooseButtonRef = useRef<HTMLButtonElement>(null)
@@ -56,9 +58,13 @@ function AttachmentsContent({ board, card, onSaved, showAttachments, onOpenChang
     }
   }, [board.id, card.id])
   useEffect(() => {
-    if (previousCanEdit.current && !canEdit) { useAttachmentStore.getState().cancel(card.id); setConfirmation(null) }
+    if (previousCanEdit.current && !canEdit) {
+      useAttachmentStore.getState().cancel(card.id)
+      setConfirmation(null); setOpenMenuId(null); setPickerOpen(false)
+      onCoverPickerClose?.()
+    }
     previousCanEdit.current = canEdit
-  }, [canEdit, card.id])
+  }, [canEdit, card.id, onCoverPickerClose])
   useEffect(() => {
     const input = inputRef.current
     if (!input) return
@@ -90,7 +96,7 @@ function AttachmentsContent({ board, card, onSaved, showAttachments, onOpenChang
     if (success && active.current) setConfirmation(null)
   }
   const download = async (id: string, name: string) => {
-    if (downloadLock.current || state.forbidden || downloadDenied) return
+    if (downloadLock.current || state.forbidden || downloadDenied || !canReadAttachments(board.id, card.id)) return
     downloadLock.current = true
     setDownloading(id); setValidation('')
     const controller = new AbortController()
@@ -98,7 +104,7 @@ function AttachmentsContent({ board, card, onSaved, showAttachments, onOpenChang
     const started = attachmentSessionRevision()
     try {
       const { url } = await getAttachmentUrl(card.id, id, true, controller.signal)
-      if (controller.signal.aborted || !active.current || started !== attachmentSessionRevision()) return
+      if (controller.signal.aborted || !active.current || started !== attachmentSessionRevision() || !canReadAttachments(board.id, card.id)) return
       const link = document.createElement('a')
       link.href = url; link.download = name; link.target = '_blank'; link.rel = 'noopener noreferrer'
       document.body.append(link); link.click(); link.remove()

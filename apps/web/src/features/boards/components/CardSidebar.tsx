@@ -46,6 +46,7 @@ export function CardSidebar({ board, card, archived, onFocusSection, onError, on
   const sourceList = board.lists.find(list => list.cards.some(item => item.id === card.id))
 
   const openMove = () => {
+    if (!canUpdate) return
     const firstOtherList = board.lists.find(list => list.id !== sourceList?.id)
     setTargetListId(firstOtherList?.id ?? sourceList?.id ?? '')
     setTargetPosition('end')
@@ -53,7 +54,8 @@ export function CardSidebar({ board, card, archived, onFocusSection, onError, on
   }
 
   const moveCard = async () => {
-    const currentBoard = useBoardStore.getState().getBoardById(board.id) ?? board
+    const currentBoard = useBoardStore.getState().getBoardById(board.id)
+    if (!currentBoard || !canBoard(normalizeBoardRole(currentBoard.role), 'card:update')) return
     const targetList = currentBoard.lists.find(list => list.id === targetListId)
     if (!targetList) {
       onError('Không tìm thấy danh sách đích.')
@@ -99,7 +101,7 @@ export function CardSidebar({ board, card, archived, onFocusSection, onError, on
         <SidebarButton ref={moveAnchorRef} icon={<ArrowRightLeft className={iconClass} aria-hidden="true" />}
           disabled={!canUpdate || archived || moving} title={archived ? 'Sắp có' : undefined}
           ariaLabel="Di chuyển thẻ" onClick={openMove}>Di chuyển</SidebarButton>
-        {moveOpen && <Popover title="Di chuyển thẻ" anchorRef={moveAnchorRef} align="end" onClose={() => setMoveOpen(false)}>
+        {moveOpen && canUpdate && <Popover title="Di chuyển thẻ" anchorRef={moveAnchorRef} align="end" onClose={() => setMoveOpen(false)}>
           <div className="space-y-3">
             <label className="block text-xs">
               Danh sách đích
