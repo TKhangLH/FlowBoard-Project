@@ -2,6 +2,8 @@
   "extends": "./tsconfig.json",
   "compilerOptions": { "rootDir": ".", "outDir": ".cache/script-tools" },
   "include": [
+    "scripts/preflight-pbi036-storage.ts",
+    "scripts/test-pbi036-local.ts",
     "scripts/test-pbi004-local.ts",
     "scripts/test-pbi046-local.ts",
     "tests/pbi046-disposable-guard.ts",
