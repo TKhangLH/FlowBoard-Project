@@ -19,6 +19,7 @@ const schema = z.object({
   AUTH_COOKIE_SAME_SITE: z.enum(['lax', 'strict', 'none']).default('lax'),
   AUTH_COOKIE_DOMAIN: z.string().min(1).optional(),
   AUTH_ALLOWED_ORIGINS: z.string().default('http://localhost:5173'),
+  GOOGLE_CLIENT_ID: z.string().trim().regex(/^[\w-]+\.apps\.googleusercontent\.com$/).optional().or(z.literal('')),
   ARGON2_MEMORY_COST: positive(19456),
   ARGON2_TIME_COST: positive(2),
   ARGON2_PARALLELISM: positive(1),
@@ -56,6 +57,7 @@ export function readConfig(env: NodeJS.ProcessEnv) {
     attemptCleanupBatchSize: value.AUTH_ATTEMPT_CLEANUP_BATCH_SIZE,
     cookie: { secure, sameSite: value.AUTH_COOKIE_SAME_SITE, domain: value.AUTH_COOKIE_DOMAIN },
     origins,
+    googleClientId: value.GOOGLE_CLIENT_ID || undefined,
     argon2: { memoryCost: value.ARGON2_MEMORY_COST, timeCost: value.ARGON2_TIME_COST,
       parallelism: value.ARGON2_PARALLELISM },
   };

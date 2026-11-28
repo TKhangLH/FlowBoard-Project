@@ -22,6 +22,7 @@ import {
   readFileAsDataUrl,
 } from '../schemas/profileSchema'
 import { EmailNotificationSettingsSection } from '../components/EmailNotificationSettingsSection'
+import { GoogleAccountLink } from '../components/GoogleAccountLink'
 
 interface ProfilePageProps {
   onBack?: () => void
@@ -601,6 +602,7 @@ export function ProfilePage({ onBack }: ProfilePageProps) {
             </section>
 
             {/* 3. Cài đặt thông báo email (PBI-050) */}
+            <GoogleAccountLink key={user?.id} onSuccess={setSuccessToast} />
             <EmailNotificationSettingsSection onSuccess={(msg) => setSuccessToast(msg)} />
           </div>
         </div>

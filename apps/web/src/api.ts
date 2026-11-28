@@ -50,7 +50,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 const refreshRequests = new Map<number, Promise<string | null>>()
 const authCookiePaths = new Set([
-  '/api/auth/login', '/api/auth/register', '/api/auth/logout', '/api/auth/reset-password',
+  '/api/auth/login', '/api/auth/google', '/api/auth/register', '/api/auth/logout', '/api/auth/reset-password',
 ])
 let authCookieTail: Promise<void> | undefined
 

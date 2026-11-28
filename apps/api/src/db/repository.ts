@@ -1,7 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type { Pool } from 'pg';
-import { avatarCleanupJobs, loginAttempts, refreshTokens, users } from './schema.js';
+import { avatarCleanupJobs, googleIdentities, loginAttempts, refreshTokens, users } from './schema.js';
 import type { Repository } from '../repository.js';
 
 export function createRepository(pool: Pool): Repository {
@@ -132,6 +133,45 @@ export function createRepository(pool: Pool): Repository {
             updatedAt: now,
           }).returning();
           return row;
+        },
+        google: {
+          async lockSubject(subject) {
+            await dbtx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${'google:' + subject}, 0))`);
+          },
+          async findUserId(subject) {
+            const [row] = await dbtx.select({ userId: googleIdentities.userId }).from(googleIdentities)
+              .where(eq(googleIdentities.subject, subject));
+            return row?.userId;
+          },
+          async findByUser(userId) {
+            const [row] = await dbtx.select({ subject: googleIdentities.subject, email: googleIdentities.email })
+              .from(googleIdentities).where(eq(googleIdentities.userId, userId));
+            return row;
+          },
+          async createUser({ fullName, email, now }) {
+            const [row] = await dbtx.insert(users).values({
+              id: randomUUID(),
+              fullName,
+              email,
+              emailVerifiedAt: now,
+              createdAt: now,
+              updatedAt: now,
+            }).onConflictDoNothing().returning();
+            return row;
+          },
+          async linkUser(subject, userId, email) {
+            const rows = await dbtx.insert(googleIdentities).values({ subject, userId, email })
+              .onConflictDoNothing().returning({ subject: googleIdentities.subject });
+            return rows.length > 0;
+          },
+          async updateEmail(subject, email) {
+            await dbtx.update(googleIdentities).set({ email }).where(and(
+              eq(googleIdentities.subject, subject), sql`${googleIdentities.email} is distinct from ${email}`,
+            ));
+          },
+          async unlinkUser(subject, userId) {
+            await dbtx.delete(googleIdentities).where(and(eq(googleIdentities.subject, subject), eq(googleIdentities.userId, userId)));
+          },
         },
         async lockUser(id) {
           const [row] = await dbtx.select().from(users).where(eq(users.id, id)).for('update');

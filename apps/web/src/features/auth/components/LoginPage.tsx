@@ -1,30 +1,25 @@
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { CircleCheck } from 'lucide-react'
 import { useAuthStore } from '../stores/useAuthStore'
 import { LoginForm } from './LoginForm'
 import { RegisterForm } from './RegisterForm'
 import { SocialLoginButton } from './SocialLoginButton'
-import { AUTH_MESSAGES } from '../constants/auth.constants'
+import { GoogleIdentityButton } from './GoogleIdentityButton'
 import { BrandLogo, ThemeToggle } from '../../../shared'
 import { RESET_SUCCESS_MESSAGE } from '../services/passwordRecovery'
 
-type SuccessSource = 'password' | 'google' | null
 export type AuthMode = 'login' | 'register'
 
 export function LoginPage({ initialMode = 'login', passwordResetComplete = false, embedded = false }: { initialMode?: AuthMode; passwordResetComplete?: boolean; embedded?: boolean }) {
   const loginWithGoogle = useAuthStore((state) => state.loginWithGoogle)
   const isLoading = useAuthStore((state) => state.isLoading)
-  const errorMessage = useAuthStore((state) => state.errorMessage)
   const clearError = useAuthStore((state) => state.clearError)
 
   const [mode, setMode] = useState<AuthMode>(initialMode)
   const [prefilledEmail, setPrefilledEmail] = useState('')
-  const [successSource, setSuccessSource] = useState<SuccessSource>(null)
-  const [isGoogleLoading, setIsGoogleLoading] = useState(false)
+  const [successSource, setSuccessSource] = useState<'password' | null>(null)
   const [slideDirection, setSlideDirection] = useState<AuthMode | null>(null)
 
-  const isGoogleSubmittingRef = useRef(false)
   const modeTransitionRef = useRef<ViewTransition | null>(null)
   const resetMessageRef = useRef<HTMLParagraphElement>(null)
   useEffect(() => {
@@ -65,19 +60,9 @@ export function LoginPage({ initialMode = 'login', passwordResetComplete = false
     void transition.finished.then(finish, finish)
   }
 
-  const handleGoogleLogin = async () => {
-    if (isLoading || isGoogleSubmittingRef.current) return
-
-    isGoogleSubmittingRef.current = true
+  const handleGoogleLogin = (credential?: string) => {
     setSuccessSource(null)
-    setIsGoogleLoading(true)
-    try {
-      const succeeded = await loginWithGoogle()
-      if (succeeded) setSuccessSource('google')
-    } finally {
-      isGoogleSubmittingRef.current = false
-      setIsGoogleLoading(false)
-    }
+    void loginWithGoogle(credential)
   }
 
   const switchToLogin = (email?: string) => {
@@ -175,21 +160,11 @@ export function LoginPage({ initialMode = 'login', passwordResetComplete = false
             </div>
 
             <div className="space-y-3">
-              <SocialLoginButton
-                onClick={handleGoogleLogin}
-                isLoading={isGoogleLoading}
+              <GoogleIdentityButton
+                onCredential={handleGoogleLogin}
                 disabled={isLoading}
+                unavailable={<SocialLoginButton onClick={() => handleGoogleLogin()} disabled={isLoading} />}
               />
-
-              {successSource === 'google' && !errorMessage && (
-                <div
-                  role="status"
-                  className="flex items-start gap-2 rounded-lg border border-emerald-500/40 bg-emerald-950/40 px-3 py-2.5 text-sm text-emerald-200"
-                >
-                  <CircleCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{AUTH_MESSAGES.GOOGLE_NOT_LINKED}</span>
-                </div>
-              )}
             </div>
 
             <div

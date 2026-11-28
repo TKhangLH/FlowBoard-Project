@@ -11,7 +11,7 @@ export interface SocialLoginButtonProps {
   icon?: ReactNode
 }
 
-function GoogleIcon() {
+export function GoogleIcon() {
   return (
     <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
       <path

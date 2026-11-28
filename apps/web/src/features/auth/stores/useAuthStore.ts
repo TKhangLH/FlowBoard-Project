@@ -25,6 +25,15 @@ const loginResponseSchema = z.object({
   accessToken: z.string().min(1),
 })
 
+async function requestLoginSession(path: string, credentials: LoginCredentials | { credential: string }) {
+  const payload = await apiRequest<unknown>(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(credentials),
+  }, { refreshOnUnauthorized: false })
+  return loginResponseSchema.parse(unwrapAuthResponse(payload))
+}
+
 export const useAuthStore = create<AuthState>()(
   persist(
     (set, get) => ({
@@ -38,16 +47,7 @@ export const useAuthStore = create<AuthState>()(
       login: async (credentials: LoginCredentials): Promise<boolean> => {
         set({ isLoading: true, errorMessage: null, errorCode: null })
         try {
-          const payload = await apiRequest<unknown>(
-            '/api/auth/login',
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(credentials),
-            },
-            { refreshOnUnauthorized: false },
-          )
-          const session = loginResponseSchema.parse(unwrapAuthResponse(payload))
+          const session = await requestLoginSession('/api/auth/login', credentials)
 
           set({
             user: session.user,
@@ -113,13 +113,29 @@ export const useAuthStore = create<AuthState>()(
         }
       },
 
-      loginWithGoogle: async (): Promise<boolean> => {
-        set({
-          isLoading: false,
-          errorCode: AUTH_ERROR_CODES.GOOGLE_NOT_LINKED,
-          errorMessage: AUTH_MESSAGES.GOOGLE_NOT_LINKED,
-        })
-        return false
+      loginWithGoogle: async (credential): Promise<boolean> => {
+        if (get().isLoading) return false
+        if (!credential) {
+          set({
+            errorCode: AUTH_ERROR_CODES.GOOGLE_NOT_LINKED,
+            errorMessage: AUTH_MESSAGES.GOOGLE_NOT_LINKED,
+          })
+          return false
+        }
+
+        set({ isLoading: true, errorMessage: null, errorCode: null })
+        try {
+          const session = await requestLoginSession('/api/auth/google', { credential })
+          set({ user: session.user, token: session.accessToken, isAuthenticated: true, isLoading: false })
+          return true
+        } catch (error) {
+          set({
+            isLoading: false,
+            errorCode: AUTH_ERROR_CODES.UNKNOWN_ERROR,
+            errorMessage: error instanceof ApiError ? error.message : 'Không thể đăng nhập Google. Vui lòng thử lại.',
+          })
+          return false
+        }
       },
 
       logout: async () => {
