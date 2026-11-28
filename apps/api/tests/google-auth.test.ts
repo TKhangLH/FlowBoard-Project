@@ -58,6 +58,12 @@ describe('Google login and linking', () => {
     const next = await post();
     expect(next.json().data.user.id).toBe(user.id);
     expect(repo.users.size).toBe(1);
+    const authorization = `Bearer ${next.json().data.accessToken}`;
+    const status = await app.inject({ url: '/api/auth/google/link', headers: { authorization } });
+    expect(status.json().data).toEqual({ linked: true, email: 'renamed@example.invalid', canUnlink: false });
+    const unlink = await app.inject({ method: 'DELETE', url: '/api/auth/google/link', headers: { ...origin, authorization } });
+    expect(unlink.statusCode).toBe(409);
+    expect(repo.googleIdentities.size).toBe(1);
   });
 
   it('requires ownership of an existing FlowBoard account before linking', async () => {
@@ -91,6 +97,34 @@ describe('Google login and linking', () => {
     googleVerifier.mockResolvedValue({ ...identity, hd: '' });
     expect((await post()).statusCode).toBe(403);
     expect(repo.users.size).toBe(0);
+  });
+
+  it('reads and unlinks only the signed-in account if it has a working password', async () => {
+    const { app, repo, post, tokens } = await setup();
+    const path = '/api/auth/google/link';
+    const password = 'Synthetic-only-42!';
+    const user = { ...fixtureUser(await passwords.hash(password)), email: identity.email };
+    repo.users.set(user.id, user);
+    const { accessToken } = await tokens.issue(user.id, undefined, user.authVersion);
+    const authorization = `Bearer ${accessToken}`;
+    const status = () => app.inject({ url: path, headers: { authorization } });
+    expect((await app.inject(path)).statusCode).toBe(401);
+    expect((await status()).json().data).toEqual({ linked: false });
+
+    const expected = { linked: true, email: identity.email, canUnlink: true };
+    expect((await post(path, authorization)).json().data).toEqual(expected);
+    expect((await status()).headers['cache-control']).toBe('no-store');
+    expect((await status()).json().data).toEqual(expected);
+    const unlink = (headers: Record<string, string>) => app.inject({ method: 'DELETE', url: path, headers });
+    expect((await unlink(origin)).statusCode).toBe(401);
+    expect((await unlink({ origin: 'https://other.example.invalid', authorization })).statusCode).toBe(403);
+    expect((await unlink({ ...origin, authorization })).json().data).toEqual({ linked: false });
+    expect((await unlink({ ...origin, authorization })).json().data).toEqual({ linked: false });
+    expect((await status()).json().data).toEqual({ linked: false });
+    expect((await post()).statusCode).toBe(409);
+    const passwordLogin = await app.inject({ method: 'POST', url: '/api/auth/login',
+      headers: origin, payload: { email: user.email, password } });
+    expect(passwordLogin.json().data.user.id).toBe(user.id);
   });
 
   it('rolls back a first login if storing the FlowBoard session fails', async () => {

@@ -15,10 +15,10 @@ Nên tạo Client ID riêng cho từng môi trường. Có thể để trống *
 
 ## 2. Chạy local trên Windows
 
-Chuẩn bị PostgreSQL local với schema FlowBoard hiện có. Mở PowerShell ở thư mục gốc và áp dụng migration bổ sung lên database local. Thay `flowboard_local` và `flowboard` bằng tên database và role local của bạn.
+Chuẩn bị PostgreSQL local với schema FlowBoard hiện có. Mở PowerShell ở thư mục gốc và áp dụng hai migration bổ sung theo thứ tự. Nếu đã chạy `0023`, chỉ cần áp dụng `0024`. Thay `flowboard_local` và `flowboard` bằng tên database và role local của bạn.
 
 ```powershell
-psql --host localhost --username flowboard --dbname flowboard_local --single-transaction --set=ON_ERROR_STOP=1 --file apps/api/drizzle/0023_google_identities.sql
+psql --host localhost --username flowboard --dbname flowboard_local --single-transaction --set=ON_ERROR_STOP=1 --file apps/api/drizzle/0023_google_identities.sql --file apps/api/drizzle/0024_google_identity_email.sql
 ```
 
 Đặt Client ID của môi trường local, rồi chạy ứng dụng.
@@ -44,13 +44,14 @@ Mở `http://localhost:5173/` rồi chọn **Tiếp tục với Google**. Nếu 
    GOOGLE_CLIENT_ID=<PRODUCTION_CLIENT_ID>
    ```
 
-3. Sau khi sao lưu database, áp dụng migration bổ sung vào database đích đã có schema FlowBoard. Với PostgreSQL trong Compose, chạy từ thư mục gốc trên Linux như sau.
+3. Sau khi sao lưu database, áp dụng migration bổ sung vào database đích đã có schema FlowBoard. Nếu đã chạy `0023`, chỉ cần áp dụng `0024`. Với PostgreSQL trong Compose, chạy từ thư mục gốc trên Linux như sau.
 
    ```bash
    docker compose exec -T postgres sh -c 'exec psql --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" --single-transaction --set=ON_ERROR_STOP=1' < apps/api/drizzle/0023_google_identities.sql
+   docker compose exec -T postgres sh -c 'exec psql --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" --single-transaction --set=ON_ERROR_STOP=1' < apps/api/drizzle/0024_google_identity_email.sql
    ```
 
-   Nếu API dùng PostgreSQL bên ngoài Compose, áp dụng cùng file SQL vào database mà API thực sự kết nối, qua quy trình triển khai của môi trường đó. Lệnh `db:migrate` hiện tại chỉ dùng để đối chiếu baseline local.
+   Nếu API dùng PostgreSQL bên ngoài Compose, áp dụng các file SQL vào database mà API thực sự kết nối, qua quy trình triển khai của môi trường đó. Lệnh `db:migrate` hiện tại chỉ dùng để đối chiếu baseline local.
 
 4. Khởi động bản mới và nạp lại cấu hình Caddy.
 
@@ -65,4 +66,5 @@ Nếu dùng reverse proxy khác, phục vụ web và `/api/*` dưới cùng mộ
 
 - Người dùng mới có thể đăng ký trực tiếp qua tài khoản Gmail hoặc Google Workspace có email đã xác minh. Với tài khoản Google dùng email bên thứ ba, người dùng đăng ký FlowBoard bằng email trước rồi liên kết Google trong **Hồ sơ**. [Cách Google xác định quyền sở hữu email](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token)
 - Người dùng FlowBoard hiện có đăng nhập như trước, mở **Hồ sơ → Liên kết tài khoản Google** và chọn tài khoản Google có cùng email đã xác minh. Đăng xuất rồi chọn **Tiếp tục với Google** để kiểm tra vẫn vào đúng tài khoản và thấy các bảng cũ.
+- Khi đã liên kết, **Hồ sơ** hiển thị email Google và trạng thái **Đã kết nối**. Người dùng có mật khẩu FlowBoard có thể chọn **Hủy liên kết** và tiếp tục đăng nhập bằng mật khẩu.
 - Thử tải lại trang sau khi đăng nhập để xác nhận phiên vẫn hoạt động. Nếu nút báo chưa hỗ trợ, kiểm tra Client ID đã được cấp cho tiến trình API và API đã khởi động lại. Nếu Google báo origin chưa được cho phép, so khớp giao thức, hostname và cổng trên thanh địa chỉ với mục **Authorized JavaScript origins**.

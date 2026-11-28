@@ -143,6 +143,11 @@ export function createRepository(pool: Pool): Repository {
               .where(eq(googleIdentities.subject, subject));
             return row?.userId;
           },
+          async findByUser(userId) {
+            const [row] = await dbtx.select({ subject: googleIdentities.subject, email: googleIdentities.email })
+              .from(googleIdentities).where(eq(googleIdentities.userId, userId));
+            return row;
+          },
           async createUser({ fullName, email, now }) {
             const [row] = await dbtx.insert(users).values({
               id: randomUUID(),
@@ -154,10 +159,18 @@ export function createRepository(pool: Pool): Repository {
             }).onConflictDoNothing().returning();
             return row;
           },
-          async linkUser(subject, userId) {
-            const rows = await dbtx.insert(googleIdentities).values({ subject, userId })
+          async linkUser(subject, userId, email) {
+            const rows = await dbtx.insert(googleIdentities).values({ subject, userId, email })
               .onConflictDoNothing().returning({ subject: googleIdentities.subject });
             return rows.length > 0;
+          },
+          async updateEmail(subject, email) {
+            await dbtx.update(googleIdentities).set({ email }).where(and(
+              eq(googleIdentities.subject, subject), sql`${googleIdentities.email} is distinct from ${email}`,
+            ));
+          },
+          async unlinkUser(subject, userId) {
+            await dbtx.delete(googleIdentities).where(and(eq(googleIdentities.subject, subject), eq(googleIdentities.userId, userId)));
           },
         },
         async lockUser(id) {

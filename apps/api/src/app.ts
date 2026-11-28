@@ -443,10 +443,12 @@ export async function buildApp(options: {
   app.register(async routes => {
     routes.addHook('onRequest', async (request, reply) => {
       reply.header('Cache-Control', 'no-store');
-      if (!request.headers.origin || !config.origins.includes(request.headers.origin)) {
+      const origin = request.headers.origin;
+      if (origin ? !config.origins.includes(origin) : request.method !== 'GET') {
         throw new AuthError(403, 'Nguồn yêu cầu không được phép.');
       }
-      if (['/api/auth/login', '/api/auth/register', '/api/auth/google', '/api/auth/google/link'].includes(request.routeOptions.url ?? '')
+      if (request.method === 'POST'
+        && ['/api/auth/login', '/api/auth/register', '/api/auth/google', '/api/auth/google/link'].includes(request.routeOptions.url ?? '')
         && !request.headers['content-type']?.toLowerCase().startsWith('application/json')) {
         throw new AuthError(415, 'Yêu cầu phải dùng application/json.');
       }
@@ -500,6 +502,11 @@ export async function buildApp(options: {
 
     if (googleVerifier) {
       const googleBody = z.object({ credential: z.string().min(1).max(12000) }).strict();
+      const requireGoogleSession = async (request: FastifyRequest) => {
+        const session = await verifySession(request);
+        if (!session) throw new AuthError(401, 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.');
+        return session;
+      };
       const verifyGoogleBody = async (body: unknown, invalidCredentialStatus: 400 | 401) => {
         const parsed = googleBody.safeParse(body);
         if (!parsed.success) throw new AuthError(400, 'Dữ liệu đăng nhập Google không hợp lệ.');
@@ -514,12 +521,14 @@ export async function buildApp(options: {
         return { user: session.user, accessToken: session.accessToken };
       });
 
+      routes.get('/google/link', async request => auth.getGoogleLink(await requireGoogleSession(request)));
+
       routes.post('/google/link', async request => {
-        const session = await verifySession(request);
-        if (!session) throw new AuthError(401, 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.');
-        await auth.linkGoogle(await verifyGoogleBody(request.body, 400), session);
-        return { linked: true };
+        const session = await requireGoogleSession(request);
+        return auth.linkGoogle(await verifyGoogleBody(request.body, 400), session);
       });
+
+      routes.delete('/google/link', async request => auth.unlinkGoogle(await requireGoogleSession(request)));
     }
 
     routes.post('/refresh', async (request, reply) => {

@@ -57,6 +57,7 @@ export const users = pgTable('users', {
 export const googleIdentities = pgTable('google_identities', {
   subject: text('subject').primaryKey(),
   userId: uuid('user_id').notNull().unique().references(() => users.id, { onDelete: 'cascade' }),
+  email: text('email'),
 });
 
 export const passwordResetTokens = pgTable('password_reset_tokens', {

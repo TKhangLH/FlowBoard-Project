@@ -602,7 +602,7 @@ export function ProfilePage({ onBack }: ProfilePageProps) {
             </section>
 
             {/* 3. Cài đặt thông báo email (PBI-050) */}
-            <GoogleAccountLink onSuccess={setSuccessToast} />
+            <GoogleAccountLink key={user?.id} onSuccess={setSuccessToast} />
             <EmailNotificationSettingsSection onSuccess={(msg) => setSuccessToast(msg)} />
           </div>
         </div>

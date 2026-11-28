@@ -12,7 +12,7 @@ export function fixtureUser(passwordHash: string | null): User {
 }
 export class MemoryRepository implements Repository {
   users = new Map<string, User>();
-  googleIdentities = new Map<string, string>();
+  googleIdentities = new Map<string, { userId: string; email: string | null }>();
   refresh = new Map<string, Refresh>();
   attempts = new Map<string, Attempt>();
   avatarCleanupJobs = new Map<string, { avatarUrl: string; deleteAfter: Date; deletedAt: Date | null }>();
@@ -111,17 +111,28 @@ export class MemoryRepository implements Repository {
         },
         google: {
           lockSubject: async () => {}, // This fixture serializes transactions.
-          findUserId: async subject => this.googleIdentities.get(subject),
+          findUserId: async subject => this.googleIdentities.get(subject)?.userId,
+          findByUser: async userId => {
+            const entry = [...this.googleIdentities].find(([, identity]) => identity.userId === userId);
+            return entry ? { subject: entry[0], email: entry[1].email } : undefined;
+          },
           createUser: async ({ fullName, email, now }) => {
             if ([...this.users.values()].some(user => user.email.trim().toLowerCase() === email)) return;
             const user = { ...fixtureUser(null), fullName, email, emailVerifiedAt: now, createdAt: now, updatedAt: now };
             this.users.set(user.id, user);
             return structuredClone(user);
           },
-          linkUser: async (subject, userId) => {
-            if (this.googleIdentities.has(subject) || [...this.googleIdentities.values()].includes(userId)) return false;
-            this.googleIdentities.set(subject, userId);
+          linkUser: async (subject, userId, email) => {
+            if (this.googleIdentities.has(subject) || [...this.googleIdentities.values()].some(link => link.userId === userId)) return false;
+            this.googleIdentities.set(subject, { userId, email });
             return true;
+          },
+          updateEmail: async (subject, email) => {
+            const link = this.googleIdentities.get(subject);
+            if (link) link.email = email;
+          },
+          unlinkUser: async (subject, userId) => {
+            if (this.googleIdentities.get(subject)?.userId === userId) this.googleIdentities.delete(subject);
           },
         },
         updateProfile: async (userId, input) => {

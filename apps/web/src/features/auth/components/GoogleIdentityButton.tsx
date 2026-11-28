@@ -42,10 +42,9 @@ interface GoogleIdentityButtonProps {
   onCredential: (credential: string) => void
   disabled?: boolean
   unavailable?: ReactNode
-  heading?: string
 }
 
-export function GoogleIdentityButton({ onCredential, disabled, unavailable, heading }: GoogleIdentityButtonProps) {
+export function GoogleIdentityButton({ onCredential, disabled, unavailable }: GoogleIdentityButtonProps) {
   const [status, setStatus] = useState<'loading' | 'disabled' | 'ready' | 'error'>('loading')
   const mockMode = isMockMode()
   const containerRef = useRef<HTMLDivElement>(null)
@@ -90,7 +89,6 @@ export function GoogleIdentityButton({ onCredential, disabled, unavailable, head
 
   return (
     <>
-      {status === 'ready' && heading && <h2 className="mb-2 text-sm font-medium">{heading}</h2>}
       <div hidden={status !== 'ready'} inert={disabled}>
         <div ref={containerRef} className="flex justify-center" />
       </div>

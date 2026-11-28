@@ -10,7 +10,7 @@ import { buildApp } from '../src/app.js';
 import { createRepository } from '../src/db/repository.js';
 import { requireIsolatedDatabase } from '../src/db/safety.js';
 import { createPasswords } from '../src/password.js';
-import { digest } from '../src/tokens.js';
+import { createTokens, digest } from '../src/tokens.js';
 import { loginAttempts, users } from '../src/db/schema.js';
 import { config, fixtureUser, origin } from './helpers.js';
 
@@ -251,12 +251,20 @@ it('applies the Google migration and gives concurrent first logins the same user
       '0008_password_reset.sql',
       '0010_user_profile_avatar.sql',
       '0023_google_identities.sql',
-      '0023_google_identities.sql',
     ]) {
       await pool.query(await readFile(new URL(`../drizzle/${file}`, import.meta.url), 'utf8'));
     }
+    const legacyUser = { ...fixtureUser('synthetic-hash'), email: '  Legacy@example.invalid  ' };
+    await drizzle(pool).insert(users).values(legacyUser);
+    await pool.query('INSERT INTO google_identities (subject, user_id) VALUES ($1, $2)', ['synthetic-legacy-subject', legacyUser.id]);
+    const upgrade = await readFile(new URL('../drizzle/0024_google_identity_email.sql', import.meta.url), 'utf8');
+    await pool.query(upgrade);
+    await pool.query(upgrade);
+    expect((await pool.query('SELECT email FROM google_identities WHERE user_id=$1', [legacyUser.id])).rows)
+      .toEqual([{ email: 'legacy@example.invalid' }]);
+    const googleConfig = { ...config(), googleClientId: 'synthetic-client.apps.googleusercontent.com' };
     googleApp = await buildApp({
-      config: { ...config(), googleClientId: 'synthetic-client.apps.googleusercontent.com' },
+      config: googleConfig,
       repo: createRepository(pool),
       googleVerifier: async () => ({
         sub: 'synthetic-parallel-subject',
@@ -271,7 +279,16 @@ it('applies the Google migration and gives concurrent first logins the same user
     expect(responses.map(response => response.statusCode)).toEqual([200, 200, 200, 200, 200]);
     const ids = responses.map(response => response.json().data.user.id);
     expect(new Set(ids).size).toBe(1);
-    expect((await pool.query('SELECT user_id FROM google_identities')).rows).toEqual([{ user_id: ids[0] }]);
+    expect((await pool.query('SELECT user_id, email FROM google_identities WHERE subject=$1', ['synthetic-parallel-subject'])).rows)
+      .toEqual([{ user_id: ids[0], email: 'member@example.invalid' }]);
+
+    const session = await createTokens(googleConfig, () => new Date()).issue(legacyUser.id, undefined, legacyUser.authVersion);
+    const headers = { ...origin, authorization: `Bearer ${session.accessToken}` };
+    const status = await googleApp.inject({ url: '/api/auth/google/link', headers });
+    expect(status.json().data).toEqual({ linked: true, email: 'legacy@example.invalid', canUnlink: true });
+    const unlink = await googleApp.inject({ method: 'DELETE', url: '/api/auth/google/link', headers });
+    expect(unlink.json().data).toEqual({ linked: false });
+    expect((await pool.query('SELECT email FROM google_identities WHERE user_id=$1', [legacyUser.id])).rowCount).toBe(0);
   } finally {
     await googleApp?.close();
     await pool.end();

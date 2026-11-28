@@ -215,8 +215,11 @@ export interface AuthTransaction {
   google?: {
     lockSubject(subject: string): Promise<void>;
     findUserId(subject: string): Promise<string | undefined>;
+    findByUser(userId: string): Promise<{ subject: string; email: string | null } | undefined>;
     createUser(input: { fullName: string; email: string; now: Date }): Promise<User | undefined>;
-    linkUser(subject: string, userId: string): Promise<boolean>;
+    linkUser(subject: string, userId: string, email: string): Promise<boolean>;
+    updateEmail(subject: string, email: string): Promise<void>;
+    unlinkUser(subject: string, userId: string): Promise<void>;
   };
   updateProfile?(userId: string, input: { fullName?: string; avatarUrl?: string | null; now: Date }): Promise<User | undefined>;
   enqueueAvatarCleanup?(avatarUrl: string, deleteAfter: Date): Promise<void>;
