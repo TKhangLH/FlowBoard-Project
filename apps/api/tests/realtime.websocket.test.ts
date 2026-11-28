@@ -355,6 +355,9 @@ async function setupRealtimeApp(options?: { pingIntervalMs?: number; requireOrig
         updatedAt: nowDate,
       };
     },
+    async deleteArchived() {
+      throw new Error('Card deletion is not configured in this WebSocket fixture');
+    },
     async setArchived(_actor, cardId, isArchived) {
       return {
         id: String(cardId),

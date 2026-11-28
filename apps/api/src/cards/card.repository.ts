@@ -198,6 +198,15 @@ export function createCardPostgresRepository(
               updatedAt: new Date(row.updatedAt),
             };
           },
+          deleteArchivedCard: async (cardId: string, boardId: string): Promise<boolean> => {
+            const result = await client.query(
+              `DELETE FROM cards c USING lists l
+               WHERE c.id = $1 AND c.is_archived = TRUE AND c.list_id = l.id AND l.board_id = $2
+               RETURNING c.id`,
+              [cardId, boardId],
+            );
+            return result.rows.length > 0;
+          },
           updateArchived: async (cardId: string, isArchived: boolean): Promise<CardRecord<string>> => {
             if (!UUID_REGEX.test(cardId)) {
               throw new Error('Invalid card ID');

@@ -3,6 +3,7 @@ import { Archive, Search, X } from 'lucide-react'
 import { canBoard, normalizeBoardRole } from '../../board-permissions'
 import type { Board } from '../types/board.types'
 import { useArchiveState, useArchiveStore } from './archiveStore'
+import { DeleteArchivedCardButton } from './DeleteArchivedCardButton'
 
 export function ArchiveButton({ boardId, kind, id }: { boardId: string; kind: 'card' | 'list'; id: string }) {
   const state = useArchiveState(boardId)
@@ -45,7 +46,9 @@ export function BoardArchiveMenu({ board }: { board: Board }) {
   const lists = useMemo(() => (state.data?.lists ?? []).filter(list => list.title.toLocaleLowerCase('vi').includes(term)), [state.data?.lists, term])
   useEffect(() => {
     if (!open) return
-    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false) }
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !document.querySelector('dialog[open]')) setOpen(false)
+    }
     window.addEventListener('keydown', closeOnEscape)
     return () => window.removeEventListener('keydown', closeOnEscape)
   }, [open])
@@ -86,8 +89,11 @@ export function BoardArchiveMenu({ board }: { board: Board }) {
             return <li key={card.id} className="rounded-lg border p-3" style={{ borderColor: 'var(--clr-border)' }}>
               <div className="font-medium">{card.title}</div><small className="text-[var(--clr-text-muted)]">List: {card.listTitle}{card.updatedAt ? ` · Lưu trữ lúc ${new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(card.updatedAt))}` : ''}</small>
               {isParentArchived && <p className="mt-1 text-xs text-amber-400">Danh sách “{card.listTitle}” cũng sẽ được khôi phục.</p>}
-              {canBoard(role, 'card:update') && <button type="button" className="label-button mt-2" disabled={disabled || isParentArchived}
-                aria-label={`Gửi về bảng thẻ ${card.title}`} onClick={() => void restore('card', card.id, card.title)}>Gửi về bảng</button>}
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                {canBoard(role, 'card:update') && <button type="button" className="label-button" disabled={disabled || isParentArchived}
+                  aria-label={`Gửi về bảng thẻ ${card.title}`} onClick={() => void restore('card', card.id, card.title)}>Gửi về bảng</button>}
+                <DeleteArchivedCardButton board={board} card={card} />
+              </div>
             </li>
           })}</ul> : <p role="status" className="py-6 text-center text-sm text-[var(--clr-text-muted)]">{term ? 'Không tìm thấy thẻ phù hợp.' : 'Chưa có thẻ được lưu trữ.'}</p>)}
           {state.data && tab === 'lists' && (lists.length ? <ul className="space-y-2">{lists.map(list => <li key={list.id} className="flex items-center justify-between gap-3 rounded-lg border p-3" style={{ borderColor: 'var(--clr-border)' }}>

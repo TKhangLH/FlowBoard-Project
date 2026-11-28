@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { wsService } from '../../../shared/services/websocket'
 import { useBoardStore } from '../stores/useBoardStore'
+import { useArchiveStore } from '../archive/archiveStore'
 import { isMockMode } from '../../../dataMode'
 import type {
   CardCreatedPayload,
@@ -55,6 +56,8 @@ export function useBoardSocket(boardId: string | null | undefined) {
     const unsubCardDelete = wsService.on<CardDeletedPayload>('card:deleted', (data) => {
       if (matchesBoard(data.boardId)) {
         useBoardStore.getState().handleRemoteCardDelete({ ...data, boardId: normalizedBoardId })
+        const archive = useArchiveStore.getState()
+        if (archive.boards[normalizedBoardId]?.catalogReady) void archive.refresh(normalizedBoardId)
       }
     })
 

@@ -233,7 +233,7 @@ export function CardDetailsModal({ board, card, onClose, children }: {
           onCoverPickerClose={() => setActivePopover(null)} onAddCoverImage={() => openAttachments('image')} />
         <CardActivity board={board} card={card} activityRevision={activityRevision}>{children}</CardActivity>
       </main>
-      <CardSidebar board={board} card={card} archived={archived} onError={setToast} onMoved={refreshActivities}
+      <CardSidebar board={board} card={card} archived={archived} onError={setToast} onMoved={refreshActivities} onDeleted={onClose}
         coverAnchorRef={coverAnchorRef} coverOpen={activePopover === 'cover'} onFocusSection={section => {
           if (section === 'members' || section === 'labels' || section === 'dueDate') {
             setActivePopover(section)
