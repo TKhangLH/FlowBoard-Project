@@ -18,7 +18,7 @@ export function createDatabaseHealthCheck(
 
   return async () => {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const queryPromise = Promise.resolve().then(() => queryable.query('SELECT 1 / 0'));
+    const queryPromise = Promise.resolve().then(() => queryable.query('SELECT 1'));
     // Prevent late driver errors from becoming unhandled rejections if timeout settles first.
     queryPromise.catch(() => {});
 
