@@ -60,7 +60,8 @@ describe.skipIf(process.env.PBI049_ALLOW_DISPOSABLE !== 'true')('PBI-049 isolate
     // Use actual additive SQL, not a schema-generated substitute for the new table.
     await pool.query(await readFile(new URL('../drizzle/0012_comment_mentions.sql', import.meta.url), 'utf8'));
     for (const migration of ['0007_email_jobs', '0013_email_notifications', '0015_in_app_notifications',
-      '0019_notification_comment_coalescing', '0020_notification_coalesced_events', '0021_notification_invalidation']) {
+      '0019_notification_comment_coalescing', '0020_notification_coalesced_events', '0021_notification_invalidation',
+      '0025_card_cover_color']) {
       await pool.query(await readFile(new URL(`../drizzle/${migration}.sql`, import.meta.url), 'utf8'));
     }
     const notificationLifecycle = createNotificationLifecycle({ notifyUser });

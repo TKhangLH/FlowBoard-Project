@@ -41,6 +41,7 @@ describe.skipIf(process.env.PBI047_ALLOW_DISPOSABLE !== 'true')('PBI-047 isolate
     await expect(assertSearchDatabaseReady(pool)).rejects.toThrow('Apply migration 0015');
     await pool.query(await readFile(new URL('../drizzle/0015_global_search.sql', import.meta.url), 'utf8'));
     await assertSearchDatabaseReady(pool);
+    await pool.query(await readFile(new URL('../drizzle/0025_card_cover_color.sql', import.meta.url), 'utf8'));
     app = await buildApp({ config: settings, repo: createRepository(pool), searchRepo: createSearchRepository(pool),
       cardRepo: createCardPostgresRepository(pool), readCards: createCardListReader(pool),
       passwords: { hash: async () => 'synthetic', verify: async () => false } });
