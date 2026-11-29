@@ -1,8 +1,9 @@
 import { useEffect, useState, useCallback } from 'react'
-import { Plus, Briefcase, CheckCircle2, ArrowLeft, Layout } from 'lucide-react'
+import { Plus, Briefcase, CheckCircle2, ArrowLeft, Layout, Shield } from 'lucide-react'
 import { EmailVerificationBanner } from '../../auth'
 import { AccountHeader } from '../../auth/components/AccountHeader'
 import { PageContainer, PageHeading, formatRoleLabel } from '../../../shared'
+import { Modal } from '../../../shared/components/Modal'
 import { useWorkspaceStore } from '../stores/useWorkspaceStore'
 import { WorkspaceCard } from '../components/WorkspaceCard'
 import { CreateWorkspaceModal } from '../components/CreateWorkspaceModal'
@@ -21,6 +22,13 @@ import {
   type ConfirmActionType,
 } from '../../boards'
 
+function GuestBoardRole({ role }: { role: string }) {
+  return <span className="inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium"
+    style={{ borderColor: 'var(--clr-accent-soft-border)', backgroundColor: 'var(--clr-accent-soft-bg)', color: 'var(--clr-accent-soft-text)' }}>
+    <Shield className="h-3 w-3" aria-hidden="true" />{role}
+  </span>
+}
+
 export function WorkspacePage({ initialWorkspaceId }: { initialWorkspaceId?: string }) {
 
   const workspaces = useWorkspaceStore((state) => state.workspaces)
@@ -31,6 +39,8 @@ export function WorkspacePage({ initialWorkspaceId }: { initialWorkspaceId?: str
 
   const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string | null>(initialWorkspaceId ?? null)
   const selectedWorkspace = workspaces.find(workspace => workspace.id === selectedWorkspaceId) ?? null
+  const [guestPickerId, setGuestPickerId] = useState<string | null>(null)
+  const guestPicker = guestWorkspaces.find(workspace => workspace.id === guestPickerId)
   const currentBoardId = useBoardStore((state) => state.currentBoardId)
   const setCurrentBoardId = useBoardStore((state) => state.setCurrentBoardId)
   const boards = useBoardStore((state) => state.boards)
@@ -182,6 +192,12 @@ export function WorkspacePage({ initialWorkspaceId }: { initialWorkspaceId?: str
   const selectWorkspace = (workspace: Workspace | null) => {
     setCurrentBoardId(null)
     setSelectedWorkspaceId(workspace?.id ?? null)
+  }
+
+  const openGuestBoard = (boardId: string) => {
+    setGuestPickerId(null)
+    window.history.pushState(null, '', `/boards/${encodeURIComponent(boardId)}`)
+    window.dispatchEvent(new PopStateEvent('popstate'))
   }
 
   return (
@@ -444,15 +460,41 @@ export function WorkspacePage({ initialWorkspaceId }: { initialWorkspaceId?: str
                 {guestWorkspaces.length > 0 && <section className="mt-10" aria-label="Không gian làm việc của khách">
                   <h2 className="mb-4 text-sm font-semibold uppercase tracking-wider" style={{ color: 'var(--clr-text-muted)' }}>Không gian làm việc của khách</h2>
                   <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-                    {guestWorkspaces.map(workspace => <section key={workspace.id} className="rounded-xl border p-4" style={{ backgroundColor: 'var(--clr-surface-page)', borderColor: 'var(--clr-border)' }}>
-                      <h3 className="mb-3 font-semibold" style={{ color: 'var(--clr-text)' }}>{workspace.name}</h3>
-                      <ul className="space-y-2">{workspace.boards.map(board => <li key={board.id} className="flex items-center justify-between gap-3 text-sm">
-                        <button type="button" className="truncate text-left text-indigo-400 hover:underline" onClick={() => { window.history.pushState(null, '', `/boards/${board.id}`); window.dispatchEvent(new PopStateEvent('popstate')) }}>{board.name}</button>
-                        <span className="shrink-0 rounded-full border px-2 py-0.5 text-xs" style={{ borderColor: 'var(--clr-border)', color: 'var(--clr-text-muted)' }}>{formatRoleLabel(board.role)}</span>
-                      </li>)}</ul>
-                    </section>)}
+                    {guestWorkspaces.map(workspace => {
+                      const roles = [...new Set(workspace.boards.map(board => formatRoleLabel(board.role)))].sort()
+                      return (
+                        <button
+                          key={workspace.id}
+                          type="button"
+                          className="group flex min-h-20 items-center justify-between gap-3 rounded-xl border p-5 text-left font-semibold transition-all duration-200 enabled:cursor-pointer enabled:hover:-translate-y-1 enabled:hover:shadow-xl enabled:hover:shadow-indigo-500/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400"
+                          style={{ backgroundColor: 'var(--clr-surface-page)', borderColor: 'var(--clr-border)' }}
+                          disabled={workspace.boards.length === 0}
+                          aria-haspopup={workspace.boards.length > 1 ? 'dialog' : undefined}
+                          onClick={() => {
+                            if (workspace.boards.length === 1) openGuestBoard(workspace.boards[0].id)
+                            else setGuestPickerId(workspace.id)
+                          }}
+                        >
+                          <span className="min-w-0 [overflow-wrap:anywhere] group-hover:text-indigo-400">{workspace.name}</span>
+                          <span className="flex max-w-[55%] flex-wrap justify-end gap-1.5">
+                            {roles.map(role => <GuestBoardRole key={role} role={role} />)}
+                          </span>
+                        </button>
+                      )
+                    })}
                   </div>
                 </section>}
+                {guestPicker && <Modal title={guestPicker.name} onClose={() => setGuestPickerId(null)}>
+                  <ul className="space-y-2">{guestPicker.boards.map(board => (
+                    <li key={board.id}>
+                      <button type="button" className="flex w-full items-center justify-between gap-3 rounded-lg border p-3 text-left text-sm hover:bg-indigo-500/10 focus-visible:outline-2 focus-visible:outline-indigo-400"
+                        style={{ borderColor: 'var(--clr-border)' }} onClick={() => openGuestBoard(board.id)}>
+                        <span className="min-w-0 [overflow-wrap:anywhere]">{board.name}</span>
+                        <GuestBoardRole role={formatRoleLabel(board.role)} />
+                      </button>
+                    </li>
+                  ))}</ul>
+                </Modal>}
               </>}
             </div>
 
