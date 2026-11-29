@@ -91,7 +91,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Apply PBI-047 migration to Staging
+      - name: Apply search and card cover migrations to Staging
         timeout-minutes: 2
         env:
           STAGING_MIGRATION_DATABASE_URL: ${{ secrets.STAGING_MIGRATION_DATABASE_URL }}
@@ -117,11 +117,12 @@ jobs:
           if psql_error=$(LC_ALL=C psql --no-psqlrc --no-password --set=ON_ERROR_STOP=1 \
             --set=VERBOSITY=sqlstate \
             --dbname="$STAGING_MIGRATION_DATABASE_URL" \
-            --file=apps/api/drizzle/0015_global_search.sql 2>&1 >/dev/null); then
-            echo "PBI-047 migration completed."
+            --file=apps/api/drizzle/0015_global_search.sql \
+            --file=apps/api/drizzle/0025_card_cover_color.sql 2>&1 >/dev/null); then
+            echo "Staging migrations completed."
           else
             psql_status=$?
-            if [[ "$psql_error" =~ (^|$'\n')psql:apps/api/drizzle/0015_global_search\.sql:[0-9]+:[[:blank:]]+ERROR:[[:blank:]]+([0-9A-Z]{5})($|$'\n') ]]; then
+            if [[ "$psql_error" =~ (^|$'\n')psql:apps/api/drizzle/[^:]+\.sql:[0-9]+:[[:blank:]]+ERROR:[[:blank:]]+([0-9A-Z]{5})($|$'\n') ]]; then
               reason="PostgreSQL rejected the migration SQL (SQLSTATE ${BASH_REMATCH[2]})."
             else
               case "$psql_error" in
@@ -137,7 +138,7 @@ jobs:
                   reason="Check the Staging database connection and migration role permissions." ;;
               esac
             fi
-            echo "::error::PBI-047 migration failed (psql exit $psql_status). $reason"
+            echo "::error::Staging migration failed (psql exit $psql_status). $reason"
             exit "$psql_status"
           fi
 

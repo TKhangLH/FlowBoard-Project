@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { isMockMode } from '../../../dataMode'
 import { mockDueDateId } from '../../../mock/dueDateIds'
-import { LABEL_COLORS } from '../labels/labelData'
+import { LabelBadge } from '../labels/LabelBadge'
 import { useBoardStore } from '../stores/useBoardStore'
 import { getTableCards, getTableSessionRevision, subscribeTableSession, type TableCard, type TableQuery, type TableSort } from './tableApi'
 import { TableFilters } from './TableFilters'
@@ -16,6 +16,8 @@ import { MemberAvatar } from '../assignees/AssigneeAvatars'
 import { DueDateBadge } from '../due-date/DueDateBadge'
 import { isOverdue } from '../due-date/dueDate'
 import { useViewPreferenceStore } from '../stores/useViewPreferenceStore'
+import { isCurrentSource, isFresh, useBoardViewCache } from '../boardViewCacheState'
+import { ApiError } from '../../../api'
 import '../board-controls.css'
 
 export function TableView({ boardId }: { boardId: string }) {
@@ -24,20 +26,29 @@ export function TableView({ boardId }: { boardId: string }) {
   return <TableSession key={JSON.stringify([boardId, revision])} boardId={boardId} />
 }
 
+function tableCacheKey(boardId: string, query: TableQuery) {
+  return JSON.stringify([boardId, query.listId, query.assigneeId, query.labelId, query.dueDateFilter, query.groupBy,
+    query.sortBy, query.sortBy ? query.sortDirection ?? 'asc' : null])
+}
+
 function TableSession({ boardId }: { boardId: string }) {
-  const [cards, setCards] = useState<TableCard[]>([])
-  const [nextOffset, setNextOffset] = useState<number | null>(0)
-  const [loaded, setLoaded] = useState(false)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<'sort' | 'load' | null>(null)
+  const viewCache = useBoardViewCache()
+  const cache = viewCache?.table
   const initialPref = useViewPreferenceStore.getState().getPreference(boardId)
+  const [initialRows] = useState(() => cache?.read(tableCacheKey(boardId, initialPref.tableQuery)))
+  const [cards, setCards] = useState<TableCard[]>(initialRows?.data.cards ?? [])
+  const visibleCards = useRef(cards)
+  const [nextOffset, setNextOffset] = useState<number | null>(initialRows ? initialRows.data.nextOffset : 0)
+  const [loaded, setLoaded] = useState(!!initialRows)
+  const [loading, setLoading] = useState(!initialRows)
+  const [error, setError] = useState<'sort' | 'load' | null>(null)
   const [query, setQuery] = useState<TableQuery>(initialPref.tableQuery)
-  const [successfulQuery, setSuccessfulQuery] = useState<TableQuery>({})
+  const [successfulQuery, setSuccessfulQuery] = useState<TableQuery>(initialRows ? initialPref.tableQuery : {})
   // Keep requested controls separate from the query that produced the visible rows.
   const requestedQuery = useRef<TableQuery>(initialPref.tableQuery)
   const requestId = useRef(0)
   const retry = useRef({ offset: 0, query: {} as TableQuery, reason: 'load' as 'sort' | 'load' })
-  const [hiddenColumns, setHiddenColumns] = useState<HiddenColumn[]>(initialPref.hiddenColumns)
+  const [hiddenColumns, setHiddenColumns] = useState<HiddenColumn[]>(() => viewCache?.columns.read(boardId)?.data ?? initialPref.hiddenColumns)
   const active = useRef(false)
   const inFlight = useRef(false)
   const [collapsedMap, setCollapsedMap] = useState<Record<string, boolean>>({})
@@ -62,12 +73,15 @@ function TableSession({ boardId }: { boardId: string }) {
   const columnCount = 5 - hiddenColumns.length
 
   const board = useBoardStore(state => state.getBoardById(boardId))
+  const sourceLists = cache ? board?.lists : undefined
+  const sourceLabels = cache ? board?.labels : undefined
+  const previousSource = useRef({ lists: sourceLists, labels: sourceLabels, archiveRevision })
   const { openCard } = useContext(CardDetailsContext)
 
   // Resolve IDs against the board catalog when card labels have not synced yet.
   function resolveCardLabels(card: TableCard) {
     if (card.labels && card.labels.length > 0) {
-      return card.labels
+      return card.labels.map(label => board?.labels?.find(current => current.id === label.id) ?? label)
     }
     if (!board || !board.labels || board.labels.length === 0) {
       return []
@@ -84,31 +98,54 @@ function TableSession({ boardId }: { boardId: string }) {
       .map(l => ({ id: l.id, name: l.name, color: l.color }))
   }
 
-  async function load(offset: number, selectedQuery = requestedQuery.current, reason: 'sort' | 'load' = 'load', replace = false) {
+  async function load(offset: number, selectedQuery = requestedQuery.current, reason: 'sort' | 'load' = 'load',
+    { replace = false, restore = false } = {}) {
     if (inFlight.current && !replace) return
     // Query changes may overtake pagination; only the latest request can commit.
     const currentRequest = ++requestId.current
     retry.current = { offset, query: selectedQuery, reason }
     inFlight.current = true
-    setLoading(true)
     setError(null)
+    const key = tableCacheKey(boardId, selectedQuery)
+    const source = { lists: board?.lists, labels: board?.labels, archiveRevision }
+    const cached = cache?.read(key)
+    if (restore && cached) {
+      commit(cached.data, selectedQuery)
+      if (isFresh(cached) && isCurrentSource(cached.data, board, archiveRevision)) {
+        inFlight.current = false
+        setLoading(false)
+        return
+      }
+    }
+    setLoading(true)
     try {
       const page = await getTableCards(boardId, offset, selectedQuery)
       if (!active.current || currentRequest !== requestId.current) return
-      setCards(previous => {
-        if (offset === 0) return page.cards
-        const ids = new Set(previous.map(card => card.id))
-        return [...previous, ...page.cards.filter(card => {
-          if (ids.has(card.id)) return false
+      const rows = offset === 0 ? page.cards : [...visibleCards.current]
+      if (offset !== 0) {
+        const ids = new Set(rows.map(card => card.id))
+        for (const card of page.cards) {
+          if (ids.has(card.id)) continue
           ids.add(card.id)
-          return true
-        })]
-      })
-      setNextOffset(page.nextOffset)
-      setLoaded(true)
-      setSuccessfulQuery(selectedQuery)
-    } catch {
-      if (active.current && currentRequest === requestId.current) setError(reason)
+          rows.push(card)
+        }
+      }
+      const result = { cards: rows, nextOffset: page.nextOffset }
+      // Pagination extends the snapshot without extending the freshness of page one.
+      const snapshot = offset === 0 ? undefined : cached
+      cache?.write(key, { ...(snapshot?.data ?? source), ...result }, snapshot?.savedAt)
+      commit(result, selectedQuery)
+    } catch (error) {
+      if (!active.current || currentRequest !== requestId.current) return
+      if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
+        cache?.remove(key)
+        visibleCards.current = []
+        setCards([])
+        setNextOffset(0)
+        setLoaded(false)
+        retry.current = { offset: 0, query: selectedQuery, reason }
+      }
+      setError(reason)
     } finally {
       if (currentRequest === requestId.current) {
         inFlight.current = false
@@ -117,11 +154,19 @@ function TableSession({ boardId }: { boardId: string }) {
     }
   }
 
+  function commit(page: { cards: TableCard[]; nextOffset: number | null }, selectedQuery: TableQuery) {
+    visibleCards.current = page.cards
+    setCards(page.cards)
+    setNextOffset(page.nextOffset)
+    setLoaded(true)
+    setSuccessfulQuery(selectedQuery)
+  }
+
   function changeQuery(next: TableQuery, reason: 'sort' | 'load') {
     requestedQuery.current = next
     setQuery(next)
     useViewPreferenceStore.getState().setTableQuery(boardId, next)
-    void load(0, next, reason, true)
+    void load(0, next, reason, { replace: true, restore: true })
   }
   function renderCard(card: TableCard) {
     const displayLabels = resolveCardLabels(card)
@@ -136,11 +181,9 @@ function TableSession({ boardId }: { boardId: string }) {
       <td>{card.listTitle || '—'}</td>
       {!hiddenColumns.includes('assignees') && <td>{card.assignees.length ? <div className="flex flex-wrap items-center gap-2">{card.assignees.map(person => <span key={person.userId} className="inline-flex items-center gap-1.5"><MemberAvatar member={{ id: person.userId, fullName: person.fullName, email: '', avatarUrl: person.avatarUrl ?? null, initials: person.fullName.split(/\s+/).map(part => part[0]).join('').slice(-2).toUpperCase() }} /><span>{person.fullName}</span></span>)}</div> : '—'}</td>}
       {!hiddenColumns.includes('dueDate') && <td>{card.dueDate ? <DueDateBadge value={card.dueDate} overdue={overdue} isDone={done} /> : '—'}</td>}
-      <td>{displayLabels.length ? <div className="table-labels">{displayLabels.map(label => {
-        const palette = Object.hasOwn(LABEL_COLORS, label.color) ? LABEL_COLORS[label.color as keyof typeof LABEL_COLORS] : null
-        return <span key={label.id} className="table-label inline-flex items-center rounded px-2 py-0.5 text-xs font-semibold" data-label-color={label.color} title={`${label.name} (${label.color})`}
-          style={{ backgroundColor: palette?.background ?? label.color, color: palette?.text ?? '#ffffff' }}>{label.name}</span>
-      })}</div> : '—'}</td>
+      <td>{displayLabels.length ? <div className="table-labels">{displayLabels.map(label =>
+        <LabelBadge key={label.id} label={label} />
+      )}</div> : '—'}</td>
     </tr>
   }
   function sort(sortBy: TableSort['sortBy']) {
@@ -157,12 +200,15 @@ function TableSession({ boardId }: { boardId: string }) {
   }
 
   useEffect(() => {
+    const previous = previousSource.current
+    const replace = previous.lists !== sourceLists || previous.labels !== sourceLabels || previous.archiveRevision !== archiveRevision
+    previousSource.current = { lists: sourceLists, labels: sourceLabels, archiveRevision }
     active.current = true
-    void load(0)
+    void load(0, requestedQuery.current, 'load', { replace, restore: true })
     return () => { active.current = false }
-    // Re-read the current query after archive changes without resetting controls.
+    // Re-read the current query after the board's shared data changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [archiveRevision])
+  }, [archiveRevision, sourceLists, sourceLabels, cache])
 
   return <section aria-label="Table View" aria-busy={loading}>
     <div className="table-controls-toolbar">
@@ -198,7 +244,7 @@ function TableSession({ boardId }: { boardId: string }) {
       const { sortBy: _sortBy, sortDirection: _sortDirection, ...filters } = requestedQuery.current
       changeQuery(filters, 'sort')
     }}>Thứ tự Kanban</button>}
-    {loading && <p role="status">Đang tải thẻ…</p>}
+    {loading && (!loaded || !cache || query !== successfulQuery) && <p role="status">Đang tải thẻ…</p>}
     {error && <p role="alert">{error === 'sort' ? 'Đã xảy ra lỗi trong quá trình sắp xếp. Vui lòng thử lại sau.' : 'Không thể tải danh sách thẻ. Vui lòng thử lại.'}</p>}
     {grouped && catalog.status === 'ready' && catalogMismatch && <p role="alert">Danh mục List không khớp các thẻ đã tải. Cần tải lại danh mục đầy đủ; đang hiển thị thẻ dạng phẳng.</p>}
     {showGroups && catalogReady && catalog.lists.length === 0 && <p role="status">Board này chưa có danh sách nào để gom nhóm</p>}

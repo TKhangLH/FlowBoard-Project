@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { apiRequest, ApiError } from '../../../api'
 import { apiSessionRevision, subscribeApiSession } from '../../auth/apiSession'
 import { getApiAuthOptions } from '../../auth/stores/useAuthStore'
-import { attachmentDtoSchema } from '../attachments/attachment'
+import { attachmentDtoSchema, coverColorSchema } from '../attachments/attachment'
 
 export const tableCardSchema = z.object({
   id: z.string().uuid(),
@@ -12,6 +12,7 @@ export const tableCardSchema = z.object({
   listTitle: z.string(),
   position: z.string(),
   coverAttachment: attachmentDtoSchema.refine(file => file.isImage && file.isCover).nullable().optional(),
+  coverColor: coverColorSchema.nullish(),
   dueDate: z.iso.datetime({ offset: true }).nullable(),
   assignees: z.array(z.object({
     userId: z.string().uuid(),

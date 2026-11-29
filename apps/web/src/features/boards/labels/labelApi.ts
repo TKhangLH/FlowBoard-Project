@@ -5,7 +5,7 @@ import { getApiAuthOptions } from '../../auth/stores/useAuthStore'
 import { useBoardStore } from '../stores/useBoardStore'
 import type { BoardLabel } from '../types/board.types'
 
-export const labelColorEnum = z.enum(['red', 'orange', 'green', 'blue', 'purple', 'gray'])
+import { normalizeLabelColor } from './labelColors'
 
 export const labelDtoSchema = z.object({
   id: z.string(),
@@ -19,11 +19,10 @@ export const labelDtoSchema = z.object({
 export type LabelDto = z.infer<typeof labelDtoSchema>
 
 export function toBoardLabel(dto: LabelDto): BoardLabel {
-  const parsedColor = labelColorEnum.safeParse(dto.color)
   return {
     id: dto.id,
     name: dto.name,
-    color: parsedColor.success ? parsedColor.data : 'gray',
+    color: normalizeLabelColor(dto.color),
   }
 }
 

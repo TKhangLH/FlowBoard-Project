@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { BoardCardItem } from '../types/board.types'
 import type { Attachment } from './attachment'
+import { coverColorSchema } from './attachment'
 import { getAttachmentUrl, invalidateAttachmentUrls, type AttachmentUrl } from './attachmentUrls'
 import { attachmentSessionRevision, subscribeAttachmentSession } from './attachmentSession'
 
@@ -68,6 +69,11 @@ export function CardCover({ boardId, card, compact = false, variant }: {
   compact?: boolean
   variant?: 'kanban' | 'compact' | 'banner'
 }) {
-  if (!card.coverAttachment) return null
+  if (!card.coverAttachment) {
+    if (!coverColorSchema.safeParse(card.coverColor).success) return null
+    const shape = variant === 'banner' ? 'h-24 w-full' : compact || variant === 'compact'
+      ? 'h-9 w-20 shrink-0 rounded' : '-mx-2 -mt-2 mb-2 h-9 w-[calc(100%+1rem)] rounded-t-lg'
+    return <span role="img" aria-label={`Bìa màu: ${card.title}`} className={`block ${shape}`} style={{ backgroundColor: card.coverColor ?? undefined }} />
+  }
   return <AttachmentImage boardId={boardId} cardId={card.id} image={card.coverAttachment} alt={`Ảnh bìa: ${card.title}`} compact={compact} variant={variant} />
 }

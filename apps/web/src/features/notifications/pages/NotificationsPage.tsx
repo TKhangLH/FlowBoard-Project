@@ -132,7 +132,7 @@ export function NotificationsPage({ onBack }: NotificationsPageProps) {
           ) : (
             <div className="divide-y" style={{ borderColor: 'var(--clr-border)' }}>
               {notifications.map((item) => (
-                <NotificationItem key={item.id} notification={item} />
+                <NotificationItem key={item.id} notification={item} allowDelete />
               ))}
             </div>
           )}

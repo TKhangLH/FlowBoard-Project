@@ -22,14 +22,14 @@ export function createAttachmentRepository(pool: Pick<Pool, 'connect' | 'query'>
         if (!found.rows.length) throw new AttachmentError(404, 'CARD_NOT_FOUND', 'Không tìm thấy thẻ.');
         const boardId = found.rows[0].board_id;
         await client.query('SELECT id FROM boards WHERE id=$1 FOR UPDATE', [boardId]);
-        const card = await client.query(`SELECT c.cover_attachment_id, c.is_archived OR l.is_archived AS archived
+        const card = await client.query(`SELECT c.cover_attachment_id, to_jsonb(c)->>'cover_color' AS cover_color, c.is_archived OR l.is_archived AS archived
           FROM cards c JOIN lists l ON l.id=c.list_id WHERE c.id=$1 AND l.board_id=$2 FOR UPDATE OF c`, [cardId, boardId]);
         if (!card.rows.length) throw new AttachmentError(404, 'CARD_NOT_FOUND', 'Không tìm thấy thẻ.');
         await client.query('SELECT user_id FROM board_members WHERE board_id=$1 AND user_id=$2 FOR SHARE', [boardId, userId]);
         await createBoardAuthorization(createDbBoardReaders(client)).assertAllowed({ actor: { userId },
           action: edit ? 'card.update' : 'card.read', target: { kind: 'card', cardId, expectedBoardId: boardId } });
         if (edit && card.rows[0].archived) throw new AttachmentError(403, 'FORBIDDEN', 'Thẻ hoặc danh sách đã được lưu trữ.');
-        return work(context(client, cardId, userId, card.rows[0].cover_attachment_id));
+        return work(context(client, cardId, userId, card.rows[0].cover_attachment_id, card.rows[0].cover_color ?? null));
       });
     },
     async reserve(key: string) {
@@ -99,8 +99,9 @@ export function createAttachmentRepository(pool: Pick<Pool, 'connect' | 'query'>
 }
 export type AttachmentRepository = ReturnType<typeof createAttachmentRepository>;
 
-function context(client: PoolClient, cardId: string, userId: string, initialCover: string | null) {
+function context(client: PoolClient, cardId: string, userId: string, initialCover: string | null, initialColor: string | null) {
   let coverId = initialCover;
+  let color = initialColor;
   async function list(includeDeleted = false): Promise<AttachmentRecord[]> {
     const result = await client.query(`SELECT a.id, a.card_id AS "cardId", a.original_filename AS filename,
       a.mime_type AS "mimeType", a.size_bytes AS "sizeBytes", a.storage_key AS "storageKey",
@@ -118,8 +119,27 @@ function context(client: PoolClient, cardId: string, userId: string, initialCove
   }
   return {
     list, get,
+    coverColor: () => color,
     async cover(id: string | null) {
-      await client.query('UPDATE cards SET cover_attachment_id=$2, updated_at=now() WHERE id=$1', [cardId, id]); coverId = id;
+      if (color !== null) {
+        await client.query('UPDATE cards SET cover_attachment_id=$2, cover_color=NULL, updated_at=now() WHERE id=$1', [cardId, id]);
+      } else {
+        await client.query('UPDATE cards SET cover_attachment_id=$2, updated_at=now() WHERE id=$1', [cardId, id]);
+      }
+      coverId = id;
+      color = null;
+    },
+    async setCoverColor(value: string) {
+      try {
+        await client.query('UPDATE cards SET cover_color=$2, cover_attachment_id=NULL, updated_at=now() WHERE id=$1', [cardId, value]);
+      } catch (error) {
+        if (typeof error === 'object' && error && 'code' in error && error.code === '42703') {
+          throw new AttachmentError(503, 'COVER_COLOR_UNAVAILABLE', 'Máy chủ cần cập nhật cơ sở dữ liệu để lưu màu bìa.');
+        }
+        throw error;
+      }
+      coverId = null;
+      color = value;
     },
     async lockObject(key: string) {
       const result = await client.query('SELECT storage_deleted_at FROM attachment_objects WHERE storage_key=$1 FOR UPDATE', [key]);

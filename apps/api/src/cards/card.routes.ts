@@ -6,6 +6,7 @@ import { extractClientId, type BoardRealtimeHub } from '../realtime/board-realti
 import type { CardDto } from './card.contracts.js';
 import {
   cardArchiveBodySchema,
+  cardCopyBodySchema,
   cardCreateBodySchema,
   cardCreateParamsSchema,
   cardDueDateBodySchema,
@@ -24,7 +25,8 @@ import {
 } from './card-list.js';
 
 export interface CardRoutesOptions {
-  service: ReturnType<typeof createCardService<string>>;
+  service: Omit<ReturnType<typeof createCardService<string>>, 'copy'>
+    & Partial<Pick<ReturnType<typeof createCardService<string>>, 'copy'>>;
   activityService?: ReturnType<typeof createActivityService>;
   boardRealtime?: BoardRealtimeHub;
   readCards?: ReturnType<typeof createCardListReader>;
@@ -153,6 +155,24 @@ export async function cardRoutes(app: FastifyInstance, { service, activityServic
       return { data };
     });
   }
+
+  app.post('/api/cards/:id/copy', async (request, reply) => {
+    const params = cardIdParamSchema.safeParse(request.params);
+    const body = cardCopyBodySchema.safeParse(request.body);
+    if (!params.success || !body.success) throw new CardCreateError(400, 'VALIDATION_ERROR', 'Tên hoặc vị trí sao chép không hợp lệ.');
+    if (!service.copy) throw new CardCreateError(503, 'INTERNAL_ERROR', 'Chưa thể sao chép thẻ.');
+    const { card, labelIds } = await service.copy({ userId: request.userId! }, { ...body.data, id: params.data.id });
+    const dto: CardDto<string> = { ...card, dueDate: card.dueDate?.toISOString() ?? null,
+      createdAt: card.createdAt.toISOString(), updatedAt: card.updatedAt.toISOString() };
+    try {
+      await activityService?.logCardCreated(card.id, request.userId!, undefined, card.title, card.createdAt);
+    } catch {
+      // Activity logging is independent of card creation.
+    }
+    boardRealtime?.publish({ type: 'card:created', boardId: body.data.boardId, actorUserId: request.userId!,
+      clientId: extractClientId(request.headers), payload: { card: { ...dto, labelIds } } });
+    return reply.code(201).send({ data: { ...dto, labelIds } });
+  });
 
   app.post('/api/boards/:boardId/lists/:listId/cards', async (request, reply) => {
     const paramsParsed = cardCreateParamsSchema.safeParse(request.params);

@@ -275,7 +275,8 @@ export function createInAppNotificationRepository(pool: Queryable): InAppNotific
       const itemsRes = await pool.query<NotificationDbRow>(
         `SELECT ${RETURNING_COLUMNS}
          FROM notifications
-         WHERE user_id = $1 AND (is_read OR invalidation_reason IS NULL) ${statusClause}
+         WHERE user_id = $1 AND invalidation_reason IS DISTINCT FROM 'dismissed'
+           AND (is_read OR invalidation_reason IS NULL) ${statusClause}
          ORDER BY COALESCE(updated_at, created_at) DESC, id DESC
          LIMIT $2 OFFSET $3`,
         [userId, query.limit, query.offset],
@@ -286,7 +287,8 @@ export function createInAppNotificationRepository(pool: Queryable): InAppNotific
            COUNT(*) FILTER (WHERE true ${statusClause})::text AS total,
            COUNT(*) FILTER (WHERE is_read = false)::text AS unread_count
          FROM notifications
-         WHERE user_id = $1 AND (is_read OR invalidation_reason IS NULL)`,
+         WHERE user_id = $1 AND invalidation_reason IS DISTINCT FROM 'dismissed'
+           AND (is_read OR invalidation_reason IS NULL)`,
         [userId],
       );
 
@@ -316,11 +318,23 @@ export function createInAppNotificationRepository(pool: Queryable): InAppNotific
       const res = await pool.query<NotificationDbRow>(
         `UPDATE notifications
          SET is_read = true, read_at = COALESCE(read_at, now())
-         WHERE id = $1 AND user_id = $2 AND (is_read OR invalidation_reason IS NULL)
+         WHERE id = $1 AND user_id = $2 AND invalidation_reason IS DISTINCT FROM 'dismissed'
+           AND (is_read OR invalidation_reason IS NULL)
          RETURNING ${RETURNING_COLUMNS}`,
         [notificationId, userId],
       );
       return res.rows[0] ? toDto(res.rows[0]) : null;
+    },
+
+    async dismiss(userId: string, notificationId: string): Promise<boolean> {
+      // Keep the event key so retries and scheduled jobs cannot recreate dismissed notifications.
+      const result = await pool.query<{ id: string }>(
+        `UPDATE notifications SET invalidation_reason = 'dismissed', revision = revision + 1
+         WHERE id = $1 AND user_id = $2 AND invalidation_reason IS DISTINCT FROM 'dismissed'
+         RETURNING id`,
+        [notificationId, userId],
+      );
+      return result.rows.length > 0;
     },
 
     async markAllAsRead(userId: string): Promise<{ updatedCount: number }> {

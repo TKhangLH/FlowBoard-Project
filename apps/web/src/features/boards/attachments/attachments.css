@@ -89,6 +89,13 @@ html:has(.card-attachments), body:has(.card-attachments) { overflow-x: clip; }
 .attachment-loading { display: flex; align-items: center; gap: 16px; padding: 8px 0; color: var(--attachment-muted); font-size: 13px; }
 .attachment-loading__tile { width: 64px; height: 48px; border-radius: 8px; background: var(--attachment-subtle); }
 .cover-picker { display: grid; gap: 12px; min-width: 0; }
+.cover-picker__colors { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.cover-picker__swatch { display: grid; min-height: 34px; place-items: center; border-radius: 7px; color: #fff; cursor: pointer; }
+.cover-picker__swatch > svg { filter: drop-shadow(0 1px 2px #000); }
+.cover-picker__swatch:hover:not(:disabled) { box-shadow: inset 0 0 0 2px #fff9; }
+.cover-picker__swatch[aria-pressed='true'] { outline: 2px solid var(--clr-text); outline-offset: 1px; }
+.cover-picker__swatch:focus-visible { outline: 2px solid var(--attachment-focus); outline-offset: 2px; }
+.cover-picker__swatch:disabled { opacity: .55; cursor: not-allowed; }
 .cover-picker:focus-visible { outline: 2px solid var(--attachment-focus); outline-offset: 2px; border-radius: 4px; }
 .cover-picker__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .cover-picker__option { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 8px; border: 1px solid var(--attachment-edge); border-radius: 8px; text-align: left; background: var(--attachment-surface); color: var(--attachment-ink); cursor: pointer; }

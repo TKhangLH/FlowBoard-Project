@@ -1,0 +1,45 @@
+.label-color-grid {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 4px;
+  max-width: 420px;
+  margin-top: 6px;
+}
+
+.label-color-name {
+  color: var(--clr-text-muted);
+}
+
+.label-color-option {
+  position: relative;
+}
+
+.label-color-option input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.label-color-swatch {
+  display: grid;
+  place-items: center;
+  min-height: 26px;
+  border-radius: 4px;
+}
+
+.label-color-option input:focus-visible + .label-color-swatch {
+  outline: 2px solid var(--clr-text);
+  outline-offset: 1px;
+}
+
+.label-color-option input:disabled + .label-color-swatch {
+  opacity: .55;
+}
+
+.label-color-option input:disabled {
+  cursor: default;
+}

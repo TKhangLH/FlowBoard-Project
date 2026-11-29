@@ -20,6 +20,7 @@ interface NotificationState {
   loadMore: () => Promise<void>
   markAsRead: (id: string) => Promise<void>
   markAllAsRead: () => Promise<void>
+  deleteNotification: (id: string) => Promise<void>
 
   // Realtime updates
   handleNewNotification: (
@@ -29,12 +30,14 @@ interface NotificationState {
   ) => void
   handleNotificationRead: (notificationId: string, unreadCount?: number) => void
   handleNotificationReadAll: (unreadCount?: number) => void
+  handleNotificationDeleted: (id: string) => void
   handleNotificationChanges: (items: Array<{ id: string; revision: number }>, listVisible: boolean) => Promise<void>
 }
 
 const PAGE_SIZE = 20
 let listRequestId = 0
 let countRequestId = 0
+const dismissedIds = new Set<string>()
 
 export const useNotificationStore = create<NotificationState>((set, get) => ({
   notifications: [],
@@ -151,6 +154,27 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
     }
   },
 
+  deleteNotification: async (id) => {
+    const session = apiSessionRevision()
+    await notificationApi.deleteNotification(id)
+    if (session === apiSessionRevision()) get().handleNotificationDeleted(id)
+  },
+
+  handleNotificationDeleted: (id) => {
+    if (dismissedIds.has(id)) return
+    dismissedIds.add(id)
+    const state = get()
+    const item = state.notifications.find(notification => notification.id === id)
+    if (item) {
+      const notifications = state.notifications.filter(notification => notification.id !== id)
+      const total = Math.max(0, state.total - 1)
+      set({ notifications, total, hasMore: notifications.length < total,
+        unreadCount: item.isRead ? state.unreadCount : Math.max(0, state.unreadCount - 1) })
+    }
+    if (state.isLoading) void get().fetchNotifications(true)
+    else void get().fetchUnreadCount()
+  },
+
   handleNotificationChanges: async (items, listVisible) => {
     set(state => {
       const minimumRevisions = new Map(state.minimumRevisions)
@@ -168,6 +192,7 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
   },
 
   handleNewNotification: (notification, unreadCount, isGroupedUpdate = false) => {
+    if (dismissedIds.has(notification.id)) return
     set((state) => {
       const current = state.notifications.find((n) => n.id === notification.id)
       const revision = notification.revision ?? 0
@@ -214,6 +239,7 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
   },
 
   handleNotificationRead: (notificationId, unreadCount) => {
+    if (dismissedIds.has(notificationId)) return
     countRequestId++
     set((state) => {
       const nextUnreadCount =
@@ -254,6 +280,7 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
 // Token rotation through publishApiAccessToken and same-user metadata updates
 // preserve this revision. Logout/account replacement invalidates every request.
 subscribeApiSession(() => {
+  dismissedIds.clear()
   listRequestId++
   countRequestId++
   useNotificationStore.setState({

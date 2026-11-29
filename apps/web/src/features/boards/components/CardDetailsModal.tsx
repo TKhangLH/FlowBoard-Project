@@ -9,6 +9,7 @@ import { CardMembers } from '../assignees/CardMembers'
 import { CardLabels } from '../labels/CardLabels'
 import { useArchiveState } from '../archive/archiveStore'
 import { CardActivity } from './CardActivity'
+import { useBoardViewCache } from '../boardViewCacheState'
 import { CardDescription } from './CardDescription'
 import { CardHeader } from './CardHeader'
 import { canBoard, normalizeBoardRole } from '../../board-permissions'
@@ -16,6 +17,7 @@ import { useBoardStore } from '../stores/useBoardStore'
 import { CardSidebar } from './CardSidebar'
 import { CardAttachments } from '../attachments/CardAttachments'
 import { CardCover } from '../attachments/CardCover'
+import { CardCopyDialog } from './CardCopyDialog'
 
 type CardPopover = 'members' | 'labels' | 'dueDate' | 'cover' | null
 
@@ -160,6 +162,7 @@ export function CardDetailsModal({ board, card, onClose, children }: {
   board: Board; card: BoardCardItem; onClose: () => void; children?: ReactNode
 }) {
   const [activityRevision, setActivityRevision] = useState(0)
+  const [copyCardId, setCopyCardId] = useState<string | null>(null)
   const [activePopover, setActivePopover] = useState<CardPopover>(null)
   const [toast, setToast] = useState('')
   const [checklistCreateCardId, setChecklistCreateCardId] = useState<string | null>(null)
@@ -171,9 +174,14 @@ export function CardDetailsModal({ board, card, onClose, children }: {
   const closeButtonRef = useRef<HTMLButtonElement>(null)
   const archiveState = useArchiveState(board.id)
   const archivedCard = archiveState.data?.cards.find(item => item.id === card.id)
-  const archived = Boolean(archivedCard)
+  const archived = Boolean(archivedCard || card.isArchived)
+  const openCopy = archived || card.isArchived ? undefined : () => setCopyCardId(card.id)
   const listTitle = board.lists.find(list => list.cards.some(item => item.id === card.id))?.title ?? archivedCard?.listTitle ?? ''
-  const refreshActivities = () => setActivityRevision(value => value + 1)
+  const activityCache = useBoardViewCache()?.activities
+  const refreshActivities = () => {
+    activityCache?.read(card.id)?.data.invalidate()
+    setActivityRevision(value => value + 1)
+  }
   useEffect(() => {
     if (!toast) return
     const timer = window.setTimeout(() => setToast(''), 3500)
@@ -191,8 +199,8 @@ export function CardDetailsModal({ board, card, onClose, children }: {
 
   return <Modal title={`Chi tiết thẻ: ${card.title}`} onClose={onClose} className="flow-modal--card" hideHeader
     initialFocusRef={closeButtonRef}>
-    {card.coverAttachment && (
-      <div className="relative -mx-5 -mt-5 mb-4 overflow-hidden rounded-t-[0.75rem] bg-[var(--clr-surface-badge)]">
+    {(card.coverAttachment || card.coverColor) && (
+      <div className="relative -mx-5 -mt-5 mb-4 shrink-0 overflow-hidden rounded-t-[0.75rem] bg-[var(--clr-surface-badge)]">
         <CardCover boardId={board.id} card={card} variant="banner" />
         <button
           type="button"
@@ -206,8 +214,19 @@ export function CardDetailsModal({ board, card, onClose, children }: {
       </div>
     )}
     <CardHeader board={board} card={card} listTitle={listTitle} archived={archived} onClose={onClose}
-      onSaved={refreshActivities} closeButtonRef={closeButtonRef} />
+      onSaved={refreshActivities} onCopy={openCopy} onError={setToast} closeButtonRef={closeButtonRef} />
     <div className="card-detail-layout flex flex-col gap-6 md:flex-row">
+      <CardSidebar coverAnchorRef={coverAnchorRef} coverOpen={activePopover === 'cover'} onFocusSection={section => {
+          if (section === 'members' || section === 'labels' || section === 'dueDate') { setActivePopover(section); return }
+          if (section === 'attachments') { openAttachments(); return }
+          if (section === 'cover') {
+            setFilePickerRequest(0)
+            setActivePopover(value => value === 'cover' ? null : 'cover')
+            return
+          }
+          if (!archived && canBoard(normalizeBoardRole(board.role), 'card:update')) setChecklistCreateCardId(card.id)
+          document.getElementById('card-checklists')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+        }} />
       <main className="card-detail-column min-w-0 flex-1 space-y-6">
         <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-3">
           <CardMembers key={`${board.id}:${card.id}`} board={board} card={card}
@@ -231,27 +250,11 @@ export function CardDetailsModal({ board, card, onClose, children }: {
           uploadKind={attachmentUploadKind}
           coverPickerOpen={activePopover === 'cover'} coverAnchorRef={coverAnchorRef}
           onCoverPickerClose={() => setActivePopover(null)} onAddCoverImage={() => openAttachments('image')} />
-        <CardActivity board={board} card={card} activityRevision={activityRevision}>{children}</CardActivity>
       </main>
-      <CardSidebar board={board} card={card} archived={archived} onError={setToast} onMoved={refreshActivities} onDeleted={onClose}
-        coverAnchorRef={coverAnchorRef} coverOpen={activePopover === 'cover'} onFocusSection={section => {
-          if (section === 'members' || section === 'labels' || section === 'dueDate') {
-            setActivePopover(section)
-            return
-          }
-          if (section === 'attachments') {
-            openAttachments()
-            return
-          }
-          if (section === 'cover') {
-            setFilePickerRequest(0)
-            setActivePopover(value => value === 'cover' ? null : 'cover')
-            return
-          }
-          if (section === 'checklists') setChecklistCreateCardId(card.id)
-          document.getElementById('card-checklists')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
-        }} />
+      <CardActivity board={board} card={card} activityRevision={activityRevision}>{children}</CardActivity>
     </div>
+    {copyCardId === card.id && <CardCopyDialog key={card.id} board={board} card={card} onClose={() => setCopyCardId(null)}
+      onCopied={destination => { setCopyCardId(null); setToast(`Đã sao chép thẻ tới ${destination}.`) }} />}
     {toast && <div role="alert" aria-live="assertive"
       className="absolute right-14 top-3 z-[60] max-w-[min(22rem,calc(100%-5rem))] rounded-lg border px-3 py-2 text-sm shadow-lg"
       style={{ backgroundColor: 'var(--clr-surface-card)', borderColor: 'var(--clr-border-subtle)' }}>

@@ -29,9 +29,13 @@ export function Popover({ title, anchorRef, onClose, align = 'start', children }
       setPosition({ top, left, maxHeight })
     }
     place()
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place)
+    if (panelRef.current) observer?.observe(panelRef.current)
+    const layout = anchorRef.current?.closest('.card-detail-layout')
+    if (layout) observer?.observe(layout)
     window.addEventListener('resize', place)
     window.addEventListener('scroll', place, true)
-    return () => { window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true) }
+    return () => { observer?.disconnect(); window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true) }
   }, [align, anchorRef])
 
   useEffect(() => {

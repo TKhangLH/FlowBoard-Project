@@ -138,6 +138,14 @@ export const notificationApi = {
     return res.data
   },
 
+  async deleteNotification(id: string): Promise<void> {
+    if (isMockMode()) {
+      mockNotifications = mockNotifications.filter(notification => notification.id !== id)
+      return
+    }
+    await apiRequest<void>(`/api/notifications/${encodeURIComponent(id)}`, { method: 'DELETE' }, getApiAuthOptions())
+  },
+
   async markAllAsRead(): Promise<{ updatedCount: number }> {
     if (isMockMode()) {
       let count = 0

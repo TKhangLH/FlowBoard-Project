@@ -299,6 +299,15 @@ export function createInAppNotificationService({
       return updated;
     },
 
+    async dismiss(userId: string, notificationId: string): Promise<void> {
+      if (!await repo.dismiss(userId, notificationId)) return;
+      try {
+        realtimePublisher?.notifyUser(userId, { type: 'notification:deleted', notificationId });
+      } catch {
+        // The notification stays dismissed if realtime delivery is unavailable.
+      }
+    },
+
     async markAllAsRead(userId: string): Promise<{ updatedCount: number }> {
       const result = await repo.markAllAsRead(userId);
       if (realtimePublisher) {

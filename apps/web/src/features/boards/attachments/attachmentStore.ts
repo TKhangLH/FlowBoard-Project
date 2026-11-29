@@ -15,6 +15,7 @@ export interface AttachmentState {
   pending: boolean
   progress: number | null
   error: string
+  errorKind?: AttachmentMutation['kind']
   forbidden: boolean
   needsRefresh: boolean
 }
@@ -30,14 +31,16 @@ interface AttachmentStore {
 }
 const controllers = new Map<string, AbortController>()
 function applyCover(boardId: string, result: AttachmentSnapshot) {
-  confirmCover(result.cardId, result.coverAttachment)
+  confirmCover(result.cardId, result.coverAttachment, result.coverColor ?? null)
   useBoardStore.setState(state => ({ boards: state.boards.map(board => board.id === boardId ? {
     ...board, lists: board.lists.map(list => ({ ...list, cards: list.cards.map(card => card.id === result.cardId
-      ? { ...card, coverAttachment: result.coverAttachment } : card) })),
+      ? { ...card, coverAttachment: result.coverAttachment,
+        ...(result.coverColor || card.coverColor ? { coverColor: result.coverColor ?? null } : {}) } : card) })),
   } : board) }))
 }
 function message(error: unknown): string {
   if (error instanceof ApiError) {
+    if (error.code === 'COVER_COLOR_UNAVAILABLE') return 'Máy chủ cần cập nhật cơ sở dữ liệu để lưu màu bìa.'
     switch (error.status) {
       case 401: return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
       case 403: return 'Quyền truy cập đã thay đổi hoặc tài nguyên đã lưu trữ. Hãy tải lại bảng để kiểm tra quyền.'
@@ -58,20 +61,20 @@ export const useAttachmentStore = create<AttachmentStore>((set, get) => {
     const previous = get().cards[cardId] ?? initialAttachmentState
     if (previous.pending || previous.loading) return false
     if (operation && (previous.forbidden || previous.needsRefresh || !previous.data || !canEditAttachments(boardId, cardId))) {
-      update(cardId, { error: previous.needsRefresh ? 'Hãy làm mới danh sách trước khi thay đổi tiếp.'
+      update(cardId, { errorKind: operation.kind, error: previous.needsRefresh ? 'Hãy làm mới danh sách trước khi thay đổi tiếp.'
         : 'Bạn không có quyền thay đổi đính kèm.' })
       return false
     }
     if (operation?.kind === 'cover' && operation.attachmentId !== null
       && !previous.data?.attachments.some(file => file.id === operation.attachmentId && file.isImage)) {
-      update(cardId, { error: 'Chỉ có thể đặt ảnh đã đính kèm làm ảnh bìa.' })
+      update(cardId, { errorKind: 'cover', error: 'Chỉ có thể đặt ảnh đã đính kèm làm ảnh bìa.' })
       return false
     }
     const controller = new AbortController()
     controllers.set(cardId, controller)
     const revision = attachmentSessionRevision()
     const current = () => controllers.get(cardId) === controller && !controller.signal.aborted && revision === attachmentSessionRevision()
-    update(cardId, { loading: !operation, pending: !!operation, progress: null, error: '' })
+    update(cardId, { loading: !operation, pending: !!operation, progress: null, error: '', errorKind: operation?.kind })
     let written = false
     try {
       const api = attachmentApi()
@@ -88,10 +91,14 @@ export const useAttachmentStore = create<AttachmentStore>((set, get) => {
           invalidateAttachmentUrls(cardId, operation.attachmentId)
           result = { ...result, attachments: result.attachments.filter(item => item.id !== operation.attachmentId),
             coverAttachment: result.coverAttachment?.id === operation.attachmentId ? null : result.coverAttachment }
+        } else if (operation.kind === 'color') {
+          const coverColor = await api.setCoverColor(cardId, operation.color, controller.signal)
+          if (!current()) return false
+          result = { ...result, coverAttachment: null, coverColor, attachments: result.attachments.map(file => ({ ...file, isCover: false })) }
         } else {
           const coverAttachment = await api.setCover(cardId, operation.attachmentId, controller.signal)
           if (!current()) return false
-          result = { ...result, coverAttachment,
+          result = { ...result, coverAttachment, coverColor: null,
             attachments: result.attachments.map(file => ({ ...file, isCover: file.id === coverAttachment?.id })) }
         }
         written = true
@@ -99,7 +106,7 @@ export const useAttachmentStore = create<AttachmentStore>((set, get) => {
         update(cardId, { data: result, needsRefresh: true, progress: null })
         // BE records only attachment add/remove events. Notify after confirmed write,
         // even if the following GET fails; never manufacture an activity locally.
-        if (operation.kind !== 'cover') onWritten?.()
+        if (operation.kind === 'upload' || operation.kind === 'delete') onWritten?.()
       }
       const [response] = await Promise.all([api.list(cardId, controller.signal),
         operation || previous.needsRefresh ? refreshBoardCovers(boardId, controller.signal) : Promise.resolve()])
@@ -118,7 +125,8 @@ export const useAttachmentStore = create<AttachmentStore>((set, get) => {
       const missing = error instanceof ApiError && error.status === 404
       const missingCard = missing && error.code === 'CARD_NOT_FOUND'
       const missingAttachment = missing && error.code === 'ATTACHMENT_NOT_FOUND'
-      const uncertain = !!operation && !written && (!(error instanceof ApiError) || error.status >= 500)
+      const uncertain = !!operation && !written && (!(error instanceof ApiError)
+        || (error.status >= 500 && error.code !== 'COVER_COLOR_UNAVAILABLE'))
       if (forbidden || (missing && !missingAttachment)) invalidateAttachmentUrls(cardId)
       if (missingAttachment) {
         const target = operation && 'attachmentId' in operation ? operation.attachmentId : undefined
@@ -146,7 +154,7 @@ export const useAttachmentStore = create<AttachmentStore>((set, get) => {
     deny: cardId => {
       controllers.get(cardId)?.abort(); controllers.delete(cardId)
       invalidateAttachmentUrls(cardId)
-      update(cardId, { data: undefined, pending: false, loading: false, forbidden: true,
+      update(cardId, { data: undefined, pending: false, loading: false, forbidden: true, errorKind: undefined,
         error: 'Quyền truy cập đã thay đổi. Hãy tải lại bảng để kiểm tra quyền.' })
     },
     load: (boardId, cardId) => run(boardId, cardId),

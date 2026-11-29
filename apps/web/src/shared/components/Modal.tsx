@@ -4,9 +4,10 @@ import { X } from 'lucide-react'
 import './Modal.css'
 
 /** Native modal supplies focus trapping, inert background and Escape semantics. */
-export function Modal({ title, onClose, children, className, hideHeader = false, initialFocusRef }: {
+export function Modal({ title, onClose, children, className, hideHeader = false, initialFocusRef, closeDisabled = false }: {
   title: string; onClose: () => void; children: ReactNode; className?: string; hideHeader?: boolean
   initialFocusRef?: { current: HTMLElement | null }
+  closeDisabled?: boolean
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
@@ -43,7 +44,7 @@ export function Modal({ title, onClose, children, className, hideHeader = false,
       <h2 id={titleId} className="sr-only">{title}</h2>
       {!hideHeader && <header className="mb-5 flex items-start justify-between gap-4">
         <h2 className="text-xl font-semibold [overflow-wrap:anywhere]">{title}</h2>
-        <button type="button" className="label-button shrink-0" onClick={onClose} aria-label="Đóng cửa sổ">
+        <button type="button" className="label-button shrink-0 disabled:opacity-50" onClick={onClose} disabled={closeDisabled} aria-label="Đóng cửa sổ">
           <X className="h-4 w-4" aria-hidden="true" />
         </button>
       </header>}

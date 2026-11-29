@@ -35,9 +35,9 @@
   -webkit-appearance: none;
   height: 36px;
   padding: 6px 32px 6px 12px;
-  border: 1px solid var(--clr-border, #334155);
-  border-radius: 6px;
-  background: var(--clr-surface-column, #1e293b);
+  border: 1px solid var(--clr-border-subtle);
+  border-radius: 8px;
+  background: var(--clr-surface-card);
   color: var(--clr-text, #f8fafc);
   font-size: 14px;
   font-family: inherit;
@@ -50,11 +50,11 @@
   padding-left: 32px;
 }
 .table-filter-controls select:hover, .table-group-by-select-wrapper select:hover {
-  border-color: var(--clr-accent, #38bdf8);
+  border-color: var(--clr-border-input-hover);
 }
 .table-filter-controls select:focus-visible, .table-group-by-select-wrapper select:focus-visible {
-  border-color: var(--clr-accent, #38bdf8);
-  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25);
+  outline: 2px solid #818cf8;
+  outline-offset: 2px;
 }
 .table-filter-controls select option, .table-group-by-select-wrapper select option {
   background: var(--clr-surface-card, #0f172a);
@@ -77,7 +77,6 @@
 .table-card-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .table-card-title:focus, .table-card-title:hover { white-space: normal; overflow-wrap: anywhere; }
 .table-labels { display: flex; flex-wrap: wrap; gap: 4px; }
-.table-label { border-radius: 4px; padding: 2px 8px; font-size: 12px; }
 
 /* Group header row styling */
 .table-group-header-row th.table-group-header-cell {

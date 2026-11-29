@@ -101,6 +101,7 @@ export interface InAppNotificationRepository {
   listByUser(userId: string, query: ListNotificationsQuery): Promise<ListNotificationsResult>;
   countUnread(userId: string): Promise<number>;
   markAsRead(userId: string, notificationId: string): Promise<InAppNotificationDto | null>;
+  dismiss(userId: string, notificationId: string): Promise<boolean>;
   markAllAsRead(userId: string): Promise<{ updatedCount: number }>;
   findInvitationTarget(
     scopeType: 'board' | 'workspace',
@@ -152,5 +153,6 @@ export interface InAppNotificationService {
   listByUser(userId: string, query: ListNotificationsQuery): Promise<ListNotificationsResult>;
   countUnread(userId: string): Promise<number>;
   markAsRead(userId: string, notificationId: string): Promise<InAppNotificationDto | null>;
+  dismiss(userId: string, notificationId: string): Promise<void>;
   markAllAsRead(userId: string): Promise<{ updatedCount: number }>;
 }

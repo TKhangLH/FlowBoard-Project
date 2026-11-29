@@ -40,6 +40,8 @@ describe('labelApi client', () => {
       name: 'Bug',
       color: 'gray',
     })
+    expect(toBoardLabel({ ...labelRecord, color: '#22C55E' }).color).toBe('#22c55e')
+    expect(toBoardLabel({ ...labelRecord, color: 'sky-dark' }).color).toBe('sky-dark')
   })
 
   it('boardLabels fetches labels from GET /api/boards/:boardId/labels', async () => {

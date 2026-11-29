@@ -37,6 +37,8 @@
   color: #fff;
 }
 .board-tool-button--primary:hover:not(:disabled) { border-color: #4338ca; background: #4338ca; color: #fff; }
+.board-tool-button--danger { background: #b4233b; border-color: #b4233b; color: #fff; }
+.board-tool-button--danger:hover:not(:disabled) { background: #941c30; border-color: #941c30; color: #fff; }
 .board-tool-count {
   display: inline-flex;
   min-width: 19px;

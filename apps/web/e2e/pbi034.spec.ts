@@ -65,7 +65,8 @@ test('Card create/read/update/archive, due date/activity, shared four views, key
     await snapshot(page, image)
   }
   await card.locator('[data-card-title]').click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Lưu trữ thẻ', exact: true }).click()
+  await page.getByRole('button', { name: 'Thêm thao tác cho thẻ' }).click()
+  await page.getByRole('button', { name: 'Lưu trữ thẻ', exact: true }).click()
   await expect(card).toHaveCount(0)
   expect(fixture.state.cards[0].archived).toBe(true)
   expect(fixture.state.writes).toContain(`PATCH /api/cards/${cardIds.alpha}/due-date`)

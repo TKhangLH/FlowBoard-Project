@@ -25,7 +25,7 @@ export function AppHeader({ badge, width = 'contained', children }: AppHeaderPro
         <BrandLogo size="md" className="max-sm:[&>span:last-child]:hidden">
           {badge && (
             <span
-              className="hidden xl:inline-block ml-2.5 text-xs px-2 py-0.5 rounded-full border font-medium"
+              className="ml-2.5 hidden max-w-48 truncate rounded-full border px-2 py-0.5 text-xs font-medium xl:inline-block"
               style={{
                 backgroundColor: 'var(--clr-accent-soft-bg)',
                 color: 'var(--clr-accent-soft-text)',
@@ -37,7 +37,7 @@ export function AppHeader({ badge, width = 'contained', children }: AppHeaderPro
           )}
         </BrandLogo>
 
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2">
           <GlobalSearch />
           {children}
           <ThemeToggle />

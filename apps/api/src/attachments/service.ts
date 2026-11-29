@@ -37,7 +37,8 @@ export function createAttachmentService(repo: AttachmentRepository, storage: Sto
     async list(user: string, card: string) {
       return repo.withCard(user, card, false, async tx => {
         const attachments = (await tx.list()).map(dto);
-        return { attachments, coverAttachment: attachments.find(row => row.isCover) ?? null };
+        const coverColor = tx.coverColor();
+        return { attachments, coverAttachment: attachments.find(row => row.isCover) ?? null, ...(coverColor ? { coverColor } : {}) };
       });
     },
     async url(user: string, card: string, id: string, download: boolean) {
@@ -54,6 +55,11 @@ export function createAttachmentService(repo: AttachmentRepository, storage: Sto
       });
     },
     async clearCover(user: string, card: string) { await repo.withCard(user, card, true, tx => tx.cover(null)); },
+    async setCoverColor(user: string, card: string, color: string) {
+      if (!/^#[0-9a-f]{6}$/.test(color)) throw new AttachmentError(400, 'VALIDATION_ERROR', 'Màu bìa không hợp lệ.');
+      await repo.withCard(user, card, true, tx => tx.setCoverColor(color));
+      return { coverColor: color };
+    },
     async remove(user: string, card: string, id: string) {
       const key = await repo.withCard(user, card, true, async tx => {
         const row = await tx.get(id, true); await tx.remove(row); return row.storageKey;

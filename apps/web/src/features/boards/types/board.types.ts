@@ -15,6 +15,7 @@ export interface BoardCardItem {
   assignees?: CardAssignee[]
   /** Included in Board card-list responses; never fetched per card in views. */
   coverAttachment?: Attachment | null
+  coverColor?: string | null
   isArchived?: boolean
 }
 
@@ -64,7 +65,7 @@ export interface ArchivedBoard {
 export interface BoardLabel {
   id: string
   name: string
-  color: 'red' | 'orange' | 'green' | 'blue' | 'purple' | 'gray'
+  color: string
 }
 
 export interface CreateBoardInput {

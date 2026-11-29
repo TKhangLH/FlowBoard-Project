@@ -33,8 +33,8 @@ async function openSidebarMove() {
   await mountBoard()
   fireEvent.click(screen.getByRole('listitem', { name: 'Di chuyển thẻ Test Activity 019' }))
   const dialog = screen.getByRole('dialog', { name: 'Chi tiết thẻ: Test Activity 019' })
-  const sidebar = within(dialog).getByRole('complementary', { name: 'Thao tác với thẻ' })
-  fireEvent.click(within(sidebar).getByRole('button', { name: 'Di chuyển thẻ' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Thêm thao tác cho thẻ' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Di chuyển thẻ' }))
   return { dialog, popover: within(dialog).getByRole('dialog', { name: 'Di chuyển thẻ' }) }
 }
 function withBoardReads(transport: (path: string, init: RequestInit) => Promise<Response> | Response) {

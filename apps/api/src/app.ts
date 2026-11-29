@@ -125,7 +125,7 @@ export async function buildApp(options: {
   readCards?: CardRoutesOptions['readCards'];
   readArchivedItems?: CardRoutesOptions['readArchivedItems'];
   cardAllocator?: CardKeyAllocator<string>;
-  cardService?: ReturnType<typeof createCardService<string>>;
+  cardService?: CardRoutesOptions['service'];
   listService?: ReturnType<typeof createListService>;
   listRepo?: ListRepository;
   boardAuthorization?: BoardAuthorization;

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Columns3 } from 'lucide-react'
 import { getTablePreferences, putTablePreferences, type HiddenColumn } from './tablePreferencesApi'
 import { useViewPreferenceStore } from '../stores/useViewPreferenceStore'
+import { isFresh, useBoardViewCache } from '../boardViewCacheState'
+import { ApiError } from '../../../api'
 
 const columns: { id: HiddenColumn; label: string }[] = [
   { id: 'assignees', label: 'Người được gán' },
@@ -12,10 +14,12 @@ const columns: { id: HiddenColumn; label: string }[] = [
 export function TablePreferences({ boardId, onChange, onReset }: {
   boardId: string; onChange: (hiddenColumns: HiddenColumn[]) => void; onReset?: () => void
 }) {
-  const [saved, setSaved] = useState<HiddenColumn[]>([])
+  const cache = useBoardViewCache()?.columns
+  const [cached] = useState(() => cache?.read(boardId))
+  const [saved, setSaved] = useState<HiddenColumn[]>(cached?.data ?? [])
   const [draft, setDraft] = useState<HiddenColumn[]>([])
   const [open, setOpen] = useState(false)
-  const [ready, setReady] = useState(false)
+  const [ready, setReady] = useState(!!cached)
   const [loadError, setLoadError] = useState(false)
   const [saveError, setSaveError] = useState(false)
   const [validationError, setValidationError] = useState<string | null>(null)
@@ -23,26 +27,37 @@ export function TablePreferences({ boardId, onChange, onReset }: {
   const active = useRef(false)
   const inFlight = useRef(false)
   const loading = useRef(false)
+  const writeVersion = useRef(0)
   const root = useRef<HTMLDivElement>(null)
 
   async function load() {
     if (loading.current) return
     loading.current = true
+    const version = writeVersion.current
+    const before = cache?.read(boardId)
     setLoadError(false)
     try {
-      const hidden = await getTablePreferences(boardId)
-      if (!active.current) return
+      const response = await getTablePreferences(boardId)
+      if (!active.current || version !== writeVersion.current) return
+      const latest = cache?.read(boardId)
+      const hidden = latest && latest !== before ? latest.data : response
+      if (hidden === response) cache?.write(boardId, hidden)
       setSaved(hidden)
       onChange(hidden)
       setReady(true)
-    } catch {
-      if (active.current) setLoadError(true)
+    } catch (error) {
+      if (!active.current || version !== writeVersion.current) return
+      if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
+        cache?.remove(boardId)
+        setReady(false)
+      }
+      setLoadError(true)
     } finally { loading.current = false }
   }
 
   useEffect(() => {
     active.current = true
-    void load()
+    if (!isFresh(cached)) void load()
     return () => { active.current = false }
     // This component belongs to the keyed Board/account TableSession.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -65,10 +80,12 @@ export function TablePreferences({ boardId, onChange, onReset }: {
   async function apply() {
     if (inFlight.current || !ready) return
     inFlight.current = true
+    writeVersion.current++
     setSaving(true)
     setSaveError(false)
     try {
       const hidden = await putTablePreferences(boardId, draft)
+      cache?.write(boardId, hidden)
       if (!active.current) return
       setSaved(hidden)
       onChange(hidden)
@@ -82,6 +99,9 @@ export function TablePreferences({ boardId, onChange, onReset }: {
   }
 
   async function reset() {
+    if (inFlight.current || !ready) return
+    inFlight.current = true
+    writeVersion.current++
     useViewPreferenceStore.getState().resetPreference(boardId)
     setDraft([])
     setSaved([])
@@ -89,9 +109,12 @@ export function TablePreferences({ boardId, onChange, onReset }: {
     onReset?.()
     setOpen(false)
     try {
-      await putTablePreferences(boardId, [])
+      const hidden = await putTablePreferences(boardId, [])
+      cache?.write(boardId, hidden)
     } catch {
-      // ignore
+      cache?.remove(boardId)
+    } finally {
+      inFlight.current = false
     }
   }
 
@@ -124,7 +147,7 @@ export function TablePreferences({ boardId, onChange, onReset }: {
       </label>)}
       <p>Mô tả chưa có dữ liệu trong Table View.</p>
       <div className="mt-3 flex items-center justify-between gap-2">
-        <button type="button" className="board-tool-button text-red-500 hover:text-red-700 text-xs" onClick={() => void reset()}>
+        <button type="button" className="board-tool-button" onClick={() => void reset()}>
           Đặt lại mặc định
         </button>
         <div className="flex gap-2">

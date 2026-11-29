@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../src/app.js';
 import type { BoardRoleReader } from '../src/authorization/contracts.js';
 import type { BoardOperationsRepository } from '../src/authorization/operations.js';
-import type { createCardService } from '../src/cards/card.service.js';
+import type { CardRoutesOptions } from '../src/cards/card.routes.js';
 import type { CommentRepository } from '../src/comments/comment.contracts.js';
 import type { Passwords } from '../src/password.js';
 import { createBoardRealtimeHub, createDbBoardResourceLookup, type BoardResourceLookup } from '../src/realtime/board-realtime.js';
@@ -297,7 +297,7 @@ async function setupRealtimeApp(options?: { pingIntervalMs?: number; requireOrig
   };
 
   const nowDate = new Date('2026-11-23T12:00:00.000Z');
-  const cardService: ReturnType<typeof createCardService<string>> = {
+  const cardService: CardRoutesOptions['service'] = {
     async create(_actor, input) {
       const data = input as { listId: string; title: string };
       return {

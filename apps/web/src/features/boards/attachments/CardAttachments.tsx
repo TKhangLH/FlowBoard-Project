@@ -115,7 +115,8 @@ function AttachmentsContent({ board, card, onSaved, showAttachments, onOpenChang
   const busy = state.pending || state.loading
   const buttonClass = 'attachment-button attachment-button--quiet'
   const visibleAttachments = state.data?.attachments.filter(file => file.id !== state.data?.coverAttachment?.id) ?? []
-  const shouldShowSection = showAttachments || pickerOpen || visibleAttachments.length > 0 || state.pending || !!state.error || !!validation
+  const attachmentError = coverPickerOpen && state.errorKind === 'color' ? '' : state.error
+  const shouldShowSection = showAttachments || pickerOpen || visibleAttachments.length > 0 || state.pending || !!attachmentError || !!validation
   return <>
     {shouldShowSection && <section id="card-attachments" tabIndex={-1} aria-label="Tệp đính kèm" className="card-attachments">
       <header className="card-attachments__header">
@@ -170,19 +171,19 @@ function AttachmentsContent({ board, card, onSaved, showAttachments, onOpenChang
           </div>
         </div>
       )}
-    {state.loading && <div role="status" className="attachment-loading"><span className="attachment-loading__tile" aria-hidden="true" /><p>Đang tải đính kèm…</p></div>}
+    {state.loading && !state.data && <div role="status" className="attachment-loading"><span className="attachment-loading__tile" aria-hidden="true" /><p>Đang tải đính kèm…</p></div>}
     {state.pending && <div role="status" aria-live="polite" className="attachment-progress">
       <p>{state.progress === null ? 'Đang xử lý…' : state.progress < 100 ? `Đang tải lên ${state.progress}%` : 'Đã truyền file, đang chờ máy chủ xác nhận…'}</p>
       <progress aria-label="Tiến trình tải file" max={100} {...(state.progress === null ? {} : { value: state.progress })} />
     </div>}
-    {(validation || state.error) && <div role="alert" className="attachment-error">
-      <AlertCircle size={18} aria-hidden="true" /><p>{validation || state.error}</p>
-      {state.error && !state.forbidden && <button type="button" className={buttonClass} disabled={busy} onClick={() => {
+    {(validation || attachmentError) && <div role="alert" className="attachment-error">
+      <AlertCircle size={18} aria-hidden="true" /><p>{validation || attachmentError}</p>
+      {attachmentError && !state.forbidden && <button type="button" className={buttonClass} disabled={busy} onClick={() => {
         setValidation('')
         void useAttachmentStore.getState().load(board.id, card.id)
       }}>Thử lại</button>}
     </div>}
-    {!state.loading && visibleAttachments.length === 0 && <p className="attachment-empty"><Paperclip size={16} aria-hidden="true" />Chưa có file đính kèm.</p>}
+    {(!state.loading || state.data) && visibleAttachments.length === 0 && <p className="attachment-empty"><Paperclip size={16} aria-hidden="true" />Chưa có file đính kèm.</p>}
     <ul className="attachment-list">
       {visibleAttachments.map(file => <li key={file.id} className="attachment-row">
         <div className="attachment-row__preview">
@@ -234,7 +235,9 @@ function AttachmentsContent({ board, card, onSaved, showAttachments, onOpenChang
   </section>}
   {coverPickerOpen && coverAnchorRef && onCoverPickerClose && <CardCoverPicker boardId={board.id} cardId={card.id}
     anchorRef={coverAnchorRef} state={state} editable={canEdit} onClose={onCoverPickerClose}
-    onChoose={id => void change('cover', id)} onRetry={() => { void useAttachmentStore.getState().load(board.id, card.id) }}
+    onChoose={id => void change('cover', id)}
+    onColor={color => { void useAttachmentStore.getState().mutate(board.id, card.id, { kind: 'color', color }) }}
+    onRetry={() => { void useAttachmentStore.getState().load(board.id, card.id) }}
     onAddImage={onAddCoverImage} />}
   </>
 }

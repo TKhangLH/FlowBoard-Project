@@ -20,7 +20,7 @@ export function ArchiveButton({ boardId, kind, id }: { boardId: string; kind: 'c
 export function ArchiveStatus({ boardId, showLoading = true }: { boardId: string; showLoading?: boolean }) {
   const state = useArchiveState(boardId)
   return <>
-    {state.pending && <p role="status">Đang gửi yêu cầu…</p>}
+    {state.pending && !state.deletingCardId && <p role="status">Đang gửi yêu cầu…</p>}
     {showLoading && state.loading && !state.data && <div role="status" className="space-y-3 py-4">
       <span className="sr-only">Đang tải dữ liệu mục đã lưu trữ…</span>
       {[0, 1, 2, 3].map(item => <div key={item} className="h-16 animate-pulse rounded-lg bg-[var(--clr-surface-column)]" />)}
@@ -92,7 +92,7 @@ export function BoardArchiveMenu({ board }: { board: Board }) {
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 {canBoard(role, 'card:update') && <button type="button" className="label-button" disabled={disabled || isParentArchived}
                   aria-label={`Gửi về bảng thẻ ${card.title}`} onClick={() => void restore('card', card.id, card.title)}>Gửi về bảng</button>}
-                <DeleteArchivedCardButton board={board} card={card} />
+                <DeleteArchivedCardButton board={board} card={card} onDeleted={() => setToast(`Đã xóa “${card.title}”.`)} />
               </div>
             </li>
           })}</ul> : <p role="status" className="py-6 text-center text-sm text-[var(--clr-text-muted)]">{term ? 'Không tìm thấy thẻ phù hợp.' : 'Chưa có thẻ được lưu trữ.'}</p>)}

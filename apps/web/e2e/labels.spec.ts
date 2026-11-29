@@ -18,7 +18,7 @@ test('all six PO label scenarios through /; cancellation, removal and shared ren
   await dialog.getByRole('button', { name: 'Lưu', exact: true }).click()
   await expect(dialog.getByRole('alert')).toHaveText('Tên nhãn không được để trống.')
   await dialog.getByLabel('Tên nhãn').fill('  Bug  ')
-  await dialog.getByLabel('Màu nhãn').selectOption('red')
+  await dialog.getByRole('radio', { name: 'Đỏ', exact: true }).check()
   await dialog.getByRole('button', { name: 'Lưu', exact: true }).click()
   await expect(dialog.locator('[data-label-color="red"]')).toContainText('Bug')
   await dialog.getByRole('button', { name: 'Chỉnh sửa nhãn Bug' }).click()
@@ -30,13 +30,13 @@ test('all six PO label scenarios through /; cancellation, removal and shared ren
   await expect(dialog.locator('[data-label-color="red"]')).toContainText('Bug')
   await dialog.getByRole('button', { name: 'Chỉnh sửa nhãn Bug' }).click()
   await dialog.getByLabel('Tên nhãn').fill('Lỗi')
-  await dialog.getByLabel('Màu nhãn').selectOption('orange')
+  await dialog.getByRole('radio', { name: 'Cam', exact: true }).check()
   await dialog.getByRole('button', { name: 'Lưu', exact: true }).click()
   await expect(dialog.locator('[data-label-color="orange"]')).toContainText('Lỗi')
-  for (const [name, color] of [['Feature', 'green'], ['Urgent', 'red']]) {
+  for (const [name, color] of [['Feature', 'Xanh lá'], ['Urgent', 'Đỏ']]) {
     await dialog.getByRole('button', { name: 'Tạo nhãn mới' }).click()
     await dialog.getByLabel('Tên nhãn').fill(name)
-    await dialog.getByLabel('Màu nhãn').selectOption(color)
+    await dialog.getByRole('radio', { name: color, exact: true }).check()
     await dialog.getByRole('button', { name: 'Lưu', exact: true }).click()
   }
   await page.keyboard.press('Escape')
@@ -60,7 +60,7 @@ test('all six PO label scenarios through /; cancellation, removal and shared ren
   dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: 'Chỉnh sửa nhãn Feature' }).click()
   await dialog.getByLabel('Tên nhãn').fill('Updated Feature')
-  await dialog.getByLabel('Màu nhãn').selectOption('blue')
+  await dialog.getByRole('radio', { name: 'Xanh dương', exact: true }).check()
   await dialog.getByRole('button', { name: 'Lưu', exact: true }).click()
   await expect(card.locator('[data-label-color="blue"]')).toContainText('Updated Feature')
   await dialog.getByRole('button', { name: 'Xóa nhãn Lỗi' }).click()
@@ -106,7 +106,7 @@ test('focus trap, Escape/close restoration and controls never start drag; drag n
   await page.getByRole('button', { name: 'Quản lý nhãn' }).click()
   dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: 'Tạo nhãn mới' }).click()
-  for (const control of [dialog.getByLabel('Tên nhãn'), dialog.getByLabel('Màu nhãn'), dialog.getByRole('button', { name: 'Hủy', exact: true })]) {
+  for (const control of [dialog.getByLabel('Tên nhãn'), dialog.getByRole('group', { name: /Màu nhãn/ }), dialog.getByRole('button', { name: 'Hủy', exact: true })]) {
     const rect = (await control.boundingBox())!
     await page.mouse.move(rect.x + 5, rect.y + 5); await page.mouse.down()
     await page.mouse.move(rect.x + 35, rect.y + 15, { steps: 4 })

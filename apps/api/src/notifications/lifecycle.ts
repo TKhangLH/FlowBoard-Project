@@ -50,7 +50,7 @@ export function createNotificationLifecycle(publisher: InAppNotificationPublishe
       const mentions = await db.query<NotificationChange>(
         `UPDATE notifications SET invalidation_reason = 'comment_deleted', message = 'Bình luận đã bị xóa.',
            revision = revision + 1
-         WHERE comment_id = $1 AND type = 'comment_mention'
+         WHERE comment_id = $1 AND type = 'comment_mention' AND invalidation_reason IS DISTINCT FROM 'dismissed'
          RETURNING ${changedColumns}`,
         [commentId],
       );

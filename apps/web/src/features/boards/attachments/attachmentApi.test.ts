@@ -133,6 +133,17 @@ describe('BE multipart attachment HTTP adapter', () => {
     xhrs[0].onload?.()
     expect(await request).toEqual(metadata)
   })
+  it('sends a color separately from image metadata and reads it back from the card', async () => {
+    const coverColor = '#4271ba'
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(json({ data: { coverColor } }))
+      .mockResolvedValueOnce(json({ data: { ...empty, coverColor } }))
+    vi.stubGlobal('fetch', fetch)
+    const signal = new AbortController().signal
+    expect(await realAttachmentAdapter.setCoverColor(cardId, coverColor, signal)).toBe(coverColor)
+    expect(fetch.mock.calls[0][1]).toMatchObject({ method: 'PUT', body: JSON.stringify({ color: coverColor }) })
+    expect(await realAttachmentAdapter.list(cardId, signal)).toEqual({ cardId, ...empty, coverColor })
+  })
+
   it('accepts separate cover metadata and data:null for DELETE attachment/remove cover', async () => {
     const coverAttachment = { ...metadata, isCover: true }
     const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(json({ data: { coverAttachment } }))

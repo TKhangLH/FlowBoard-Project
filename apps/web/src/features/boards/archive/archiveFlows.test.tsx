@@ -162,6 +162,7 @@ async function openArchived() {
 function archiveButton(kind: Kind) {
   if (kind === 'card') {
     fireEvent.click(screen.getByRole('button', { name: 'Mở thẻ Target' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm thao tác cho thẻ' }))
     return within(screen.getByRole('dialog', { name: 'Chi tiết thẻ: Target' })).getByRole('button', { name: 'Lưu trữ thẻ' })
   }
   const trigger = screen.queryByLabelText('Menu List Todo') ?? screen.getByLabelText('Menu danh sách Todo')
@@ -175,6 +176,42 @@ function prepareRestore(kind: Kind) {
 }
 
 describe('Kanban archive and permanent card deletion', () => {
+  it('shows pending deletion only in the confirmation and clears it on completion', async () => {
+    prepareRestore('card')
+    const pending = deferred<Response>()
+    remove = () => pending.promise
+    await mount()
+    const catalog = await openArchived()
+    fireEvent.click(within(catalog).getByRole('button', { name: 'Xóa vĩnh viễn thẻ Target' }))
+    const dialog = screen.getByRole('dialog', { name: 'Xóa vĩnh viễn thẻ' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận xóa' }))
+    expect(within(dialog).getByRole('button', { name: 'Đang xóa…' })).toHaveProperty('disabled', true)
+    expect(within(catalog).queryByText('Đang gửi yêu cầu…')).toBeNull()
+    archived = noArchived()
+    await act(async () => { pending.resolve(Response.json({ data: { id: cardId, deleted: true } })) })
+    expect(screen.queryByRole('dialog', { name: 'Xóa vĩnh viễn thẻ' })).toBeNull()
+    expect(within(catalog).getByText('Đã xóa “Target”.')).toBeTruthy()
+  })
+
+  it('ends the spinner after a timeout and checks the archive without repeating the delete', async () => {
+    prepareRestore('card')
+    await mount()
+    const catalog = await openArchived()
+    const controller = new AbortController()
+    const timer = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(controller.signal)
+    try {
+      remove = () => new Promise<Response>((_, reject) => {
+        controller.signal.addEventListener('abort', () => reject(controller.signal.reason), { once: true })
+      })
+      fireEvent.click(within(catalog).getByRole('button', { name: 'Xóa vĩnh viễn thẻ Target' }))
+      const dialog = screen.getByRole('dialog', { name: 'Xóa vĩnh viễn thẻ' })
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận xóa' }))
+      await act(async () => { controller.abort(new DOMException('Timed out', 'TimeoutError')) })
+      expect(within(dialog).queryByRole('button', { name: 'Đang xóa…' })).toBeNull()
+      expect(within(dialog).getByRole('alert').textContent).toContain('Máy chủ phản hồi chậm')
+      expect(fetcher.mock.calls.filter(([, init]) => init.method === 'DELETE')).toHaveLength(1)
+    } finally { timer.mockRestore() }
+  })
   it('archives from the card menu, then deletes only after explicit confirmation', async () => {
     const originalBoard = board()
     const target = originalBoard.lists[0].cards[1]

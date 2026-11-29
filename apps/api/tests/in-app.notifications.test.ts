@@ -56,6 +56,7 @@ function createInMemoryInAppRepo(dueSoonCandidates: DueSoonCandidate[] = []) {
     _seq: number;
   };
   const items: StoredNotification[] = [];
+  const dismissedIds = new Set<string>();
   let seq = 0;
 
   const stripInternal = ({ dedupeKey: _d, groupActors: _g, _seq: _s, ...dto }: StoredNotification): InAppNotificationDto => dto;
@@ -99,6 +100,7 @@ function createInMemoryInAppRepo(dueSoonCandidates: DueSoonCandidate[] = []) {
           && i.cardId === input.cardId
           && i.type === 'card_comment'
           && !i.isRead
+          && !dismissedIds.has(i.id)
           && new Date(i.createdAt).getTime() >= windowStartMs
         ))
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b._seq - a._seq)[0];
@@ -157,7 +159,7 @@ function createInMemoryInAppRepo(dueSoonCandidates: DueSoonCandidate[] = []) {
     },
     async listByUser(userId: string, query: ListNotificationsQuery) {
       const userItems = items
-        .filter(i => i.userId === userId)
+        .filter(i => i.userId === userId && !dismissedIds.has(i.id))
         .sort((a, b) => (b.updatedAt ?? b.createdAt).localeCompare(a.updatedAt ?? a.createdAt) || b._seq - a._seq);
       const unreadCount = userItems.filter(i => !i.isRead).length;
       const filtered = query.status === 'unread'
@@ -176,19 +178,24 @@ function createInMemoryInAppRepo(dueSoonCandidates: DueSoonCandidate[] = []) {
       };
     },
     async countUnread(userId: string) {
-      return items.filter(i => i.userId === userId && !i.isRead).length;
+      return items.filter(i => i.userId === userId && !i.isRead && !dismissedIds.has(i.id)).length;
     },
     async markAsRead(userId: string, notificationId: string) {
-      const found = items.find(i => i.id === notificationId && i.userId === userId);
+      const found = items.find(i => i.id === notificationId && i.userId === userId && !dismissedIds.has(i.id));
       if (!found) return null;
       found.isRead = true;
       found.readAt = found.readAt ?? '2026-11-24T12:00:00.000Z';
       return stripInternal(found);
     },
+    async dismiss(userId: string, notificationId: string) {
+      if (dismissedIds.has(notificationId) || !items.some(item => item.id === notificationId && item.userId === userId)) return false;
+      dismissedIds.add(notificationId);
+      return true;
+    },
     async markAllAsRead(userId: string) {
       let updatedCount = 0;
       for (const item of items) {
-        if (item.userId === userId && !item.isRead) {
+        if (item.userId === userId && !item.isRead && !dismissedIds.has(item.id)) {
           item.isRead = true;
           item.readAt = '2026-11-24T12:00:00.000Z';
           updatedCount += 1;
@@ -426,6 +433,33 @@ async function setupPbi048App(options?: { dueSoonCandidates?: DueSoonCandidate[]
 }
 
 describe('PBI-048 In-App Realtime Notification Center', () => {
+  it('dismisses either read state only for the recipient, retains dedupe, and publishes once', async () => {
+    const { app, memberToken, adminToken, inAppNotificationService, pushedRealtime } = await setupPbi048App();
+    try {
+      const event: CreateInAppNotificationInput = {
+        userId: MEMBER_ID, actorUserId: null, type: 'due_soon', title: 'Nhắc hạn', message: 'Sắp đến hạn', dedupeKey: 'synthetic-dismiss',
+      };
+      const unread = (await inAppNotificationService.createForEvent(event))!;
+      const read = (await inAppNotificationService.createForEvent({ ...event, dedupeKey: null }))!;
+      await inAppNotificationService.markAsRead(MEMBER_ID, read.id);
+      const list = async () => (await app.inject({ url: '/api/notifications', headers: { authorization: `Bearer ${memberToken}` } })).json().data;
+      const dismiss = (id: string, token: string) => app.inject({
+        method: 'DELETE', url: `/api/notifications/${id}`, headers: { authorization: `Bearer ${token}` },
+      });
+
+      expect((await dismiss(unread.id, adminToken)).statusCode).toBe(200);
+      expect(await list()).toMatchObject({ total: 2, unreadCount: 1 });
+      expect((await dismiss(unread.id, memberToken)).statusCode).toBe(200);
+      expect((await dismiss(unread.id, memberToken)).statusCode).toBe(200);
+      expect(await list()).toMatchObject({ total: 1, unreadCount: 0 });
+      expect(await inAppNotificationService.createForEvent(event)).toBeNull();
+      expect((await dismiss(read.id, memberToken)).statusCode).toBe(200);
+      expect(await list()).toMatchObject({ total: 0, unreadCount: 0 });
+      expect(pushedRealtime.filter(entry => entry.payload.type === 'notification:deleted')).toHaveLength(2);
+    } finally {
+      await app.close();
+    }
+  });
   it('creates unread in-app notifications via PBI-050 hooks for assign, comment, @mention, and invitation, and excludes self actions', async () => {
     const { app, adminToken, memberToken, userBToken, pushedRealtime } = await setupPbi048App();
 

@@ -119,9 +119,20 @@ export const mockAttachmentAdapter: AttachmentAdapter = {
     if (fileId && !image) throw new Error('Chỉ có thể đặt ảnh làm ảnh bìa')
     fixture.snapshot.attachments = fixture.snapshot.attachments.map(item => ({ ...item, isCover: item.id === fileId }))
     fixture.snapshot.coverAttachment = fixture.snapshot.attachments.find(item => item.isCover) ?? null
+    delete fixture.snapshot.coverColor
     authorize(id)
     await write(id, fixture, signal)
     return fixture.snapshot.coverAttachment
+  },
+  async setCoverColor(id, color, signal) {
+    authorize(id)
+    const fixture = await read(id)
+    fixture.snapshot.coverAttachment = null
+    fixture.snapshot.coverColor = color
+    fixture.snapshot.attachments = fixture.snapshot.attachments.map(item => ({ ...item, isCover: false }))
+    authorize(id)
+    await write(id, fixture, signal)
+    return color
   },
   async url(id, fileId, _download, signal) {
     const url = (await read(id)).files[fileId]
