@@ -170,14 +170,27 @@ describe('PBI-042 password recovery', () => {
     expect(await screen.findByText(RESET_SUCCESS_MESSAGE)).toBeTruthy()
   })
 
-  it('redirects to login with success feedback after reset, as required by BDD', async () => {
+  it.each([200, 503])('redirects to login with focused success feedback after reset when Google config returns %i', async googleConfigStatus => {
+    fetchMock.mockImplementation(async (input) => {
+      if (input === '/api/auth/google/config') {
+        return googleConfigStatus === 200
+          ? Response.json({ data: { clientId: null } })
+          : Response.json({ error: { code: 'SERVICE_UNAVAILABLE', message: 'Google config unavailable' } }, { status: 503 })
+      }
+      if (input === '/api/auth/reset-password') return new Response(null, { status: 204 })
+      throw new Error('Unexpected request during reset and redirect')
+    })
+
     window.history.replaceState(null, '', `/reset-password?token=${syntheticToken}`)
     render(<App />)
     fillPasswords(); submit()
     expect(await screen.findByRole('heading', { name: 'Đăng nhập' })).toBeTruthy()
     expect(window.location.pathname).toBe('/login')
-    expect(screen.getByRole('status').textContent).toBe(RESET_SUCCESS_MESSAGE)
-    expect(document.activeElement).toBe(screen.getByRole('status'))
+    if (googleConfigStatus === 503) {
+      await screen.findByText('Tạm thời không thể tải đăng nhập Google. Hãy thử tải lại trang.')
+    }
+    const feedback = screen.getByText(RESET_SUCCESS_MESSAGE, { selector: '[role="status"]' })
+    expect(document.activeElement).toBe(feedback)
   })
 
   it('connects the login link and the direct forgot-password route', () => {
