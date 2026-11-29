@@ -116,7 +116,7 @@ export function NotificationPopover({ isOpen, onClose, onViewAll, pushNotificati
           </div>
         ) : (
           displayList.map((item) => (
-            <NotificationItem key={item.id} notification={item} onSelect={onClose} />
+            <NotificationItem key={item.id} notification={item} onSelect={onClose} allowDelete />
           ))
         )}
       </div>

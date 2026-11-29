@@ -6,7 +6,8 @@ import { canEditDueDate } from '../due-date/dueDate'
 import { dueDateApi } from '../due-date/dueDateApi'
 import { fetchAllCalendarCards, fetchUnscheduledCards } from './calendarApi'
 import type { CalendarCard } from './calendarTypes'
-import { useArchiveState } from '../archive/archiveStore'
+import { useArchiveState, useArchiveStore } from '../archive/archiveStore'
+import { isCurrentSource, isFresh, useBoardViewCache } from '../boardViewCacheState'
 import {
   calculateRescheduledDueDate,
   formatLocalIsoWithOffset,
@@ -21,6 +22,7 @@ export interface LastRescheduleInfo {
 }
 
 export function useCalendarCards(boardId: string) {
+  const cache = useBoardViewCache()?.calendar
   const [events, setEvents] = useState<EventInput[]>([])
   const [unscheduledCards, setUnscheduledCards] = useState<CalendarCard[]>([])
   const [loading, setLoading] = useState(false)
@@ -28,12 +30,15 @@ export function useCalendarCards(boardId: string) {
   const [lastReschedule, setLastReschedule] = useState<LastRescheduleInfo | null>(null)
 
   const abortControllerRef = useRef<AbortController | null>(null)
-  const currentRangeRef = useRef<{ start: string; end: string } | null>(null)
+  const displayedRange = useRef<string | null>(null)
   const lastRangeRef = useRef<{ start: Date; end: Date } | null>(null)
   const archiveRevision = useArchiveState(boardId).revision
   const previousArchiveRevision = useRef(archiveRevision)
 
   const board = useBoardStore(state => state.getBoardById(boardId))
+  const sourceLists = cache ? board?.lists : undefined
+  const sourceLabels = cache ? board?.labels : undefined
+  const previousSource = useRef({ lists: sourceLists, labels: sourceLabels })
   const canEdit = board ? canEditDueDate(board) : false
 
   /**
@@ -67,7 +72,7 @@ export function useCalendarCards(boardId: string) {
    * Cancels any ongoing fetch if dates change rapidly.
    */
   const loadRange = useCallback(
-    async (start: Date, end: Date) => {
+    async (start: Date, end: Date, force = false) => {
       lastRangeRef.current = { start, end }
       if (abortControllerRef.current) {
         abortControllerRef.current.abort()
@@ -77,10 +82,23 @@ export function useCalendarCards(boardId: string) {
 
       const startIso = formatLocalIsoWithOffset(start)
       const endIso = formatLocalIsoWithOffset(end)
-      currentRangeRef.current = { start: startIso, end: endIso }
-
-      setLoading(true)
       setError(null)
+      const key = JSON.stringify([boardId, startIso, endIso])
+      const cached = cache?.read(key)
+      const board = useBoardStore.getState().getBoardById(boardId)
+      const revision = useArchiveStore.getState().boards[boardId]?.revision ?? 0
+      if (cached) {
+        if (displayedRange.current !== key) {
+          displayedRange.current = key
+          setEvents(cached.data.cards.map(mapCardToCalendarEvent))
+          setUnscheduledCards(cached.data.unscheduled)
+        }
+        if (!force && isFresh(cached) && isCurrentSource(cached.data, board, revision)) {
+          setLoading(false)
+          return
+        }
+      }
+      setLoading(!cached)
 
       try {
         const [cards, unscheduled] = await Promise.all([
@@ -89,6 +107,8 @@ export function useCalendarCards(boardId: string) {
         ])
 
         if (controller.signal.aborted) return
+        cache?.write(key, { cards, unscheduled, lists: board?.lists, labels: board?.labels, archiveRevision: revision })
+        displayedRange.current = key
 
         const mappedEvents = cards.map(mapCardToCalendarEvent)
         setEvents(mappedEvents)
@@ -97,6 +117,12 @@ export function useCalendarCards(boardId: string) {
         if (controller.signal.aborted) return
         if (err instanceof DOMException && err.name === 'AbortError') {
           return
+        }
+        if (err instanceof ApiError && [401, 403, 404].includes(err.status)) {
+          cache?.remove(key)
+          displayedRange.current = null
+          setEvents([])
+          setUnscheduledCards([])
         }
         const message =
           err instanceof ApiError
@@ -109,7 +135,7 @@ export function useCalendarCards(boardId: string) {
         }
       }
     },
-    [boardId],
+    [boardId, cache],
   )
 
   /**
@@ -334,20 +360,22 @@ export function useCalendarCards(boardId: string) {
 
   const retry = useCallback(() => {
     if (lastRangeRef.current) {
-      void loadRange(lastRangeRef.current.start, lastRangeRef.current.end)
+      void loadRange(lastRangeRef.current.start, lastRangeRef.current.end, true)
     }
   }, [loadRange])
 
   useEffect(() => {
-    // datesSet owns the initial load. Only a later archive revision invalidates
-    // that range; running this on mount would issue the same GET pair twice.
-    if (previousArchiveRevision.current === archiveRevision) return
+    // datesSet owns the initial load. Changes to the shared board refresh that range.
+    const archiveChanged = previousArchiveRevision.current !== archiveRevision
+    const sourceChanged = previousSource.current.lists !== sourceLists || previousSource.current.labels !== sourceLabels
+    previousSource.current = { lists: sourceLists, labels: sourceLabels }
+    if (!archiveChanged && !sourceChanged) return
     previousArchiveRevision.current = archiveRevision
-    setLastReschedule(null)
+    if (archiveChanged) setLastReschedule(null)
     if (lastRangeRef.current) {
       void loadRange(lastRangeRef.current.start, lastRangeRef.current.end)
     }
-  }, [archiveRevision, loadRange])
+  }, [archiveRevision, loadRange, sourceLists, sourceLabels])
 
   return {
     events,

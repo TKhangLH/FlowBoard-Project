@@ -47,6 +47,11 @@ Tạo 2 Web Services miễn phí trên Render:
 
 Khi BE khởi động, nó kiểm tra hàm chuẩn hóa bằng chính kết nối runtime. Role runtime cần `USAGE` trên `public` và schema cài `unaccent`, cùng `EXECUTE` trên hàm chuẩn hóa và `unaccent(regdictionary, text)`. Lệnh `db:migrate` chỉ đối chiếu schema nền local/test và bỏ qua file bổ sung này.
 
+### Migration màu bìa trước khi phát hành
+
+- **Staging** áp dụng [0025_card_cover_color.sql](../apps/api/drizzle/0025_card_cover_color.sql) qua [CI/CD](ci-cd.md) trước khi deploy.
+- **Local và Production** áp dụng cùng file SQL qua quy trình cập nhật cơ sở dữ liệu của môi trường. Cơ sở dữ liệu cần có cột `cards.cover_attachment_id` từ [0014_card_attachments.sql](../apps/api/drizzle/0014_card_attachments.sql).
+
 ---
 
 ## 3. Cấu hình Frontend trên Vercel (`apps/web`)

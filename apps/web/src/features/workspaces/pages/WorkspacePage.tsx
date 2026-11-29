@@ -1,8 +1,8 @@
 import { useEffect, useState, useCallback } from 'react'
-import { Plus, Briefcase, LogOut, CheckCircle2, ArrowLeft, Layout } from 'lucide-react'
-import { useAuthStore, EmailVerificationBanner } from '../../auth'
-import { NotificationBell } from '../../notifications'
-import { AppHeader, PageContainer, PageHeading, formatRoleLabel } from '../../../shared'
+import { Plus, Briefcase, CheckCircle2, ArrowLeft, Layout } from 'lucide-react'
+import { EmailVerificationBanner } from '../../auth'
+import { AccountHeader } from '../../auth/components/AccountHeader'
+import { PageContainer, PageHeading, formatRoleLabel } from '../../../shared'
 import { useWorkspaceStore } from '../stores/useWorkspaceStore'
 import { WorkspaceCard } from '../components/WorkspaceCard'
 import { CreateWorkspaceModal } from '../components/CreateWorkspaceModal'
@@ -22,8 +22,6 @@ import {
 } from '../../boards'
 
 export function WorkspacePage({ initialWorkspaceId }: { initialWorkspaceId?: string }) {
-  const user = useAuthStore((state) => state.user)
-  const logout = useAuthStore((state) => state.logout)
 
   const workspaces = useWorkspaceStore((state) => state.workspaces)
   const guestWorkspaces = useWorkspaceStore((state) => state.guestWorkspaces)
@@ -191,66 +189,7 @@ export function WorkspacePage({ initialWorkspaceId }: { initialWorkspaceId?: str
       className="flex min-h-screen flex-col"
       style={{ backgroundColor: 'var(--clr-bg)', color: 'var(--clr-text)' }}
     >
-      <AppHeader
-        badge={
-          currentBoard
-            ? 'Bảng Kanban'
-            : selectedWorkspace
-              ? selectedWorkspace.name
-              : 'Workspace'
-        }
-        width={containerWidth}
-      >
-        <div className="flex items-center gap-4">
-          <NotificationBell />
-
-          <button
-            type="button"
-            onClick={() => {
-              window.history.pushState(null, '', '/profile')
-              window.dispatchEvent(new PopStateEvent('popstate'))
-            }}
-            className="flex items-center gap-2.5 rounded-lg p-1 transition-colors hover:bg-[var(--clr-surface-hover)] text-left"
-            title="Quản lý Hồ sơ cá nhân"
-            aria-label="Xem hồ sơ cá nhân"
-          >
-            <div className="flex h-8 w-8 overflow-hidden items-center justify-center rounded-full border border-indigo-500/30 bg-indigo-500/20 text-xs font-semibold text-indigo-300">
-              {user?.avatarUrl ? (
-                <img
-                  src={user.avatarUrl}
-                  alt={user.name}
-                  className="h-full w-full object-cover"
-                />
-              ) : user?.name ? (
-                user.name.charAt(0).toUpperCase()
-              ) : (
-                'U'
-              )}
-            </div>
-            <span
-              className="hidden text-sm font-medium sm:inline-block"
-              style={{ color: 'var(--clr-text-muted)' }}
-            >
-              {user?.name || user?.email || 'Người dùng'}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={logout}
-            className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors"
-            style={{
-              borderColor: 'var(--clr-border)',
-              backgroundColor: 'var(--clr-surface-page)',
-              color: 'var(--clr-text-muted)',
-            }}
-            title="Đăng xuất khỏi hệ thống"
-          >
-            <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="hidden sm:inline">Đăng xuất</span>
-          </button>
-        </div>
-      </AppHeader>
+      <AccountHeader badge={currentBoard ? 'Bảng Kanban' : selectedWorkspace?.name ?? 'Workspace'} />
 
       <EmailVerificationBanner />
 

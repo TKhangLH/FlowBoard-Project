@@ -4,7 +4,9 @@ import { Modal } from '../../../shared/components/Modal'
 import { isMockMode } from '../../../dataMode'
 import { useBoardStore } from '../stores/useBoardStore'
 import type { Board, BoardLabel } from '../types/board.types'
-import { canEditLabels, labelData, LABEL_COLORS, LABELS_UNSAVED } from './labelData'
+import { canEditLabels, labelData, LABELS_UNSAVED } from './labelData'
+import { LabelColorPicker } from './LabelColorPicker'
+import { normalizeLabelColor } from './labelColors'
 import { labelApi, syncBoardLabels } from './labelApi'
 import { LabelBadge } from './LabelBadge'
 import '../board-controls.css'
@@ -112,12 +114,11 @@ export function LabelManagerModal({ board, onClose }: { board: Board; onClose: (
 
 function LabelForm({ label, onSave, onCancel, saving }: { label?: BoardLabel; onSave: (input: unknown) => void | Promise<void>; onCancel: () => void; saving: boolean }) {
   const [name, setName] = useState(label?.name ?? '')
-  const [color, setColor] = useState(label?.color ?? 'red')
+  const originalColor = normalizeLabelColor(label?.color ?? 'red')
+  const [color, setColor] = useState<string>(originalColor)
   return <form className="mt-5 space-y-4" noValidate onSubmit={event => { event.preventDefault(); void onSave({ name, color }) }}>
     <label className="block">Tên nhãn<input className="label-input" value={name} autoFocus disabled={saving} onChange={event => setName(event.target.value)} /></label>
-    <label className="block">Màu nhãn<select className="label-input" value={color} disabled={saving} onChange={event => setColor(event.target.value as BoardLabel['color'])}>
-      {Object.entries(LABEL_COLORS).map(([value, entry]) => <option key={value} value={value}>{entry.name}</option>)}
-    </select></label>
+    <LabelColorPicker value={color} onChange={setColor} disabled={saving} originalColor={originalColor} />
     <div className="flex justify-end gap-2"><button className="board-tool-button" type="button" disabled={saving} onClick={onCancel}>Hủy</button><button className="board-tool-button board-tool-button--primary" type="submit" disabled={saving}>{saving ? 'Đang lưu…' : 'Lưu nhãn'}</button></div>
   </form>
 }

@@ -33,8 +33,8 @@ function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   return result.data
 }
 
-export async function readArchived(boardId: string) {
-  return parse(archivedSchema, await tableRequest(`/api/boards/${encodeURIComponent(boardId)}/archived`, { method: 'GET' })).data
+export async function readArchived(boardId: string, signal?: AbortSignal) {
+  return parse(archivedSchema, await tableRequest(`/api/boards/${encodeURIComponent(boardId)}/archived`, { method: 'GET', signal })).data
 }
 
 /** groupBy=list supplies the authoritative catalog, including empty Lists. */
@@ -59,9 +59,10 @@ export async function readActiveBoard(boardId: string, request = tableRequest): 
       id: card.id, title: card.title, position: card.position, dueDate: card.dueDate,
       description: card.description,
       coverAttachment: card.coverAttachment ?? null,
+      ...(card.coverColor !== undefined && { coverColor: card.coverColor }),
       labelIds: card.labels.map(label => label.id),
       assignees: card.assignees.map(person => ({
-        id: person.userId, fullName: person.fullName, email: '', avatarUrl: null,
+        id: person.userId, fullName: person.fullName, email: '', avatarUrl: person.avatarUrl ?? null,
         initials: person.fullName.split(/\s+/).map(part => part[0]).join('').slice(-2).toUpperCase(),
       })),
     })) }))
@@ -87,5 +88,11 @@ export async function patchArchived(boardId: string, kind: 'card' | 'list', id: 
 }
 
 export async function deleteArchivedCard(id: string) {
-  await tableRequest(`/api/cards/${encodeURIComponent(id)}`, { method: 'DELETE' })
+  const signal = AbortSignal.timeout(15_000)
+  try {
+    await tableRequest(`/api/cards/${encodeURIComponent(id)}`, { method: 'DELETE', signal })
+  } catch (error) {
+    if (signal.aborted) throw signal.reason
+    throw error
+  }
 }

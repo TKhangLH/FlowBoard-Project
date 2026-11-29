@@ -294,13 +294,13 @@ describe('PBI-025 grouping (synthetic catalog and mocked API)', () => {
     expect(screen.queryByText('Không có thẻ phù hợp với bộ lọc')).toBeNull()
   })
 
-  it('BDD List View: selecting List grouping retains groups, empty state and collapse controls', () => {
+  it('BDD List View: always shows list groups with counts, empty state and collapse controls', () => {
     render(<ListView boardId="board" />)
-    group()
+    expect(screen.queryByRole('combobox', { name: 'Nhóm theo' })).toBeNull()
+    expect(screen.getByText(/danh sách/, { selector: '.list-view-count' })).toBeTruthy()
     expect(screen.getByRole('region', { name: 'Nhóm danh sách Cần làm' })).toBeTruthy()
     expect(screen.getByText('Không có thẻ')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Thu gọn tất cả' }))
-    group()
     expect(screen.queryByText('Thẻ 1')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Mở rộng tất cả' }))
     expect(screen.getByText('Thẻ 1')).toBeTruthy()

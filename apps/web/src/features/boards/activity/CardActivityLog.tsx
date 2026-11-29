@@ -1,26 +1,18 @@
-import { useEffect, useState } from 'react'
-import { getCardActivities, type ActivityLogDto } from './activityApi'
+import { useCallback } from 'react'
+import { getCardActivities } from './activityApi'
 import { UserAvatar } from '../components/UserAvatar'
+import { useBoardViewCache } from '../boardViewCacheState'
+import { useCardResource, useCardSession } from '../useCardResource'
 
-export function CardActivityLog({ cardId }: { cardId: string }) {
-  return <ActivityLogContent key={cardId} cardId={cardId} />
+export function CardActivityLog({ cardId, revision = 0 }: { cardId: string; revision?: number }) {
+  const session = useCardSession()
+  return <ActivityLogContent key={`${cardId}:${session}`} cardId={cardId} revision={revision} />
 }
 
-function ActivityLogContent({ cardId }: { cardId: string }) {
-  const [activities, setActivities] = useState<ActivityLogDto[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(false)
-  const [attempt, setAttempt] = useState(0)
-  useEffect(() => {
-    let current = true
-    const controller = new AbortController()
-    void getCardActivities(cardId, controller.signal).then(items => {
-      if (current) { setActivities(items); setLoading(false) }
-    }).catch(() => {
-      if (current) { setError(true); setLoading(false) }
-    })
-    return () => { current = false; controller.abort() }
-  }, [cardId, attempt])
+function ActivityLogContent({ cardId, revision }: { cardId: string; revision: number }) {
+  const cache = useBoardViewCache()?.activities
+  const read = useCallback((signal: AbortSignal) => getCardActivities(cardId, signal), [cardId])
+  const { data: activities = [], loading, error, reload } = useCardResource(cache, cardId, read, revision)
 
   return <section aria-label="Nhật ký hoạt động" className="mt-6 space-y-3" aria-busy={loading}>
     <h3 className="font-semibold">Nhật ký hoạt động</h3>
@@ -28,10 +20,8 @@ function ActivityLogContent({ cardId }: { cardId: string }) {
       <div className="h-4 w-1/3 animate-pulse rounded bg-[var(--clr-surface-badge)]" />
       <div className="h-12 animate-pulse rounded-lg bg-[var(--clr-surface-badge)]" />
     </div>}
-    {error && <p role="alert" className="text-xs text-[var(--clr-text-muted)]">
-      Không tải được hoạt động · <button type="button" className="underline underline-offset-2" aria-label="Thử lại" onClick={() => {
-        setError(false); setLoading(true); setAttempt(value => value + 1)
-      }}>Thử lại</button>
+    {!!error && <p role="alert" className="text-xs text-[var(--clr-text-muted)]">
+      Không tải được hoạt động · <button type="button" className="underline underline-offset-2" aria-label="Thử lại" onClick={reload}>Thử lại</button>
     </p>}
     {!loading && !error && !activities.length && <p>Chưa có hoạt động.</p>}
     {!!activities.length && <ol className="space-y-3">

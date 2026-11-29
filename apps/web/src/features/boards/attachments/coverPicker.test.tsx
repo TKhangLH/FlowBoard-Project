@@ -11,7 +11,8 @@ import type { Board } from '../types/board.types'
 import { ApiError } from '../../../api'
 
 const api = vi.hoisted(() => ({ list: vi.fn<AttachmentAdapter['list']>(), upload: vi.fn<AttachmentAdapter['upload']>(),
-  delete: vi.fn<AttachmentAdapter['delete']>(), setCover: vi.fn<AttachmentAdapter['setCover']>(), url: vi.fn<AttachmentAdapter['url']>() }))
+  delete: vi.fn<AttachmentAdapter['delete']>(), setCover: vi.fn<AttachmentAdapter['setCover']>(),
+  setCoverColor: vi.fn<AttachmentAdapter['setCoverColor']>(), url: vi.fn<AttachmentAdapter['url']>() }))
 vi.mock('./attachmentApi', () => ({ attachmentApi: () => api }))
 vi.mock('./coverData', () => ({ refreshBoardCovers: vi.fn(async () => {}) }))
 vi.mock('../checklists/CardChecklists', () => ({ CardChecklists: () => null }))
@@ -62,6 +63,18 @@ afterEach(() => {
 })
 
 describe('separate attachment and cover sidebar actions', () => {
+  it('shows a missing color migration once without blocking image changes', async () => {
+    api.setCoverColor.mockRejectedValueOnce(new ApiError('Synthetic schema error', 503, 'COVER_COLOR_UNAVAILABLE'))
+    mount()
+    fireEvent.click(screen.getByRole('button', { name: 'Ảnh bìa' }))
+    const alternativeImage = await screen.findByRole('button', { name: 'Đặt anh-b.png làm ảnh bìa' })
+    fireEvent.click(screen.getByRole('button', { name: 'Xanh dương' }))
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('Máy chủ cần cập nhật cơ sở dữ liệu để lưu màu bìa.')
+    expect(useAttachmentStore.getState().cards.card.needsRefresh).toBe(false)
+    fireEvent.click(alternativeImage)
+    await waitFor(() => expect(alternativeImage.getAttribute('aria-pressed')).toBe('true'))
+  })
   it('opens an image-only picker, changes and removes the shared cover without opening the file section', async () => {
     mount()
     fireEvent.click(screen.getByRole('button', { name: 'Ảnh bìa' }))

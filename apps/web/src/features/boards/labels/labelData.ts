@@ -2,19 +2,11 @@ import { z } from 'zod'
 import { canBoard, normalizeBoardRole } from '../../board-permissions'
 import { useBoardStore } from '../stores/useBoardStore'
 import type { Board, BoardCardItem, BoardLabel } from '../types/board.types'
+import { normalizeLabelColor } from './labelColors'
 
-// Temporary FE palette, pending a verified Labels API contract.
-export const LABEL_COLORS = {
-  red: { name: 'Đỏ', background: '#fee2e2', text: '#991b1b' },
-  orange: { name: 'Cam', background: '#ffedd5', text: '#9a3412' },
-  green: { name: 'Xanh lá', background: '#dcfce7', text: '#166534' },
-  blue: { name: 'Xanh dương', background: '#dbeafe', text: '#1e40af' },
-  purple: { name: 'Tím', background: '#f3e8ff', text: '#6b21a8' },
-  gray: { name: 'Xám', background: '#e5e7eb', text: '#374151' },
-} as const
 export const labelSchema = z.object({
   name: z.string().trim().min(1, 'Tên nhãn không được để trống.'),
-  color: z.enum(['red', 'orange', 'green', 'blue', 'purple', 'gray']),
+  color: z.string().refine(value => normalizeLabelColor(value) === value, 'Màu nhãn không hợp lệ.'),
 })
 export const canEditLabels = (board: Board) => canBoard(normalizeBoardRole(board.role), 'card:update')
 export const labelsForCard = (board: Board, card: BoardCardItem) =>

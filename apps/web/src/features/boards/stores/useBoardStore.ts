@@ -1056,7 +1056,7 @@ export const useBoardStore = create<BoardState>()(
             boards: state.boards.map((b) =>
               b.id !== board.id
                 ? b
-                : {
+                : sortBoardCards({
                     ...b,
                     lists: b.lists.map((list) => {
                       if (list.id !== targetListId) return list
@@ -1070,7 +1070,7 @@ export const useBoardStore = create<BoardState>()(
                       }
                       return { ...list, cards: [...list.cards, payload.card] }
                     }),
-                  }
+                  })
             ),
           }
         })

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Draggable } from '@fullcalendar/interaction'
 import type { CalendarCard } from './calendarTypes'
-import { LABEL_COLORS } from '../labels/labelData'
+import { LabelBadge } from '../labels/LabelBadge'
 
 interface UnscheduledSidebarProps {
   cards: CalendarCard[]
@@ -101,10 +101,6 @@ export function UnscheduledSidebar({
         ) : (
           cards.map(card => {
             const primaryLabel = card.labels?.[0]
-            const palette =
-              primaryLabel && Object.hasOwn(LABEL_COLORS, primaryLabel.color)
-                ? LABEL_COLORS[primaryLabel.color as keyof typeof LABEL_COLORS]
-                : null
 
             return (
               <div
@@ -125,17 +121,7 @@ export function UnscheduledSidebar({
                 </div>
                 <div className="flex items-center justify-between mt-2 text-xs text-[var(--clr-text-muted)]">
                   <span>{card.listTitle || '—'}</span>
-                  {primaryLabel && (
-                    <span
-                      className="px-1.5 py-0.5 rounded text-[10px]"
-                      style={{
-                        backgroundColor: palette?.background ?? primaryLabel.color,
-                        color: palette?.text ?? '#fff',
-                      }}
-                    >
-                      {primaryLabel.name}
-                    </span>
-                  )}
+                  {primaryLabel && <LabelBadge label={primaryLabel} />}
                 </div>
               </div>
             )

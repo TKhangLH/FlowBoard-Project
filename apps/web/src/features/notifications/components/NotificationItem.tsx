@@ -1,4 +1,5 @@
-import { UserCheck, MessageSquare, AtSign, Mail, Clock, AlertTriangle } from 'lucide-react'
+import { useId, useState } from 'react'
+import { UserCheck, MessageSquare, AtSign, Mail, Clock, AlertTriangle, Trash2 } from 'lucide-react'
 import type { InAppNotificationDto, InAppNotificationType } from '../types/notification.types'
 import { formatNotificationTime } from '../utils/notificationFormat'
 import { navigateToNotification } from '../utils/notificationNavigation'
@@ -7,6 +8,7 @@ import { useNotificationStore } from '../stores/useNotificationStore'
 interface NotificationItemProps {
   notification: InAppNotificationDto
   onSelect?: () => void
+  allowDelete?: boolean
 }
 
 const statusLabels = {
@@ -49,12 +51,28 @@ function getNotificationIcon(type: InAppNotificationType) {
   }
 }
 
-export function NotificationItem({ notification, onSelect }: NotificationItemProps) {
+export function NotificationItem({ notification, onSelect, allowDelete = false }: NotificationItemProps) {
+  const titleId = useId()
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState(false)
   const { icon: Icon, className: iconClassName } = getNotificationIcon(notification.type)
   const isCardRelated = ['card_assigned', 'card_comment', 'comment_mention', 'due_soon'].includes(
     notification.type
   )
   const isTargetMissing = isCardRelated && !notification.cardId
+
+  async function deleteItem() {
+    if (deleting) return
+    setDeleting(true)
+    setDeleteError(false)
+    try {
+      await useNotificationStore.getState().deleteNotification(notification.id)
+    } catch {
+      setDeleteError(true)
+    } finally {
+      setDeleting(false)
+    }
+  }
 
   const handleClick = () => {
     if (isTargetMissing) {
@@ -68,6 +86,9 @@ export function NotificationItem({ notification, onSelect }: NotificationItemPro
   }
 
   return (
+    <div className={`group flex items-start gap-1 border-b last:border-b-0 ${notification.isRead
+      ? 'hover:bg-[var(--clr-surface-hover)]' : 'hover:brightness-95'}`}
+      style={{ borderColor: 'var(--clr-border)', backgroundColor: notification.isRead ? undefined : 'var(--clr-accent-soft-bg)' }}>
     <div
       role="button"
       tabIndex={0}
@@ -78,15 +99,7 @@ export function NotificationItem({ notification, onSelect }: NotificationItemPro
           handleClick()
         }
       }}
-      className={`group relative flex items-start gap-3 p-3.5 transition-colors cursor-pointer border-b last:border-b-0 text-left ${
-        !notification.isRead
-          ? 'hover:brightness-95'
-          : 'hover:bg-[var(--clr-surface-hover)]'
-      }`}
-      style={{
-        borderColor: 'var(--clr-border)',
-        backgroundColor: !notification.isRead ? 'var(--clr-accent-soft-bg)' : undefined,
-      }}
+      className="relative flex min-w-0 flex-1 cursor-pointer items-start gap-3 p-3.5 text-left"
     >
       <div
         className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${iconClassName}`}
@@ -98,6 +111,7 @@ export function NotificationItem({ notification, onSelect }: NotificationItemPro
       <div className="flex-1 min-w-0 pr-2">
         <div className="flex items-center justify-between gap-2 mb-1">
           <p
+            id={titleId}
             className="text-xs font-semibold truncate"
             style={{ color: !notification.isRead ? 'var(--clr-accent-soft-text)' : 'var(--clr-text)' }}
           >
@@ -137,6 +151,15 @@ export function NotificationItem({ notification, onSelect }: NotificationItemPro
           aria-label="Thông báo chưa đọc"
         />
       )}
+    </div>
+    {allowDelete && <div className="flex shrink-0 flex-col items-end gap-1 pr-2 pt-2">
+      <button type="button" aria-label="Xóa thông báo" aria-describedby={titleId} title="Xóa thông báo" disabled={deleting}
+        className="rounded p-2 text-[var(--clr-text-muted)] hover:bg-rose-500/15 hover:text-rose-400 focus-visible:outline focus-visible:outline-2 disabled:opacity-50"
+        onClick={() => void deleteItem()}>
+        <Trash2 className="h-4 w-4" aria-hidden="true" />
+      </button>
+      {deleteError && <p role="alert" className="max-w-24 text-right text-xs text-rose-400">Chưa xóa được. Thử lại.</p>}
+    </div>}
     </div>
   )
 }

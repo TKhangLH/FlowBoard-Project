@@ -7,6 +7,8 @@ import { useViewPreferenceStore } from '../stores/useViewPreferenceStore'
 import { useBoardStore } from '../stores/useBoardStore'
 import { syncBoardAssigneeAvatarUrls } from '../assignees/assigneeData'
 import { getTableCards } from './tableApi'
+import { BoardViewCacheProvider } from '../BoardViewCache'
+import { useBoardViewCache } from '../boardViewCacheState'
 
 export type ViewMode = 'kanban' | 'table' | 'list' | 'calendar'
 
@@ -23,14 +25,26 @@ const VIEW_OPTIONS: readonly ViewOption[] = [
 ] as const
 
 /** Integration: KanbanBoardSession supplies the open Board's id and Kanban body. */
-export function BoardViews({ boardId, children }: { boardId: string; children: ReactNode }) {
+interface BoardViewsProps {
+  boardId: string
+  children: ReactNode
+  avatarsFromCatalog?: boolean
+}
+
+export function BoardViews(props: BoardViewsProps) {
+  const cache = useBoardViewCache()
+  if (cache) return <BoardViewTabs {...props} />
+  return <BoardViewCacheProvider><BoardViewTabs {...props} /></BoardViewCacheProvider>
+}
+
+function BoardViewTabs({ boardId, children, avatarsFromCatalog }: BoardViewsProps) {
   const view = useViewPreferenceStore((state) => state.getPreference(boardId).viewMode)
   const setViewMode = useViewPreferenceStore((state) => state.setViewMode)
   const setView = (mode: ViewMode) => setViewMode(boardId, mode)
   const baseId = useId()
 
   useEffect(() => {
-    if (isMockMode()) return
+    if (avatarsFromCatalog || isMockMode()) return
     const board = useBoardStore.getState().getBoardById(boardId)
     if (!board?.lists.some(list => list.cards.some(card => card.assignees?.length))) return
 
@@ -54,7 +68,7 @@ export function BoardViews({ boardId, children }: { boardId: string; children: R
       // The board can still render cached initials when member lookup is unavailable.
     })
     return () => { active = false }
-  }, [boardId])
+  }, [boardId, avatarsFromCatalog])
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, currentIndex: number) => {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return

@@ -1,7 +1,6 @@
-export function GroupByMenu({ grouped, onChange, allowFlat = true }: {
+export function GroupByMenu({ grouped, onChange }: {
   grouped: boolean
   onChange: (grouped: boolean) => void
-  allowFlat?: boolean
 }) {
   return (
     <label className="table-group-by-label">
@@ -17,7 +16,7 @@ export function GroupByMenu({ grouped, onChange, allowFlat = true }: {
           value={grouped ? 'list' : ''}
           onChange={event => onChange(event.target.value === 'list')}
         >
-          {allowFlat && <option value="">Không nhóm</option>}
+          <option value="">Không nhóm</option>
           <option value="list">Danh sách (List)</option>
         </select>
         <span className="table-select-arrow" aria-hidden="true">

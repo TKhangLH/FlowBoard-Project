@@ -4,9 +4,11 @@ import { Check, Plus, Search } from 'lucide-react'
 import type { Board, BoardCardItem, BoardLabel } from '../types/board.types'
 import { useBoardStore } from '../stores/useBoardStore'
 import { isMockMode } from '../../../dataMode'
-import { labelApi, labelColorEnum } from './labelApi'
-import { LABEL_COLORS, LABELS_UNSAVED, canEditLabels, labelData, labelSchema, labelsForCard } from './labelData'
+import { labelApi } from './labelApi'
+import { LABELS_UNSAVED, canEditLabels, labelData, labelSchema, labelsForCard } from './labelData'
 import { LabelBadge } from './LabelBadge'
+import { LabelColorPicker } from './LabelColorPicker'
+import { getLabelColor } from './labelColors'
 import { Popover } from '../components/Popover'
 
 function patchCardLabels(boardId: string, cardId: string, labelIds: string[] | undefined) {
@@ -136,7 +138,7 @@ export function CardLabels({ board, card, open, onOpenChange, onError, compact =
       <div className="max-h-56 space-y-1 overflow-y-auto" aria-busy={pending}>
         {filteredLabels.map(label => {
           const checked = card.labelIds?.includes(label.id) ?? false
-          const color = LABEL_COLORS[label.color]
+          const color = getLabelColor(label.color)
           return <label key={label.id} className="flex cursor-pointer items-center gap-2 rounded-md p-1.5 hover:bg-[var(--clr-surface-hover)]">
             <span className="h-7 min-w-0 flex-1 rounded px-2 py-1 text-sm font-medium [overflow-wrap:anywhere]"
               style={{ backgroundColor: color.background, color: color.text }}>{label.name}</span>
@@ -155,14 +157,7 @@ export function CardLabels({ board, card, open, onOpenChange, onError, compact =
             <input autoFocus value={newName} onChange={event => setNewName(event.target.value)} maxLength={50}
               className="label-input" required />
           </label>
-          <label className="block text-sm">Màu nhãn
-            <select className="label-input" value={newColor} onChange={event => {
-              const parsed = labelColorEnum.safeParse(event.target.value)
-              if (parsed.success) setNewColor(parsed.data)
-            }}>
-              {Object.entries(LABEL_COLORS).map(([color, value]) => <option key={color} value={color}>{value.name}</option>)}
-            </select>
-          </label>
+          <LabelColorPicker value={newColor} onChange={setNewColor} disabled={pending} />
           <div className="flex gap-2">
             <button type="submit" className="label-button" disabled={pending}>Tạo</button>
             <button type="button" className="label-button" disabled={pending} onClick={() => setCreating(false)}>Hủy</button>

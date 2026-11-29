@@ -54,7 +54,7 @@ test('PO set/edit/remove on /, local timezone, draft cancellation and labels reg
   let dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: 'Tạo nhãn mới' }).click()
   await dialog.getByLabel('Tên nhãn').fill('Feature')
-  await dialog.getByLabel('Màu nhãn').selectOption('green')
+  await dialog.getByRole('radio', { name: 'Xanh lá', exact: true }).check()
   await dialog.getByRole('button', { name: 'Lưu', exact: true }).click()
   await page.keyboard.press('Escape')
   await open(page)

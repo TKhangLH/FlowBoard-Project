@@ -93,6 +93,50 @@ export function createCardPostgresRepository(
               updatedAt: new Date(row.updatedAt),
             };
           },
+          async getCopyPositions(boardId, listId) {
+            const list = await client.query(`SELECT l.id FROM lists l JOIN boards b ON b.id = l.board_id
+              WHERE l.id = $1 AND b.id = $2 AND NOT l.is_archived AND NOT b.is_archived FOR UPDATE OF l`, [listId, boardId]);
+            if (!list.rows.length) return null;
+            const result = await client.query<{ position: string; isArchived: boolean }>(
+              'SELECT position, is_archived AS "isArchived" FROM cards WHERE list_id = $1 ORDER BY position COLLATE "C"', [listId]);
+            return result.rows;
+          },
+          async insertCardCopy(input) {
+            const id = randomUUID();
+            const result = await client.query<CardRecord<string>>(`
+              INSERT INTO cards (id, list_id, title, description, position, due_date)
+              SELECT $1, dst.id, $3, src.description, $4, src.due_date
+              FROM cards src JOIN lists source_list ON source_list.id = src.list_id
+              JOIN lists dst ON dst.id = $2 AND dst.board_id = $5
+              WHERE src.id = $6 AND source_list.board_id = $7 AND NOT src.is_archived AND NOT source_list.is_archived
+              RETURNING id, list_id AS "listId", title, description, position, due_date AS "dueDate",
+                        created_at AS "createdAt", updated_at AS "updatedAt"`,
+            [id, input.listId, input.title, input.position, input.boardId, input.sourceId, input.sourceBoardId]);
+            const card = result.rows[0];
+            if (!card) return null;
+            const sameBoard = input.boardId === input.sourceBoardId;
+            const labelIds: string[] = [];
+            if (sameBoard) {
+              const copied = await client.query<{ label_id: string }>(`INSERT INTO card_labels (card_id, label_id)
+                SELECT $1, cl.label_id FROM card_labels cl JOIN labels l ON l.id = cl.label_id AND l.board_id = $3
+                WHERE cl.card_id = $2 RETURNING label_id`, [id, input.sourceId, input.boardId]);
+              labelIds.push(...copied.rows.map(row => row.label_id));
+            }
+            if (input.keepComments) {
+              await client.query(`WITH comments AS MATERIALIZED (
+                  SELECT id, gen_random_uuid() AS copy_id, user_id, content, created_at, updated_at
+                  FROM card_comments WHERE card_id = $2
+                ), copies AS (
+                  INSERT INTO card_comments (id, card_id, user_id, content, created_at, updated_at)
+                  SELECT copy_id, $1, user_id, content, created_at, updated_at FROM comments RETURNING id
+                )
+                INSERT INTO comment_mentions (comment_id, target_key, user_id, display_name, occurrences)
+                SELECT c.copy_id, m.target_key, m.user_id, m.display_name, m.occurrences
+                FROM comments c JOIN copies ON copies.id = c.copy_id JOIN comment_mentions m ON m.comment_id = c.id
+                WHERE $3::boolean`, [id, input.sourceId, sameBoard]);
+            }
+            return { card, labelIds };
+          },
           updateTitle: async (cardId: string, title: string): Promise<CardRecord<string>> => {
             if (!UUID_REGEX.test(cardId)) {
               throw new Error('Invalid card ID');

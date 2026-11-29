@@ -9,6 +9,8 @@ import {
   type ChecklistDto,
 } from './checklist'
 import { checklistApi } from './checklistApi'
+import { useBoardViewCache } from '../boardViewCacheState'
+import { useCardResource, useCardSession } from '../useCardResource'
 
 export function CardChecklists({ board, card, createFormOpen, onCreateFormClose }: {
   board: Board
@@ -16,7 +18,8 @@ export function CardChecklists({ board, card, createFormOpen, onCreateFormClose 
   createFormOpen: boolean
   onCreateFormClose: () => void
 }) {
-  return <CardChecklistsContent key={card.id} board={board} cardId={card.id}
+  const session = useCardSession()
+  return <CardChecklistsContent key={`${board.id}:${card.id}:${session}`} board={board} cardId={card.id}
     createFormOpen={createFormOpen} onCreateFormClose={onCreateFormClose} />
 }
 
@@ -28,9 +31,14 @@ function CardChecklistsContent({ board, cardId, createFormOpen, onCreateFormClos
 }) {
   const editable = canEditChecklists(board)
 
-  const [checklists, setChecklists] = useState<ChecklistDto[]>([])
-  const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState('')
+  const cache = useBoardViewCache()?.checklists
+  const read = useCallback(async (signal: AbortSignal) => {
+    const result = await checklistApi.getCardChecklists(cardId, signal)
+    return result.checklists ?? []
+  }, [cardId])
+  const { data, loading, error, reload, update: setChecklists } = useCardResource(cache, cardId, read)
+  const checklists: ChecklistDto[] = data ?? []
+  const loadError = error ? checklistErrorMessage(error) : ''
 
   const [titleDraft, setTitleDraft] = useState('')
   const [createError, setCreateError] = useState('')
@@ -48,7 +56,6 @@ function CardChecklistsContent({ board, cardId, createFormOpen, onCreateFormClos
 
   const mountedRef = useRef(true)
   const activeCardIdRef = useRef(cardId)
-  const loadRequestIdRef = useRef(0)
 
   useEffect(() => {
     mountedRef.current = true
@@ -63,34 +70,8 @@ function CardChecklistsContent({ board, cardId, createFormOpen, onCreateFormClos
     [],
   )
 
-  const loadChecklists = useCallback(async () => {
-    const requestCardId = cardId
-    const requestId = ++loadRequestIdRef.current
-    try {
-      const result = await checklistApi.getCardChecklists(requestCardId)
-      if (!isCurrentCard(requestCardId) || loadRequestIdRef.current !== requestId) return
-      setChecklists(result.checklists ?? [])
-      setLoadError('')
-      setLoading(false)
-    } catch (error) {
-      if (!isCurrentCard(requestCardId) || loadRequestIdRef.current !== requestId) return
-      setLoadError(checklistErrorMessage(error))
-      setLoading(false)
-    }
-  }, [cardId, isCurrentCard])
-
-  const handleRetryLoad = () => {
-    setLoading(true)
-    setLoadError('')
-    void loadChecklists()
-  }
-
-  useEffect(() => {
-    void loadChecklists()
-  }, [loadChecklists])
-
   const handleCreateChecklist = async () => {
-    if (!editable || creatingRef.current) return
+    if (!editable || !data || creatingRef.current) return
     const parsed = checklistTitleSchema.safeParse(titleDraft)
     if (!parsed.success) {
       setCreateError(parsed.error.issues[0]?.message ?? 'Tiêu đề không hợp lệ.')
@@ -104,8 +85,8 @@ function CardChecklistsContent({ board, cardId, createFormOpen, onCreateFormClos
 
     try {
       const created = await checklistApi.createChecklist(requestCardId, parsed.data)
-      if (!isCurrentCard(requestCardId)) return
       setChecklists(prev => [...prev, created])
+      if (!isCurrentCard(requestCardId)) return
       setTitleDraft('')
       onCreateFormClose()
     } catch (error) {
@@ -138,7 +119,6 @@ function CardChecklistsContent({ board, cardId, createFormOpen, onCreateFormClos
 
     try {
       const result = await checklistApi.createChecklistItem(checklistId, parsed.data)
-      if (!isCurrentCard(requestCardId)) return
       setChecklists(prev =>
         prev.map(ck =>
           ck.id === checklistId
@@ -152,6 +132,7 @@ function CardChecklistsContent({ board, cardId, createFormOpen, onCreateFormClos
             : ck,
         ),
       )
+      if (!isCurrentCard(requestCardId)) return
       setItemDrafts(prev => ({ ...prev, [checklistId]: '' }))
     } catch (error) {
       if (!isCurrentCard(requestCardId)) return
@@ -177,7 +158,6 @@ function CardChecklistsContent({ board, cardId, createFormOpen, onCreateFormClos
 
     try {
       const result = await checklistApi.toggleChecklistItem(itemId, nextCompleted)
-      if (!isCurrentCard(requestCardId)) return
       setChecklists(prev =>
         prev.map(ck =>
           ck.id === checklistId
@@ -247,12 +227,12 @@ function CardChecklistsContent({ board, cardId, createFormOpen, onCreateFormClos
             </p>
           )}
           <div className="flex flex-wrap gap-2">
-            <button type="submit" className="label-button" disabled={creatingChecklist}>
+            <button type="submit" className="board-tool-button board-tool-button--primary" disabled={creatingChecklist || !data}>
               {creatingChecklist ? 'Đang thêm...' : 'Thêm'}
             </button>
             <button
               type="button"
-              className="label-button"
+              className="board-tool-button"
               disabled={creatingChecklist}
               onClick={() => {
                 onCreateFormClose()
@@ -278,14 +258,13 @@ function CardChecklistsContent({ board, cardId, createFormOpen, onCreateFormClos
           <p role="alert" className="text-sm text-rose-400">
             {loadError}
           </p>
-          <button type="button" className="label-button" onClick={handleRetryLoad}>
+          <button type="button" className="label-button" onClick={reload}>
             Thử lại
           </button>
         </div>
       )}
 
       {!loading &&
-        !loadError &&
         checklists.map(checklist => {
           const isAddingItem = Boolean(addingItemIds[checklist.id])
           const isTogglingChecklist = Boolean(togglingChecklistIds[checklist.id])

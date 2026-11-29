@@ -1,5 +1,5 @@
 import { apiRequest } from '../../../api'
-import { useAuthStore } from '../../auth/stores/useAuthStore'
+import { getApiAuthOptions } from '../../auth/stores/useAuthStore'
 import type {
   CardChecklistsResponseDto,
   ChecklistDto,
@@ -10,26 +10,12 @@ interface ApiEnvelope<T> {
   data: T
 }
 
-function authOptions() {
-  const session = useAuthStore.getState()
-  return {
-    accessToken: session.token,
-    onAccessToken: (token: string) => useAuthStore.setState({ token }),
-    onUnauthorized: () =>
-      useAuthStore.setState({
-        user: null,
-        token: null,
-        isAuthenticated: false,
-      }),
-  }
-}
-
 export const checklistApi = {
-  async getCardChecklists(cardId: string): Promise<CardChecklistsResponseDto> {
+  async getCardChecklists(cardId: string, signal?: AbortSignal): Promise<CardChecklistsResponseDto> {
     const response = await apiRequest<ApiEnvelope<CardChecklistsResponseDto>>(
       `/api/cards/${encodeURIComponent(cardId)}/checklists`,
-      { method: 'GET' },
-      authOptions(),
+      { method: 'GET', signal },
+      getApiAuthOptions(),
     )
     return response.data
   },
@@ -42,7 +28,7 @@ export const checklistApi = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ title }),
       },
-      authOptions(),
+      getApiAuthOptions(),
     )
     return response.data
   },
@@ -58,7 +44,7 @@ export const checklistApi = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ content }),
       },
-      authOptions(),
+      getApiAuthOptions(),
     )
     return response.data
   },
@@ -74,7 +60,7 @@ export const checklistApi = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ isCompleted }),
       },
-      authOptions(),
+      getApiAuthOptions(),
     )
     return response.data
   },

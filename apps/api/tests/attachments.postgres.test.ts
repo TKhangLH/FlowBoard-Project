@@ -70,6 +70,9 @@ describe.skipIf(process.env.PBI046_ALLOW_DISPOSABLE !== 'true')('PBI-046 isolate
     await pool.query(migration);
     expect((await pool.query('SELECT title,cover_attachment_id FROM cards WHERE id=$1', [card])).rows)
       .toEqual([{ title: 'Existing Card', cover_attachment_id: null }]);
+    const coverMigration = await readFile(new URL('../drizzle/0025_card_cover_color.sql', import.meta.url), 'utf8');
+    await pool.query(coverMigration);
+    await pool.query(coverMigration);
     service = createAttachmentService(createAttachmentRepository(pool), storage);
     app = await buildApp({ config: settings, repo: createRepository(pool), attachmentService: service,
       passwords: { hash: async () => 'synthetic', verify: async () => false } });
@@ -89,6 +92,35 @@ describe.skipIf(process.env.PBI046_ALLOW_DISPOSABLE !== 'true')('PBI-046 isolate
     await pool.query(`INSERT INTO cards (id,list_id,title,position) VALUES ($1,$3,'Card','a0'),($2,$3,'Other','a1')`, [card, other, list]);
   });
   afterAll(async () => { await app?.close(); await pool?.end(); });
+  it('persists a cover color, restricts edits, and switches between color and attachment', async () => {
+    const color = '#4271ba';
+    expect((await call('PUT', `${base}/cover`, { color }, 'observer')).statusCode).toBe(403);
+    expect((await call('PUT', `${base}/cover`, { color: 'red' })).statusCode).toBe(400);
+    expect((await call('PUT', `${base}/cover`, { color })).json()).toMatchObject({ data: { coverColor: color } });
+    expect((await call('GET', `${base}/attachments`)).json().data).toMatchObject({ coverColor: color, coverAttachment: null });
+    expect((await pool.query('SELECT cover_color FROM cards WHERE id=$1', [card])).rows[0].cover_color).toBe(color);
+    const image = await attach('cover.png', 'image/png', png);
+    expect((await call('PUT', `${base}/cover`, { attachmentId: image.id })).statusCode).toBe(200);
+    expect((await pool.query('SELECT cover_color,cover_attachment_id FROM cards WHERE id=$1', [card])).rows[0])
+      .toMatchObject({ cover_color: null, cover_attachment_id: image.id });
+    expect((await call('PUT', `${base}/cover`, { color })).statusCode).toBe(200);
+    expect((await call('DELETE', `${base}/cover`)).statusCode).toBe(200);
+    expect((await pool.query('SELECT cover_color,cover_attachment_id FROM cards WHERE id=$1', [card])).rows[0])
+      .toMatchObject({ cover_color: null, cover_attachment_id: null });
+  });
+  it('reports a missing cover-color migration without removing the existing image', async () => {
+    const image = await attach('cover.png', 'image/png', png);
+    expect((await call('PUT', `${base}/cover`, { attachmentId: image.id })).statusCode).toBe(200);
+    await pool.query('ALTER TABLE cards RENAME COLUMN cover_color TO test_cover_color');
+    try {
+      const response = await call('PUT', `${base}/cover`, { color: '#4271ba' });
+      expect(response.statusCode).toBe(503);
+      expect(response.json()).toMatchObject({ error: { code: 'COVER_COLOR_UNAVAILABLE' } });
+      expect((await call('GET', `${base}/attachments`)).json().data).toMatchObject({ coverAttachment: { id: image.id } });
+    } finally {
+      await pool.query('ALTER TABLE cards RENAME COLUMN test_cover_color TO cover_color');
+    }
+  });
   it('BDD 1: PDF upload metadata and atomic Activity Log', async () => {
     const file = await attach();
     expect(file).toMatchObject({ cardId: card, filename: 'design_spec.pdf', mimeType: 'application/pdf', sizeBytes: pdf.length,

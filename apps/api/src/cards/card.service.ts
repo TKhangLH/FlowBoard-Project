@@ -6,6 +6,7 @@ import type { CardCreateRepository, CardCreateTransaction, CardKeyAllocator, Car
 import { CardMoveError, type CardMoveRepository } from './card.contracts.js';
 import {
   CARD_MAX_LIMIT,
+  cardCopyInputSchema,
   cardCreateInputSchema,
   cardDueDateBodySchema,
   cardIdParamSchema,
@@ -73,6 +74,43 @@ export function createCardService<Key>(
   }
 
   return {
+    async copy(actor: AuthenticatedActor | null | undefined, input: unknown) {
+      const identity = actorSchema.safeParse(actor);
+      if (!identity.success) throw new BoardAuthorizationError(401);
+      const parsed = cardCopyInputSchema.safeParse(input);
+      if (!parsed.success) throw new CardCreateError(400, 'VALIDATION_ERROR', 'Tên hoặc vị trí sao chép không hợp lệ.');
+      const data = parsed.data;
+      return (repository as CardRepository<Key>).transaction(async tx => {
+        const authorization = createBoardAuthorization(tx);
+        const source = await authorization.assertAllowed({ actor: identity.data, action: 'card.read', target: { kind: 'card', cardId: data.id } });
+        const destination = { kind: 'list' as const, listId: data.listId, expectedBoardId: data.boardId };
+        await authorization.assertAllowed({ actor: identity.data, action: 'card.create', target: destination });
+        for (const boardId of [...new Set([source.boardId, data.boardId])].sort()) {
+          if (!await tx.lockBoard(boardId)) throw new BoardAuthorizationError(403);
+        }
+        await authorization.assertAllowed({ actor: identity.data, action: 'card.read',
+          target: { kind: 'card', cardId: data.id, expectedBoardId: source.boardId } });
+        await authorization.assertAllowed({ actor: identity.data, action: 'card.create', target: destination });
+        if (!tx.getCopyPositions || !tx.insertCardCopy || !allocator.allocateBetween) throw orderUnavailable();
+        const cards = await tx.getCopyPositions(data.boardId, data.listId);
+        if (!cards) throw new CardCreateError(404, 'LIST_NOT_FOUND', 'Không tìm thấy danh sách đang hoạt động.');
+        if (cards.length >= CARD_MAX_LIMIT) throw new CardCreateError(409, 'CARD_LIMIT_REACHED', 'Danh sách đã đạt số lượng thẻ tối đa');
+
+        const visible = cards.filter(card => !card.isArchived);
+        const nextCard = visible[data.index];
+        const insertion = nextCard ? cards.indexOf(nextCard) : cards.length;
+        const previous = cards[insertion - 1]?.position ?? null;
+        const next = cards[insertion]?.position ?? null;
+        if ((previous !== null && !allocator.isValid(previous)) || (next !== null && !allocator.isValid(next))) throw orderUnavailable();
+        const position = await allocator.allocateBetween(previous, next);
+        if (!allocator.isValid(position) || (previous !== null && allocator.compare(previous, position) >= 0)
+          || (next !== null && allocator.compare(position, next) >= 0)) throw orderUnavailable();
+        const copied = await tx.insertCardCopy({ ...data, sourceId: data.id, sourceBoardId: source.boardId, position });
+        if (!copied) throw new CardCreateError(404, 'CARD_NOT_FOUND', 'Không tìm thấy thẻ nguồn đang hoạt động.');
+        return copied;
+      });
+    },
+
     /** actor comes exclusively from trusted backend authentication, never JSON. */
     async create(actor: AuthenticatedActor | null | undefined, input: unknown) {
       const identity = actorSchema.safeParse(actor);

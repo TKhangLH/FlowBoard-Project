@@ -33,10 +33,10 @@ export const commentApi = {
     )
     return readData(z.array(mentionSuggestionSchema), response)
   },
-  async getCardComments(cardId: string): Promise<CardCommentDto[]> {
+  async getCardComments(cardId: string, signal?: AbortSignal): Promise<CardCommentDto[]> {
     const response = await requestComments(
       `/api/cards/${encodeURIComponent(cardId)}/comments`,
-      { method: 'GET' },
+      { method: 'GET', signal },
     )
     return readData(z.array(cardCommentSchema), response)
   },

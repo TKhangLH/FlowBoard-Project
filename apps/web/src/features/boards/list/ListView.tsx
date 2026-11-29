@@ -3,8 +3,7 @@ import { ChevronDown, ChevronUp } from 'lucide-react'
 import { useBoardStore } from '../stores/useBoardStore'
 import { ListGroupSection } from './ListGroupSection'
 import './list.css'
-import { GroupByMenu } from '../table/GroupByMenu'
-import { LIST_CATALOG_UNAVAILABLE, useListCatalog } from '../table/useListCatalog'
+import { useListCatalog } from '../table/useListCatalog'
 import '../board-controls.css'
 
 export function ListView({ boardId }: { boardId: string }) {
@@ -14,7 +13,6 @@ export function ListView({ boardId }: { boardId: string }) {
 function ListSession({ boardId }: { boardId: string }) {
   const board = useBoardStore((state) => state.boards.find((b) => b.id === boardId))
   const catalog = useListCatalog(boardId)
-  const [grouped, setGrouped] = useState(true)
 
   const [collapsedMap, setCollapsedMap] = useState<Record<string, boolean>>({})
 
@@ -24,7 +22,7 @@ function ListSession({ boardId }: { boardId: string }) {
 
   const totalCards = board.lists.reduce((sum, list) => sum + list.cards.length, 0)
   const allExpanded = board.lists.every(list => !collapsedMap[list.id])
-  const allCollapsed = board.lists.length > 0 && board.lists.every(list => collapsedMap[list.id])
+  const allCollapsed = board.lists.every(list => collapsedMap[list.id])
 
   const handleToggleCollapse = (listId: string) => {
     setCollapsedMap((prev) => ({
@@ -52,14 +50,11 @@ function ListSession({ boardId }: { boardId: string }) {
       className="list-view-container"
     >
       <div className="list-view-toolbar">
-        <div className="list-view-toolbar-main">
-          <GroupByMenu grouped={grouped} onChange={setGrouped} allowFlat={false} />
-          <div className="list-view-count">{board.lists.length} danh sách <span aria-hidden="true">·</span> {totalCards} thẻ</div>
-        </div>
+        <div className="list-view-count">{board.lists.length} danh sách <span aria-hidden="true">·</span> {totalCards} thẻ</div>
         <div className="list-view-bulk-actions" role="group" aria-label="Điều khiển danh sách">
           <button
             type="button"
-            className="list-view-action"
+            className="board-tool-button list-view-action"
             disabled={allExpanded}
             onClick={handleExpandAll}
           >
@@ -67,7 +62,7 @@ function ListSession({ boardId }: { boardId: string }) {
           </button>
           <button
             type="button"
-            className="list-view-action"
+            className="board-tool-button list-view-action"
             disabled={allCollapsed}
             onClick={handleCollapseAll}
           >
@@ -76,10 +71,10 @@ function ListSession({ boardId }: { boardId: string }) {
         </div>
       </div>
 
-      {catalog.status !== 'ready' && <p role={catalog.status === 'error' ? 'alert' : 'status'}>{
-        catalog.status === 'loading' ? 'Đang tải danh mục List…' : LIST_CATALOG_UNAVAILABLE
+      {board.lists.length === 0 && catalog.status !== 'ready' && <p role={catalog.status === 'error' ? 'alert' : 'status'} className="list-view-count">{
+        catalog.status === 'loading' ? 'Đang tải danh sách…' : 'Chưa tải được danh sách.'
       }</p>}
-      {catalog.status === 'ready' && board.lists.length === 0 && <p role="status">Board này chưa có danh sách nào để gom nhóm</p>}
+      {catalog.status === 'ready' && board.lists.length === 0 && <p role="status">Bảng này chưa có danh sách.</p>}
       {catalog.status === 'ready' && totalCards === 0 && (
         <p role="status" className="mb-4 text-sm text-[var(--clr-text-muted)]">
           Không có thẻ nào để hiển thị
@@ -93,7 +88,7 @@ function ListSession({ boardId }: { boardId: string }) {
           board={board}
           isCollapsed={Boolean(collapsedMap[list.id])}
           onToggleCollapse={handleToggleCollapse}
-          emptyStatus={catalog.status === 'ready' ? 'Không có thẻ' : 'Chưa xác nhận danh sách rỗng'}
+          emptyStatus={catalog.status === 'ready' ? 'Không có thẻ' : 'Chưa tải được thẻ'}
         />
       ))}
     </div>

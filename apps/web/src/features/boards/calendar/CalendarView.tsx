@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useRef, useState, type ComponentProps } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type ComponentProps } from 'react'
 import FullCalendar from '@fullcalendar/react'
 import dayGridPlugin from '@fullcalendar/daygrid'
 import interactionPlugin from '@fullcalendar/interaction'
@@ -12,6 +12,7 @@ import { RescheduleConfirmModal } from './RescheduleConfirmModal'
 import { isPastDate } from './calendarUtils'
 import { useBoardStore } from '../stores/useBoardStore'
 import type { BoardCardItem } from '../types/board.types'
+import { apiSessionRevision, subscribeApiSession } from '../../auth/apiSession'
 import './calendar.css'
 
 type FullCalendarProps = ComponentProps<typeof FullCalendar>
@@ -31,7 +32,8 @@ export interface CalendarViewProps {
 
 export function CalendarView({ boardId, onCardClick }: CalendarViewProps) {
   // Remount cleanly when boardId changes
-  return <CalendarSession key={boardId} boardId={boardId} onCardClick={onCardClick} />
+  const session = useSyncExternalStore(subscribeApiSession, apiSessionRevision, apiSessionRevision)
+  return <CalendarSession key={JSON.stringify([boardId, session])} boardId={boardId} onCardClick={onCardClick} />
 }
 
 function CalendarSession({ boardId, onCardClick }: CalendarViewProps) {

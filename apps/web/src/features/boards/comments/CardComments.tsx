@@ -16,21 +16,39 @@ import { MentionInput } from './MentionInput'
 import { MentionText } from './MentionText'
 import { emptyMentionDraft, type MentionDraft } from './mention'
 import { UserAvatar } from '../components/UserAvatar'
+import { useBoardViewCache } from '../boardViewCacheState'
+import { useCardResource, useCardSession } from '../useCardResource'
+import { ActivityEntry, ActivityStatus } from '../activity/ActivityEntry'
+import type { ActivityLogDto } from '../activity/activityApi'
 
-export function CardComments({ board, card }: { board: Board; card: BoardCardItem }) {
-  const currentUserId = useAuthStore(state => state.user?.id ?? null)
-  if (!currentUserId) return null
-  return <CardCommentsContent key={`${card.id}:${currentUserId}`} board={board} cardId={card.id} />
+interface FeedActivity {
+  data?: ActivityLogDto[]
+  loading: boolean
+  error?: unknown
+  reload: () => void
 }
 
-function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }) {
+export function CardComments({ board, card, activity }: { board: Board; card: BoardCardItem; activity?: FeedActivity }) {
+  const currentUserId = useAuthStore(state => state.user?.id ?? null)
+  const session = useCardSession()
+  if (!currentUserId) return null
+  return <CardCommentsContent key={`${board.id}:${card.id}:${session}`} board={board} cardId={card.id} activity={activity} />
+}
+
+function CardCommentsContent({ board, cardId, activity }: { board: Board; cardId: string; activity?: FeedActivity }) {
   const currentUser = useAuthStore(state => state.user)
   const currentUserId = currentUser?.id ?? null
   const writable = Boolean(currentUserId) && canWriteComments(board)
 
-  const [comments, setComments] = useState<CardCommentDto[]>([])
-  const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState('')
+  const cache = useBoardViewCache()?.comments
+  const read = useCallback((signal: AbortSignal) => commentApi.getCardComments(cardId, signal), [cardId])
+  const { data, loading, error, reload, update: setComments } = useCardResource(cache, cardId, read)
+  const comments = data ?? []
+  const loadError = error ? commentErrorMessage(error) : ''
+  const feed = [
+    ...comments.map(comment => ({ kind: 'comment' as const, time: comment.createdAt, comment })),
+    ...(activity?.data ?? []).map(item => ({ kind: 'activity' as const, time: item.createdAt, item })),
+  ].sort((a, b) => Date.parse(b.time) - Date.parse(a.time))
 
   const [newContentDraft, setNewContentDraft] = useState<MentionDraft>(emptyMentionDraft)
   const [composerExpanded, setComposerExpanded] = useState(false)
@@ -50,48 +68,10 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
 
   const mountedRef = useRef(true)
   const activeCardIdRef = useRef(cardId)
-  const loadRequestIdRef = useRef(0)
-
   useEffect(() => {
     mountedRef.current = true
     activeCardIdRef.current = cardId
-    const requestId = ++loadRequestIdRef.current
-
-    commentApi
-      .getCardComments(cardId)
-      .then(items => {
-        if (!mountedRef.current || activeCardIdRef.current !== cardId || loadRequestIdRef.current !== requestId) {
-          return
-        }
-        setComments(items)
-        setLoadError('')
-        setLoading(false)
-
-        const targetCommentId = new URLSearchParams(window.location.search).get('commentId')
-        if (targetCommentId) {
-          setTimeout(() => {
-            const el = document.querySelector(`[data-comment-id="${targetCommentId}"]`)
-            if (el) {
-              el.scrollIntoView({ behavior: 'smooth', block: 'center' })
-              el.classList.add('ring-2', 'ring-indigo-500', 'bg-indigo-500/10')
-              setTimeout(() => {
-                el.classList.remove('ring-2', 'ring-indigo-500', 'bg-indigo-500/10')
-              }, 3000)
-            }
-          }, 150)
-        }
-      })
-      .catch(error => {
-        if (!mountedRef.current || activeCardIdRef.current !== cardId || loadRequestIdRef.current !== requestId) {
-          return
-        }
-        setLoadError(commentErrorMessage(error))
-        setLoading(false)
-      })
-
-    return () => {
-      mountedRef.current = false
-    }
+    return () => { mountedRef.current = false }
   }, [cardId])
 
   const isCurrentCard = useCallback(
@@ -99,40 +79,26 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
     [],
   )
 
-  const handleRetryLoad = () => {
-    const requestCardId = cardId
-    const requestId = ++loadRequestIdRef.current
-    setLoading(true)
-    setLoadError('')
-
-    commentApi
-      .getCardComments(requestCardId)
-      .then(items => {
-        if (!isCurrentCard(requestCardId) || loadRequestIdRef.current !== requestId) return
-        setComments(items)
-        setLoadError('')
-        setLoading(false)
-
-        const targetCommentId = new URLSearchParams(window.location.search).get('commentId')
-        if (targetCommentId) {
-          setTimeout(() => {
-            const el = document.querySelector(`[data-comment-id="${targetCommentId}"]`)
-            if (el) {
-              el.scrollIntoView({ behavior: 'smooth', block: 'center' })
-              el.classList.add('ring-2', 'ring-indigo-500', 'bg-indigo-500/10')
-              setTimeout(() => {
-                el.classList.remove('ring-2', 'ring-indigo-500', 'bg-indigo-500/10')
-              }, 3000)
-            }
-          }, 150)
-        }
-      })
-      .catch(error => {
-        if (!isCurrentCard(requestCardId) || loadRequestIdRef.current !== requestId) return
-        setLoadError(commentErrorMessage(error))
-        setLoading(false)
-      })
-  }
+  const targetCommentId = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('commentId')
+  const hasTargetComment = !!targetCommentId && comments.some(comment => comment.id === targetCommentId)
+  useEffect(() => {
+    if (!hasTargetComment) return
+    let highlighted: HTMLElement | undefined
+    let clearHighlight: ReturnType<typeof setTimeout> | undefined
+    const highlightClasses = ['ring-2', 'ring-indigo-500', 'bg-indigo-500/10']
+    const scroll = setTimeout(() => {
+      highlighted = [...document.querySelectorAll<HTMLElement>('[data-comment-id]')]
+        .find(element => element.dataset.commentId === targetCommentId)
+      highlighted?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+      highlighted?.classList.add(...highlightClasses)
+      clearHighlight = setTimeout(() => highlighted?.classList.remove(...highlightClasses), 3000)
+    }, 150)
+    return () => {
+      clearTimeout(scroll)
+      clearTimeout(clearHighlight)
+      highlighted?.classList.remove(...highlightClasses)
+    }
+  }, [hasTargetComment, targetCommentId])
 
   const handleCreateComment = async () => {
     if (!writable || loading || loadError || creatingRef.current) return
@@ -149,8 +115,8 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
 
     try {
       const created = await commentApi.createComment(requestCardId, newContentDraft.content, newContentDraft.mentions)
-      if (!isCurrentCard(requestCardId)) return
       setComments(prev => [...prev, created])
+      if (!isCurrentCard(requestCardId)) return
       setNewContentDraft(emptyMentionDraft())
       setComposerExpanded(false)
     } catch (error) {
@@ -202,8 +168,8 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
 
     try {
       const updated = await commentApi.updateComment(comment.id, rawDraft.content, rawDraft.mentions)
-      if (!isCurrentCard(requestCardId)) return
       setComments(prev => prev.map(item => (item.id === comment.id ? updated : item)))
+      if (!isCurrentCard(requestCardId)) return
       setEditingCommentId(prev => (prev === comment.id ? null : prev))
     } catch (error) {
       if (!isCurrentCard(requestCardId)) return
@@ -246,8 +212,8 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
 
     try {
       await commentApi.deleteComment(comment.id)
-      if (!isCurrentCard(requestCardId)) return
       setComments(prev => prev.filter(item => item.id !== comment.id))
+      if (!isCurrentCard(requestCardId)) return
       setConfirmDeleteId(prev => (prev === comment.id ? null : prev))
     } catch (error) {
       if (!isCurrentCard(requestCardId)) return
@@ -266,13 +232,13 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
   return (
     <section
       aria-label="Bình luận của thẻ"
-      className="mt-6 space-y-4 border-t pt-4"
+      className="card-comments-panel"
       style={{ borderColor: 'var(--clr-border-subtle)' }}
     >
       {writable && (
         <form
           noValidate
-          className="flex items-start gap-2"
+          className="card-comment-composer flex items-start gap-2"
           aria-busy={creating}
           onSubmit={event => {
             event.preventDefault()
@@ -305,10 +271,10 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
             )}
             {composerExpanded && (
               <div className="flex flex-wrap gap-2">
-                <button type="submit" className="label-button" disabled={creating || loading || Boolean(loadError) || !newContentDraft.content.trim()}>
+                <button type="submit" className="board-tool-button board-tool-button--primary" disabled={creating || loading || Boolean(loadError) || !newContentDraft.content.trim()}>
                   {creating ? 'Đang lưu...' : 'Lưu'}
                 </button>
-                <button type="button" className="label-button" disabled={creating} onClick={() => {
+                <button type="button" className="board-tool-button" disabled={creating} onClick={() => {
                   setNewContentDraft(emptyMentionDraft())
                   setCreateError('')
                   setComposerExpanded(false)
@@ -321,6 +287,8 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
         </form>
       )}
 
+      <div className="card-activity-timeline" tabIndex={0} aria-label={activity ? 'Nhật ký hoạt động' : 'Dòng thời gian của thẻ'} role="region">
+      {activity && <ActivityStatus {...activity} />}
       {loading && (
         <div role="status" aria-label="Đang tải bình luận" className="space-y-2">
           <div className="h-4 w-1/3 animate-pulse rounded bg-[var(--clr-surface-badge)]" />
@@ -333,19 +301,21 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
           <p role="alert" className="text-sm text-rose-400">
             {loadError}
           </p>
-          <button type="button" className="label-button" onClick={handleRetryLoad}>
+          <button type="button" className="label-button" onClick={reload}>
             Thử lại
           </button>
         </div>
       )}
 
-      {!loading && !loadError && comments.length === 0 && (
-        <p className="text-sm text-[var(--clr-text-muted)]">Chưa có bình luận.</p>
+      {!loading && !loadError && feed.length === 0 && !activity?.loading && (
+        <p className="text-sm text-[var(--clr-text-muted)]">{activity && !activity.error ? 'Chưa có hoạt động.' : 'Chưa có bình luận.'}</p>
       )}
 
-      {!loading && !loadError && comments.length > 0 && (
-        <ul aria-label="Danh sách bình luận" className="space-y-3">
-          {[...comments].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).map(comment => {
+      {feed.length > 0 && (
+        <ul aria-label={activity ? 'Dòng thời gian bình luận và hoạt động' : 'Danh sách bình luận'} className="space-y-4">
+          {feed.map(entry => {
+            if (entry.kind === 'activity') return <ActivityEntry key={`activity:${entry.item.id}`} activity={entry.item} />
+            const { comment } = entry
             const canManage = canManageOwnComment(board, comment, currentUserId)
             const isEditing = canManage && editingCommentId === comment.id
             const isConfirmingDelete = canManage && confirmDeleteId === comment.id
@@ -362,10 +332,9 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
                 key={comment.id}
                 data-comment-id={comment.id}
                 aria-busy={isMutating}
-                className="space-y-2 rounded-lg border p-3"
-                style={{ borderColor: 'var(--clr-border-subtle)' }}
+                className="space-y-1.5 [overflow-wrap:anywhere]"
               >
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                   <div className="flex items-center gap-2">
                     <UserAvatar
                       name={comment.author.fullName}
@@ -386,11 +355,11 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
                 </div>
 
                 {!isEditing ? (
-                  <p className="whitespace-pre-wrap text-sm"><MentionText content={comment.content} mentions={comment.mentions} /></p>
+                  <p className="card-comment-bubble ml-9 whitespace-pre-wrap rounded-lg px-3 py-2 text-sm"><MentionText content={comment.content} mentions={comment.mentions} /></p>
                 ) : (
                   <form
                     noValidate
-                    className="space-y-2"
+                    className="ml-9 space-y-2"
                     onSubmit={event => {
                       event.preventDefault()
                       void handleSaveEdit(comment)
@@ -414,12 +383,12 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
                       </p>
                     )}
                     <div className="flex flex-wrap gap-2">
-                      <button type="submit" className="label-button" disabled={isMutating}>
+                      <button type="submit" className="board-tool-button board-tool-button--primary" disabled={isMutating}>
                         {mutatingMode === 'edit' ? 'Đang lưu...' : 'Lưu'}
                       </button>
                       <button
                         type="button"
-                        className="label-button"
+                        className="board-tool-button"
                         disabled={isMutating}
                         onClick={() => handleCancelEdit(comment.id)}
                       >
@@ -430,7 +399,7 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
                 )}
 
                 {canManage && !isEditing && !isConfirmingDelete && (
-                  <div className="flex flex-wrap gap-2 pt-1">
+                  <div className="ml-9 flex flex-wrap gap-2 pt-1">
                     <button
                       type="button"
                       className="label-button text-xs"
@@ -482,6 +451,7 @@ function CardCommentsContent({ board, cardId }: { board: Board; cardId: string }
           })}
         </ul>
       )}
+    </div>
     </section>
   )
 }

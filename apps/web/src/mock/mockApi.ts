@@ -3,6 +3,8 @@ import { canWriteComments, commentRequestSchema, getInitials, type CardCommentDt
 import { canEditDueDate, isDoneList, isOverdue } from '../features/boards/due-date/dueDate'
 import { mockDueDateId } from './dueDateIds'
 import { activityFixture } from './activityFixture'
+import { canBoard, normalizeBoardRole } from '../features/board-permissions'
+import { z } from 'zod'
 
 interface MockWorkspace {
   id: string
@@ -252,6 +254,31 @@ export async function mockApiRequest(path: string, init: RequestInit): Promise<R
       nextOffset: offset + limit < cards.length ? offset + limit : null } })
   }
   const method = (init.method ?? 'GET').toUpperCase()
+  const cardCopyMatch = url.pathname.match(/^\/api\/cards\/([^/]+)\/copy$/)
+  if (cardCopyMatch && method === 'POST') {
+    if (!new Headers(init.headers).get('Authorization')) return errorResponse('UNAUTHENTICATED', 'Bạn cần đăng nhập.', 401)
+    const { useBoardStore } = await import('../features/boards/stores/useBoardStore')
+    const sourceId = decodeURIComponent(cardCopyMatch[1])
+    const parsed = z.object({ boardId: z.string(), listId: z.string(), title: z.string().trim().min(1).max(255),
+      index: z.number().int().min(0).max(500), keepComments: z.boolean() }).safeParse(parseBody(init.body))
+    if (!parsed.success) return errorResponse('VALIDATION_ERROR', 'Dữ liệu sao chép không hợp lệ.', 400)
+    const input = parsed.data
+    const source = await findCommentBoard(sourceId)
+    const card = source?.lists.filter(list => !list.isArchived).flatMap(list => list.cards).find(item => item.id === sourceId && !item.isArchived)
+    const target = useBoardStore.getState().getBoardById(input.boardId)
+    const list = target?.lists.find(item => item.id === input.listId && !item.isArchived)
+    if (!card || !source || !target || target.isArchived || !canBoard(normalizeBoardRole(target.role), 'card:create')) {
+      return errorResponse('FORBIDDEN', 'Không đủ quyền sao chép thẻ.', 403)
+    }
+    if (!list) return errorResponse('LIST_NOT_FOUND', 'Không tìm thấy danh sách đích.', 404)
+    if (list.cards.length >= 500) return errorResponse('CARD_LIMIT_REACHED', 'Danh sách đã đạt số lượng thẻ tối đa.', 409)
+    const id = crypto.randomUUID()
+    if (input.keepComments) mockCommentsByCard.set(id, (mockCommentsByCard.get(sourceId) ?? []).map(comment => ({
+      ...comment, id: crypto.randomUUID(), cardId: id, mentions: source.id === target.id ? comment.mentions : [],
+    })))
+    return successResponse({ id, listId: input.listId, title: input.title, description: card.description ?? null,
+      dueDate: card.dueDate ?? null, labelIds: source.id === target.id ? card.labelIds ?? [] : [] }, 201)
+  }
   const assigneeResponse = await mockAssigneeRequest(url.pathname, init)
   if (assigneeResponse) return assigneeResponse
 

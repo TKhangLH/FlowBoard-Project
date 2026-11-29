@@ -11,6 +11,7 @@ import { captureInvitation, clearInvitation } from './features/invitations/invit
 import type { AcceptedInvitation } from './features/invitations/invitationApi'
 import { useWorkspaceStore } from './features/workspaces/stores/useWorkspaceStore'
 import { useBoardStore } from './features/boards/stores/useBoardStore'
+import { BoardViewCacheProvider } from './features/boards/BoardViewCache'
 
 const showBoardPreview =
   import.meta.env.DEV && new URLSearchParams(window.location.search).get('preview') === 'boards'
@@ -52,6 +53,12 @@ function App() {
     setLocation(readLocation())
   }
 
+  const backFromProfile = () => {
+    const previous = window.history.state?.profileFrom
+    const target = typeof previous === 'string' && /^\/(?:\?|$|(?:boards|workspaces)\/[0-9a-f-]{36}(?:\?|$))/i.test(previous) ? previous : '/'
+    navigateTo(target)
+  }
+
   const destination = path.match(/^\/(boards|workspaces)\/([0-9a-f-]{36})$/i)
   const destinationCardId = destination?.[1].toLowerCase() === 'boards' ? cardId : null
   const acceptInvitation = (accepted: AcceptedInvitation) => {
@@ -77,7 +84,7 @@ function App() {
         ? <VerifyEmailPage />
       : path === '/profile'
         ? isAuthenticated
-          ? <ProfilePage onBack={() => navigateTo('/')} />
+          ? <ProfilePage onBack={backFromProfile} />
           : <LoginPage passwordResetComplete={passwordResetComplete} />
       : path === '/notifications'
         ? isAuthenticated
@@ -100,7 +107,7 @@ function App() {
           MOCK DATA
         </div>
       )}
-      {content}
+      <BoardViewCacheProvider>{content}</BoardViewCacheProvider>
     </>
   )
 }

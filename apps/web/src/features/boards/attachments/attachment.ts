@@ -21,14 +21,15 @@ export const attachmentDtoSchema = attachmentSchema.safeExtend({
   id: z.uuid(), cardId: z.uuid(), uploadedBy: z.object({ id: z.uuid().nullable(), name: z.string() }),
 })
 export type Attachment = z.infer<typeof attachmentSchema>
+export const coverColorSchema = z.string().regex(/^#[0-9a-f]{6}$/)
 export const attachmentListSchema = z.object({
-  attachments: z.array(attachmentDtoSchema), coverAttachment: attachmentDtoSchema.nullable(),
+  attachments: z.array(attachmentDtoSchema), coverAttachment: attachmentDtoSchema.nullable(), coverColor: coverColorSchema.nullish(),
 })
 export const attachmentSnapshotSchema = z.object({
-  cardId: z.string().min(1), attachments: z.array(attachmentSchema), coverAttachment: attachmentSchema.nullable(),
+  cardId: z.string().min(1), attachments: z.array(attachmentSchema), coverAttachment: attachmentSchema.nullable(), coverColor: coverColorSchema.nullish(),
 }).superRefine((snapshot, ctx) => {
   const selected = snapshot.attachments.filter(file => file.isCover)
-  if (snapshot.attachments.some(file => file.cardId !== snapshot.cardId)
+  if ((snapshot.coverAttachment && snapshot.coverColor) || snapshot.attachments.some(file => file.cardId !== snapshot.cardId)
     || new Set(snapshot.attachments.map(file => file.id)).size !== snapshot.attachments.length
     || (snapshot.coverAttachment ? selected.length !== 1 || selected[0]?.id !== snapshot.coverAttachment.id
       || snapshot.coverAttachment.cardId !== snapshot.cardId || !snapshot.coverAttachment.isCover
@@ -40,7 +41,8 @@ export interface AttachmentAdapter {
   upload(cardId: string, file: File, signal: AbortSignal, progress: (percent: number) => void): Promise<Attachment>
   delete(cardId: string, id: string, signal: AbortSignal): Promise<void>
   setCover(cardId: string, id: string | null, signal: AbortSignal): Promise<Attachment | null>
+  setCoverColor(cardId: string, color: string, signal: AbortSignal): Promise<string>
   url(cardId: string, id: string, download: boolean, signal: AbortSignal): Promise<{ url: string; expiresIn: number }>
 }
 export type AttachmentMutation = { kind: 'upload'; file: File } | { kind: 'delete'; attachmentId: string }
-  | { kind: 'cover'; attachmentId: string | null }
+  | { kind: 'cover'; attachmentId: string | null } | { kind: 'color'; color: string }

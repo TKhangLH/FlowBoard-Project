@@ -258,6 +258,7 @@ export type List = typeof lists.$inferSelect;
 export const cards = pgTable('cards', {
   id: uuid('id').defaultRandom().primaryKey(),
   coverAttachmentId: uuid('cover_attachment_id').references((): AnyPgColumn => cardAttachments.id, { onDelete: 'set null' }),
+  coverColor: text('cover_color'),
   listId: uuid('list_id')
     .references(() => lists.id, { onDelete: 'cascade' })
     .notNull(),
@@ -276,6 +277,7 @@ export const cards = pgTable('cards', {
   index('idx_cards_list_title').on(t.listId, t.title),
   index('idx_cards_list_created_at').on(t.listId, t.createdAt),
   index('idx_cards_list_archived').on(t.listId, t.isArchived),
+  check('cards_cover_color_valid', sql`${t.coverColor} IS NULL OR (${t.coverColor} ~ '^#[0-9a-f]{6}$' AND ${t.coverAttachmentId} IS NULL)`),
 ]);
 
 export type Card = typeof cards.$inferSelect;

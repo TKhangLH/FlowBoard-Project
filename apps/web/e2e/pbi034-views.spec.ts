@@ -18,7 +18,8 @@ test('four shared Card views and archive independently of keyboard DnD', async (
   }
   const card = page.locator(`[data-card-id="${cardIds.alpha}"]`)
   await card.locator('[data-card-title]').click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Lưu trữ thẻ', exact: true }).click()
+  await page.getByRole('button', { name: 'Thêm thao tác cho thẻ' }).click()
+  await page.getByRole('button', { name: 'Lưu trữ thẻ', exact: true }).click()
   await expect(card).toHaveCount(0)
   expect(fixture.state.cards[0].archived).toBe(true)
   expect(fixture.state.writes).toContain(`PATCH /api/cards/${cardIds.alpha}/archive`)

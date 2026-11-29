@@ -56,9 +56,11 @@ export async function attachmentRoutes(app: FastifyInstance, { service }: { serv
     const p = params(request.params); await service.remove(request.userId!, p.cardId, p.attachmentId!); return { data: null };
   });
   app.put('/api/cards/:cardId/cover', async request => {
-    const body = z.object({ attachmentId: id }).strict().safeParse(request.body);
-    if (!body.success) throw new AttachmentError(400, 'VALIDATION_ERROR', 'ID file không hợp lệ.');
-    return { data: await service.setCover(request.userId!, params(request.params).cardId, body.data.attachmentId) };
+    const body = z.union([z.object({ attachmentId: id }).strict(), z.object({ color: z.string().regex(/^#[0-9a-f]{6}$/) }).strict()]).safeParse(request.body);
+    if (!body.success) throw new AttachmentError(400, 'VALIDATION_ERROR', 'Ảnh hoặc màu bìa không hợp lệ.');
+    const cardId = params(request.params).cardId;
+    return { data: 'color' in body.data ? await service.setCoverColor(request.userId!, cardId, body.data.color)
+      : await service.setCover(request.userId!, cardId, body.data.attachmentId) };
   });
   app.delete('/api/cards/:cardId/cover', async request => {
     await service.clearCover(request.userId!, params(request.params).cardId); return { data: null };

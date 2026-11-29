@@ -76,6 +76,16 @@ export async function notificationRoutes(
     });
   });
 
+  app.delete('/api/notifications/:id', async (request, reply) => {
+    const params = idParamSchema.safeParse(request.params);
+    if (!params.success) {
+      return reply.code(400).send({ code: 'VALIDATION_ERROR', message: 'Mã thông báo không hợp lệ.' });
+    }
+    // An absent notification and a notification owned by another user have the same response.
+    await service.dismiss(request.userId!, params.data.id);
+    return reply.code(200).send({ data: null });
+  });
+
   app.patch('/api/notifications/read-all', async (request, reply) => {
     const data = await service.markAllAsRead(request.userId!);
     return reply.code(200).send({

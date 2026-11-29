@@ -71,6 +71,10 @@ export interface CardCreateTransaction<Key> {
    * Enforce FK and unique(List, position), never silently overwrite/reorder.
    */
   insertCard(input: { boardId: string; listId: string; title: string; position: Key }): Promise<CardRecord<Key>>;
+  getCopyPositions?(boardId: string, listId: string): Promise<Array<{ position: Key; isArchived: boolean }> | null>;
+  insertCardCopy?(input: {
+    sourceId: string; sourceBoardId: string; boardId: string; listId: string; title: string; position: Key; keepComments: boolean;
+  }): Promise<{ card: CardRecord<Key>; labelIds: string[] } | null>;
 }
 
 export interface CardCreateRepository<Key> {

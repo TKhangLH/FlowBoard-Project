@@ -37,6 +37,7 @@ export const cardListQuerySchema = z.object({
 type CardListQuery = z.infer<typeof cardListQuerySchema>;
 type CardListRow = {
   coverAttachment?: AttachmentDto | null;
+  coverColor?: string | null;
   description?: string | null;
   id: string;
   listId: string;
@@ -141,6 +142,7 @@ export function createCardListReader(pool: Pick<Pool, 'query'>) {
     const description = query.includeDescription ? 'c.description, ' : '';
     const { rows } = await pool.query<CardListRow>(
       `SELECT c.id, c.title, ${description}c.position, c.due_date AS "dueDate",
+              to_jsonb(c)->>'cover_color' AS "coverColor",
               (SELECT jsonb_build_object('id', a.id, 'cardId', a.card_id, 'filename', a.original_filename,
                 'mimeType', a.mime_type, 'sizeBytes', a.size_bytes, 'createdAt', a.created_at,
                 'uploadedBy', jsonb_build_object('id', a.uploaded_by, 'name', COALESCE(u.full_name, 'Người dùng đã xóa')),

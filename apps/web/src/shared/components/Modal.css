@@ -11,6 +11,7 @@
   box-shadow: 0 20px 60px #0006;
 }
 .flow-modal::backdrop { background: #0009; }
+.card-copy-modal { width: min(26rem, calc(100vw - 2rem)); }
 .flow-modal--card {
   position: fixed;
   inset: 0;
@@ -30,9 +31,9 @@
 .flow-modal--card .flow-modal__panel {
   position: relative;
   box-sizing: border-box;
-  width: min(64rem, 100%);
-  max-height: 90vh;
-  overflow: hidden;
+  width: min(76rem, 100%);
+  max-height: calc(100dvh - 4.5rem);
+  overflow-y: auto;
   margin: 0 auto;
   padding: 1.25rem;
   border: 1px solid var(--clr-border-subtle);
@@ -72,19 +73,77 @@
   background: var(--clr-surface-modal);
 }
 .flow-modal--card .card-detail-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-height: 0;
-  max-height: calc(90vh - 88px);
 }
 .flow-modal--card .card-detail-column {
   min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-  padding-right: 4px;
 }
-.flow-modal--card .card-detail-layout > aside {
-  border-left: 1px solid var(--clr-border-subtle);
-  padding-left: 1.25rem;
+.card-add-toolbar { align-content: flex-start; }
+.card-activity-pane {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--clr-border-input);
+  border-radius: .75rem;
+  background: var(--clr-surface-page);
+  box-shadow: 0 2px 8px #0002;
+}
+.card-activity-heading {
+  padding: .75rem .85rem;
+  border-radius: .75rem .75rem 0 0;
+  background: var(--clr-surface-card);
+}
+.card-comments-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.card-comment-composer {
+  position: relative;
+  z-index: 2;
+  padding: .25rem .85rem .85rem;
+  border-bottom: 1px solid var(--clr-border-subtle);
+  background: var(--clr-surface-card);
+}
+.card-activity-timeline { padding: .85rem; }
+.card-comment-bubble {
+  border: 1px solid var(--clr-border-input);
+  background: var(--clr-surface-card);
+}
+.card-activity-entry { padding-block: .4rem; }
+.card-activity-timeline:focus-visible { outline: 2px solid #818cf8; outline-offset: -2px; }
+
+@media (min-width: 1080px) {
+  .flow-modal--card .flow-modal__panel {
+    display: flex;
+    flex-direction: column;
+    height: min(52rem, calc(100dvh - 4.5rem));
+    overflow: hidden;
+  }
+  .flow-modal--card .card-detail-header { flex-shrink: 0; }
+  .flow-modal--card .card-detail-layout {
+    flex: 1;
+    grid-template-columns: minmax(0, 1fr) minmax(19rem, 36%);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 1rem;
+  }
+  .flow-modal--card .card-detail-column,
+  .flow-modal--card .card-activity-timeline {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-gutter: stable;
+  }
+  .flow-modal--card .card-detail-column { padding: 0 .5rem .75rem 0; }
+  .flow-modal--card .card-add-toolbar { grid-column: 1; grid-row: 1; }
+  .flow-modal--card .card-detail-column { grid-column: 1; grid-row: 2; }
+  .flow-modal--card .card-activity-pane { grid-column: 2; grid-row: 1 / span 2; }
+  .flow-modal--card .card-activity-timeline { flex: 1; }
 }
 .card-description__textarea {
   width: 100%;
@@ -100,18 +159,13 @@
 
 @media (max-width: 767px) {
   .flow-modal--card .flow-modal__panel {
-    max-height: 90vh;
+    max-height: calc(100dvh - 2rem);
     overflow-y: auto;
   }
   .flow-modal--card .card-detail-layout {
-    max-height: none;
+    grid-template-columns: minmax(0, 1fr);
   }
-  .flow-modal--card .card-detail-layout > aside {
-    border-left: 0;
-    border-top: 1px solid var(--clr-border-subtle);
-    padding-left: 0;
-    padding-top: 1.25rem;
-  }
+  .flow-modal--card { padding-block: 1rem; }
   .flow-modal--card .card-detail-column {
     flex: none;
     overflow-y: visible;

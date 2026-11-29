@@ -58,6 +58,10 @@ export function useNotificationSocket(enabled = true, listVisible = false) {
         .handleNotificationReadAll(data?.unreadCount ?? 0)
     })
 
+    const unsubDeleted = wsService.on<{ notificationId: string }>('notification:deleted', (data) => {
+      if (data?.notificationId) useNotificationStore.getState().handleNotificationDeleted(data.notificationId)
+    })
+
     const unsubChanged = wsService.on<NotificationChangedPayload>('notification:changed', (data) => {
       if (data?.items?.length) {
         void useNotificationStore.getState().handleNotificationChanges(data.items, listVisible)
@@ -77,6 +81,7 @@ export function useNotificationSocket(enabled = true, listVisible = false) {
       unsubNew()
       unsubRead()
       unsubReadAll()
+      unsubDeleted()
       unsubChanged()
       unsubReconnected()
     }

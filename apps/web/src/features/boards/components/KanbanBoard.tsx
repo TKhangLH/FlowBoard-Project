@@ -20,6 +20,7 @@ import { attachmentSessionRevision } from '../attachments/attachmentSession'
 import { useBoardStore } from '../stores/useBoardStore'
 import { useBoardSocket } from '../hooks/useBoardSocket'
 import { searchMockId } from '../../search/mock/searchFixture'
+import { isFresh, useBoardViewCache } from '../boardViewCacheState'
 import '../board-controls.css'
 
 export interface KanbanBoardProps {
@@ -35,7 +36,7 @@ function KanbanBoardSession({ board, onBack }: KanbanBoardProps) {
   useBoardSocket(board.id)
 
   useEffect(() => {
-    if (!isMockMode()) { void useArchiveStore.getState().refresh(board.id); return }
+    if (!isMockMode()) { void useArchiveStore.getState().refresh(board.id, { ifStale: true }); return }
     const currentBoard = useBoardStore.getState().getBoardById(board.id)
     if (!currentBoard) return
     let active = true
@@ -51,14 +52,19 @@ function KanbanBoardSession({ board, onBack }: KanbanBoardProps) {
   }, [board.id])
   const [labelSyncError, setLabelSyncError] = useState('')
   const [labelSyncAttempt, setLabelSyncAttempt] = useState(0)
+  const labelCache = useBoardViewCache()?.labels
+  const boardId = board.id
   useEffect(() => {
     if (isMockMode()) return
+    if (!labelSyncAttempt && isFresh(labelCache?.read(boardId)) && useBoardStore.getState().getBoardById(boardId)?.labels) return
     let active = true
-    void syncBoardLabels(board.id).catch(() => {
+    void syncBoardLabels(boardId).then(() => {
+      if (active) labelCache?.write(boardId, true)
+    }).catch(() => {
       if (active) setLabelSyncError('Không thể đồng bộ danh sách nhãn. Hãy thử tải lại.')
     })
     return () => { active = false }
-  }, [board.id, labelSyncAttempt])
+  }, [boardId, labelSyncAttempt, labelCache])
   const [selectedCardId, setSelectedCardId] = useState<string | null>(() => {
     if (typeof window !== 'undefined') {
       return new URLSearchParams(window.location.search).get('cardId')
@@ -99,7 +105,7 @@ function KanbanBoardSession({ board, onBack }: KanbanBoardProps) {
     <BoardDragDrop board={board} controller={boardMoveController}>
     <div className="min-w-0">
       <BoardHeader board={board} onBack={onBack} />
-      <BoardViews boardId={board.id}>
+      <BoardViews boardId={board.id} avatarsFromCatalog>
       <div className="mb-4 flex flex-wrap items-center gap-3 py-2">
         <button type="button" className="board-tool-button" onClick={() => setManagingLabels(true)}>
           <Tags size={15} aria-hidden="true" /><span>Quản lý nhãn</span>

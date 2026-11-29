@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { apiRequest, ApiError } from '../../../api'
 import { isMockMode } from '../../../dataMode'
-import { attachmentDtoSchema, attachmentListSchema, attachmentSnapshotSchema, validateAttachment, type AttachmentAdapter } from './attachment'
+import { attachmentDtoSchema, attachmentListSchema, attachmentSnapshotSchema, coverColorSchema, validateAttachment, type AttachmentAdapter } from './attachment'
 import { attachmentAuthOptions, subscribeAttachmentSession } from './attachmentSession'
 import { mockAttachmentAdapter } from './attachmentFixture'
 
@@ -76,6 +76,13 @@ export const realAttachmentAdapter: AttachmentAdapter = {
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ attachmentId: z.uuid().parse(fileId) }),
     }, z.object({ coverAttachment: attachmentDtoSchema.refine(file => file.cardId === cardId && file.id === fileId && file.isCover && file.isImage) }))
     return result.coverAttachment
+  },
+  async setCoverColor(cardId, color, signal) {
+    const url = `/api/cards/${encodeURIComponent(z.uuid().parse(cardId))}/cover`
+    const result = await request(url, { method: 'PUT', signal,
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ color: coverColorSchema.parse(color) }),
+    }, z.object({ coverColor: coverColorSchema.refine(value => value === color) }))
+    return result.coverColor
   },
   url: (cardId, fileId, download, signal) => request(`${itemPath(cardId, fileId)}/url?download=${download}`, { signal },
     z.object({ url: z.url().refine(value => { const url = new URL(value); return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password }), expiresIn: z.literal(300) })),
