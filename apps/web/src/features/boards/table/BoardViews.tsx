@@ -1,14 +1,15 @@
-import { useEffect, useId, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useId, type ReactNode } from 'react'
 import { isMockMode } from '../../../dataMode'
 import { TableView } from './TableView'
 import { ListView } from '../list/ListView'
-import { CalendarView } from '../calendar/CalendarView'
 import { useViewPreferenceStore } from '../stores/useViewPreferenceStore'
 import { useBoardStore } from '../stores/useBoardStore'
 import { syncBoardAssigneeAvatarUrls } from '../assignees/assigneeData'
 import { getTableCards } from './tableApi'
 import { BoardViewCacheProvider } from '../BoardViewCache'
 import { useBoardViewCache } from '../boardViewCacheState'
+
+const CalendarView = lazy(() => import('../calendar/CalendarView').then(module => ({ default: module.CalendarView })))
 
 export type ViewMode = 'kanban' | 'table' | 'list' | 'calendar'
 
@@ -119,7 +120,16 @@ function BoardViewTabs({ boardId, children, avatarsFromCatalog }: BoardViewsProp
         {view === 'kanban' && children}
         {view === 'table' && <TableView boardId={boardId} />}
         {view === 'list' && <ListView boardId={boardId} />}
-        {view === 'calendar' && <CalendarView boardId={boardId} />}
+        {view === 'calendar' && <Suspense fallback={
+          <div role="status" className="rounded-xl border border-[var(--clr-border)] p-4">
+            <span className="sr-only">Đang tải lịch…</span>
+            <div aria-hidden="true" className="grid grid-cols-7 gap-2 motion-safe:animate-pulse">
+              {Array.from({ length: 28 }, (_, index) => <div key={index} className="h-12 rounded bg-[var(--clr-surface-card)]" />)}
+            </div>
+          </div>
+        }>
+          <CalendarView boardId={boardId} />
+        </Suspense>}
       </div>
     </>
   )

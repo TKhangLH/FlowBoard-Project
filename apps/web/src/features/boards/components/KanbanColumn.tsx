@@ -46,6 +46,9 @@ export function KanbanColumn({
 
   const [isEditing, setIsEditing] = useState(false)
   const [editingCardId, setEditingCardId] = useState<string | null>(null)
+  const changeCardEditing = useCallback((cardId: string, editing: boolean) => {
+    setEditingCardId(previous => editing ? cardId : previous === cardId ? null : previous)
+  }, [])
   const [titleInput, setTitleInput] = useState(list.title)
   const [renameError, setRenameError] = useState<string | null>(null)
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false)
@@ -329,9 +332,7 @@ export function KanbanColumn({
             list={list}
             canUpdateCard={canUpdateCard}
             isCardEditing={(cardId) => editingCardId === cardId && canUpdateCard}
-            onCardEditChange={(cardId, editing) => {
-              setEditingCardId((prev) => (editing ? cardId : prev === cardId ? null : prev))
-            }}
+            onCardEditChange={changeCardEditing}
           />
         </div>
 

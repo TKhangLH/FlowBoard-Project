@@ -104,8 +104,9 @@ export function createMoveController(port: BoardMovePort, adapter?: CardMoveAdap
     if (!adapter && writer?.prepare && writer.enabled()) {
       try {
         const position = writer.prepare(intent, before)
-        projected = { ...projected, lists: projected.lists.map(list => ({ ...list,
-          cards: list.cards.map(card => card.id === intent.cardId ? { ...card, position } : card) })) }
+        projected = { ...projected, lists: projected.lists.map(list => list.id === intent.targetListId ? {
+          ...list, cards: list.cards.map(card => card.id === intent.cardId ? { ...card, position } : card),
+        } : list) }
       } catch (error) {
         publish(id, { phase: 'ready', roleLoaded: true,
           message: `Không thể lưu vị trí thẻ. ${error instanceof Error ? error.message : 'Khóa thứ tự không hợp lệ.'}` })
@@ -124,11 +125,16 @@ export function createMoveController(port: BoardMovePort, adapter?: CardMoveAdap
       publish(id, { phase: 'pending', roleLoaded: true, message: 'Đang lưu vị trí…' })
       try {
         const result = await writer.move(intent, before, abort.signal)
-        if (port.session() !== session || !port.read(id)) return false
+        const current = port.read(id)
+        if (port.session() !== session || !current) return false
         // A PATCH snapshot must not replace labels, deadlines, checklist data or
         // edits made during the request. Only its ordering key belongs to this write.
-        port.update(id, current => ({ ...current, lists: current.lists.map(list => list.id === intent.targetListId
-          ? { ...list, cards: list.cards.map(card => card.id === intent.cardId ? { ...card, position: result.position } : card) } : list) }))
+        const target = current.lists.find(list => list.id === intent.targetListId)
+        const moved = target?.cards.find(card => card.id === intent.cardId)
+        if (moved && moved.position !== result.position) {
+          port.update(id, board => ({ ...board, lists: board.lists.map(list => list === target
+            ? { ...list, cards: list.cards.map(card => card === moved ? { ...card, position: result.position } : card) } : list) }))
+        }
         publish(id, { phase: 'ready', roleLoaded: true, message: '' })
         return true
       } catch (error) {
@@ -144,11 +150,11 @@ export function createMoveController(port: BoardMovePort, adapter?: CardMoveAdap
           const restored = projectMove(current, reverse)
           if (!restored) return current
           const original = source.cards.find(card => card.id === intent.cardId)!
-          return { ...restored, lists: restored.lists.map(list => ({ ...list, cards: list.cards.map(card => {
+          return { ...restored, lists: restored.lists.map(list => list.id === intent.sourceListId ? { ...list, cards: list.cards.map(card => {
             if (card.id !== intent.cardId) return card
             const { position: _position, ...fields } = card
             return original.position === undefined ? fields : { ...fields, position: original.position }
-          }) })) }
+          }) } : list) }
         })
         const message = error instanceof Error && 'status' in error ? error.message
           : 'Không xác nhận được lần di chuyển với máy chủ. Vui lòng kiểm tra lại trước khi thử tiếp.'

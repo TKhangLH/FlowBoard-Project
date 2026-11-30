@@ -13,28 +13,41 @@ export const cardIds = { alpha: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', beta: 'b
   gamma: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', delta: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd' }
 
 /** Synthetic API metadata + existing cache shape; always exercise the real / entry. */
-export async function setupMainApp(page: Page) {
+export async function setupMainApp(page: Page, cardsPerList = 0) {
   const cachedBoard = { id: 'synthetic-board', workspaceId: 'synthetic-workspace', name: 'Dự án FlowBoard', role: 'Admin',
     lists: [{ id: listIds.todo, title: 'Cần làm', cards: [{ id: cardIds.alpha, title: cardTitles.alpha, position: 'aA' }, { id: cardIds.beta, title: cardTitles.beta, position: 'aK' }, { id: cardIds.gamma, title: cardTitles.gamma, position: 'aU' }] },
       { id: listIds.doing, title: 'Doing', cards: [{ id: cardIds.delta, title: cardTitles.delta, position: 'aA' }] }, { id: listIds.empty, title: 'Đang thực hiện', cards: [] }] }
   const allocator = createFractionalCardKeyAllocator()
+  for (const [listIndex, list] of cachedBoard.lists.entries()) {
+    while (list.cards.length < cardsPerList) {
+      const number = list.cards.length + 1
+      list.cards.push({
+        id: `00000000-0000-4000-8${listIndex.toString().padStart(3, '0')}-${number.toString().padStart(12, '0')}`,
+        title: `Thẻ giả lập ${listIndex + 1}.${number}`,
+        position: await allocator.allocateAfter(list.cards.at(-1)?.position ?? null),
+      })
+    }
+  }
+  let activeLists = structuredClone(cachedBoard.lists)
   await page.addInitScript(board => {
     // No real credentials, access token, or environment files are used.
     localStorage.setItem('flowboard-auth-storage-v2', JSON.stringify({ version: 0, state: {
-      user: { id: 'synthetic-actor', name: 'Synthetic Actor' }, token: null, isAuthenticated: true,
+      user: { id: 'synthetic-actor', name: 'Synthetic Actor', isEmailVerified: true },
+      token: 'synthetic-session', isAuthenticated: true,
     } }))
     if (!localStorage.getItem('flowboard-boards-storage-api')) localStorage.setItem('flowboard-boards-storage-api', JSON.stringify({ version: 0, state: { boards: [board] } }))
   }, cachedBoard)
   const network = { role: 'Member' as string | null, writes: [] as string[], unexpected: [] as string[],
     async open(role: string | null = 'Member') {
       network.role = role
+      activeLists = structuredClone(cachedBoard.lists)
       // Explicit fixture resets start each role scenario with the same Cards.
       // addInitScript only seeds an empty cache, so an actual F5 retains writes.
       if (page.url().startsWith('http://127.0.0.1:4178')) await page.evaluate(board => {
         localStorage.setItem('flowboard-boards-storage-api', JSON.stringify({ version: 0, state: { boards: [board] } }))
       }, cachedBoard)
       await page.goto('/')
-      const metadataLoaded = page.waitForResponse(response => new URL(response.url()).pathname === `/api/workspaces/${cachedBoard.workspaceId}/boards`)
+      const metadataLoaded = page.waitForResponse(response => new URL(response.url()).pathname === `/api/workspaces/${cachedBoard.workspaceId}/boards` && response.ok())
       await page.getByRole('heading', { name: 'Synthetic Workspace', exact: true }).click()
       await metadataLoaded
       const boardButton = page.getByRole('button', { name: /Dự án FlowBoard.*Xem bảng/ })
@@ -50,18 +63,22 @@ export async function setupMainApp(page: Page) {
         await expect(page.getByRole('listitem', { name: `Di chuyển thẻ ${cardTitles.alpha}` })).toBeVisible()
       }
     } }
+  await page.routeWebSocket('**/ws?**', () => {})
   await page.route('**/api/**', async route => {
     const request = route.request()
-    const path = new URL(request.url()).pathname
+    const url = new URL(request.url())
+    const path = url.pathname
+    if (!path.startsWith('/api/')) return route.continue()
     const method = request.method()
     if (method !== 'GET') network.writes.push(`${method} ${path}`)
     if (method === 'GET' && path === '/api/workspaces') {
-      return route.fulfill({ json: { data: [{ id: cachedBoard.workspaceId, name: 'Synthetic Workspace', slug: 'synthetic',
-        description: '', ownerId: 'synthetic-actor', role: 'MEMBER', memberCount: 1, createdAt: '2026-11-02T00:00:00.000Z' }] } })
+      return route.fulfill({ json: { data: { memberWorkspaces: [{ id: cachedBoard.workspaceId, name: 'Synthetic Workspace', slug: 'synthetic',
+        description: '', ownerId: 'synthetic-actor', role: 'MEMBER', memberCount: 1, createdAt: '2026-11-02T00:00:00.000Z' }],
+      guestWorkspaces: [] } } })
     }
+    if (method === 'GET' && path === '/api/notifications/unread-count') return route.fulfill({ json: { data: { unreadCount: 0 } } })
+    if (method === 'GET' && path === `/api/boards/${cachedBoard.id}/labels`) return route.fulfill({ json: { data: [] } })
     if (method === 'GET' && path === `/api/workspaces/${cachedBoard.workspaceId}/boards`) {
-      // Metadata only, matching the existing read contract. Lists/Cards come from
-      // the synthetic cache because no backend child-read endpoint exists yet.
       return route.fulfill({ json: { data: [{ id: cachedBoard.id, workspaceId: cachedBoard.workspaceId,
         name: cachedBoard.name, description: '', createdAt: '2026-11-02T00:00:00.000Z',
         ...(network.role === null ? {} : { role: network.role }) }] } })
@@ -72,33 +89,45 @@ export async function setupMainApp(page: Page) {
       return route.fulfill({ json: { data: { cards: [], lists: [] } } })
     }
     if (method === 'GET' && path === `/api/boards/${cachedBoard.id}/cards`) {
+      const cards = activeLists.flatMap(list => list.cards.map(card => ({ ...card,
+        listId: list.id, listTitle: list.title, dueDate: null, assignees: [], labels: [],
+      })))
+      const offset = Number(url.searchParams.get('offset') ?? 0)
+      const end = offset + Number(url.searchParams.get('limit') ?? 100)
       return route.fulfill({ json: { data: {
-        cards: cachedBoard.lists.flatMap(list => list.cards.map(card => ({ ...card,
-          listId: list.id, listTitle: list.title, dueDate: null, assignees: [], labels: [],
-        }))),
-        lists: cachedBoard.lists.map((list, index) => ({ id: list.id, title: list.title, position: index })),
-        nextOffset: null,
+        cards: cards.slice(offset, end),
+        lists: activeLists.map((list, index) => ({ id: list.id, title: list.title, position: index })),
+        nextOffset: end < cards.length ? end : null,
       } } })
     }
     if (method === 'POST' && path === `/api/boards/${cachedBoard.id}/lists/${listIds.todo}/cards`) {
       const { title } = request.postDataJSON() as { title: string }
-      return route.fulfill({ status: 201, json: { data: { id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', listId: listIds.todo,
-        title, position: 'a0', createdAt: '2026-11-02T00:00:00.000Z', updatedAt: '2026-11-02T00:00:00.000Z' } } })
+      const list = activeLists[0]
+      const card = { id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', title, position: await allocator.allocateAfter(list.cards.at(-1)?.position ?? null) }
+      list.cards.push(card)
+      return route.fulfill({ status: 201, json: { data: { ...card, listId: listIds.todo,
+        createdAt: '2026-11-02T00:00:00.000Z', updatedAt: '2026-11-02T00:00:00.000Z' } } })
     }
     if (method === 'PATCH' && path === `/api/boards/${cachedBoard.id}/lists/${listIds.todo}`) {
       const { title } = request.postDataJSON() as { title: string }
+      activeLists[0].title = title
       return route.fulfill({ json: { data: { id: listIds.todo, boardId: cachedBoard.id, title } } })
     }
     const move = /^\/api\/cards\/([^/]+)\/move$/.exec(path)
     if (method === 'PATCH' && move) {
       const body = cardMoveBodySchema.parse(request.postDataJSON())
-      const card = cachedBoard.lists.flatMap(list => list.cards).find(card => card.id === move[1])
+      const source = activeLists.find(list => list.cards.some(card => card.id === move[1]))!
+      const card = source.cards.find(card => card.id === move[1])!
       expect(card).toBeDefined()
       const targetListId = body.targetListId ?? body.listId!
       expect(Object.values(listIds)).toContain(targetListId)
       expect(typeof body.position).toBe('string')
       expect(allocator.isValid(body.position)).toBe(true)
       const position = body.position!
+      const target = activeLists.find(list => list.id === targetListId)!
+      source.cards = source.cards.filter(item => item.id !== card.id)
+      target.cards.push({ ...card, position })
+      target.cards.sort((first, second) => allocator.compare(first.position, second.position))
       const now = '2026-11-05T10:00:00.000Z'
       return route.fulfill({ json: { data: { id: move[1], listId: targetListId, title: card!.title,
         position, dueDate: null, createdAt: now, updatedAt: now } } })
@@ -111,6 +140,10 @@ export async function setupMainApp(page: Page) {
     }
     if (method === 'GET' && /^\/api\/cards\/[^/]+\/checklists$/.test(path)) {
       return route.fulfill({ json: { data: { checklists: [] } } })
+    }
+    const attachments = /^\/api\/cards\/([^/]+)\/attachments$/.exec(path)
+    if (method === 'GET' && attachments) {
+      return route.fulfill({ json: { data: { cardId: attachments[1], attachments: [], coverAttachment: null } } })
     }
     // All other requests are unexpected. No real API/database is contacted.
     network.unexpected.push(`${method} ${path}`)

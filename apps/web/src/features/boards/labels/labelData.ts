@@ -9,7 +9,7 @@ export const labelSchema = z.object({
   color: z.string().refine(value => normalizeLabelColor(value) === value, 'Màu nhãn không hợp lệ.'),
 })
 export const canEditLabels = (board: Board) => canBoard(normalizeBoardRole(board.role), 'card:update')
-export const labelsForCard = (board: Board, card: BoardCardItem) =>
+export const labelsForCard = (board: Pick<Board, 'labels'>, card: BoardCardItem) =>
   (board.labels ?? []).filter(label => card.labelIds?.includes(label.id))
 export const LABELS_UNSAVED = 'Thay đổi nhãn chưa lưu lên máy chủ (chỉ trên thiết bị này).'
 type Result = { success: true } | { success: false; error: string }

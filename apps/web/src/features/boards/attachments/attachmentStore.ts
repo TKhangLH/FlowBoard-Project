@@ -32,11 +32,20 @@ interface AttachmentStore {
 const controllers = new Map<string, AbortController>()
 function applyCover(boardId: string, result: AttachmentSnapshot) {
   confirmCover(result.cardId, result.coverAttachment, result.coverColor ?? null)
-  useBoardStore.setState(state => ({ boards: state.boards.map(board => board.id === boardId ? {
-    ...board, lists: board.lists.map(list => ({ ...list, cards: list.cards.map(card => card.id === result.cardId
+  useBoardStore.setState(state => {
+    const board = state.boards.find(item => item.id === boardId)
+    const list = board?.lists.find(item => item.cards.some(card => card.id === result.cardId))
+    const card = list?.cards.find(item => item.id === result.cardId)
+    if (!board || !list || !card) return state
+    const sameCover = result.coverAttachment ? card.coverAttachment?.id === result.coverAttachment.id
+      : card.coverAttachment === null
+    if (sameCover && (card.coverColor ?? null) === (result.coverColor ?? null)) return state
+    const nextList = { ...list, cards: list.cards.map(item => item === card
       ? { ...card, coverAttachment: result.coverAttachment,
-        ...(result.coverColor || card.coverColor ? { coverColor: result.coverColor ?? null } : {}) } : card) })),
-  } : board) }))
+        ...(result.coverColor || card.coverColor ? { coverColor: result.coverColor ?? null } : {}) } : item) }
+    return { boards: state.boards.map(item => item === board
+      ? { ...board, lists: board.lists.map(column => column === list ? nextList : column) } : item) }
+  })
 }
 function message(error: unknown): string {
   if (error instanceof ApiError) {
@@ -59,7 +68,8 @@ export const useAttachmentStore = create<AttachmentStore>((set, get) => {
   }))
   const run = async (boardId: string, cardId: string, operation?: AttachmentMutation, onWritten?: () => void): Promise<boolean> => {
     const previous = get().cards[cardId] ?? initialAttachmentState
-    if (previous.pending || previous.loading) return false
+    const deleteDuringRefresh = operation?.kind === 'delete' && !!previous.data
+    if (previous.pending || (previous.loading && !deleteDuringRefresh)) return false
     if (operation && (previous.forbidden || previous.needsRefresh || !previous.data || !canEditAttachments(boardId, cardId))) {
       update(cardId, { errorKind: operation.kind, error: previous.needsRefresh ? 'Hãy làm mới danh sách trước khi thay đổi tiếp.'
         : 'Bạn không có quyền thay đổi đính kèm.' })
@@ -70,6 +80,9 @@ export const useAttachmentStore = create<AttachmentStore>((set, get) => {
       update(cardId, { errorKind: 'cover', error: 'Chỉ có thể đặt ảnh đã đính kèm làm ảnh bìa.' })
       return false
     }
+    // A cached row can be deleted during a background GET. Cancel that read
+    // before the write so its older snapshot cannot restore the deleted row.
+    controllers.get(cardId)?.abort()
     const controller = new AbortController()
     controllers.set(cardId, controller)
     const revision = attachmentSessionRevision()

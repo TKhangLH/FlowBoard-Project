@@ -113,10 +113,13 @@ function AttachmentsContent({ board, card, onSaved, showAttachments, onOpenChang
     } finally { downloadLock.current = false; if (active.current) setDownloading(null) }
   }
   const busy = state.pending || state.loading
+  const deleteBlocked = state.pending || state.needsRefresh
+  const loadingInitial = !state.data && (state.loading || state === initialAttachmentState)
   const buttonClass = 'attachment-button attachment-button--quiet'
   const visibleAttachments = state.data?.attachments.filter(file => file.id !== state.data?.coverAttachment?.id) ?? []
   const attachmentError = coverPickerOpen && state.errorKind === 'color' ? '' : state.error
-  const shouldShowSection = showAttachments || pickerOpen || visibleAttachments.length > 0 || state.pending || !!attachmentError || !!validation
+  const shouldShowSection = showAttachments || pickerOpen
+    || visibleAttachments.length > 0 || state.pending || !!attachmentError || !!validation
   return <>
     {shouldShowSection && <section id="card-attachments" tabIndex={-1} aria-label="Tệp đính kèm" className="card-attachments">
       <header className="card-attachments__header">
@@ -126,7 +129,7 @@ function AttachmentsContent({ board, card, onSaved, showAttachments, onOpenChang
           Thêm
         </button>}
       </header>
-      <div id="card-attachment-content" className="attachment-content" aria-busy={busy}
+      <div id="card-attachment-content" className="attachment-content" aria-busy={busy || loadingInitial}
         data-dragging={dragging && !busy && !state.needsRefresh}
         onDragOver={event => { if (canEdit) event.preventDefault() }}
         onDragEnter={() => { if (canEdit) setDragging(true) }}
@@ -171,7 +174,7 @@ function AttachmentsContent({ board, card, onSaved, showAttachments, onOpenChang
           </div>
         </div>
       )}
-    {state.loading && !state.data && <div role="status" className="attachment-loading"><span className="attachment-loading__tile" aria-hidden="true" /><p>Đang tải đính kèm…</p></div>}
+    {loadingInitial && <div role="status" className="attachment-loading"><span className="attachment-loading__tile" aria-hidden="true" /><p>Đang tải đính kèm…</p></div>}
     {state.pending && <div role="status" aria-live="polite" className="attachment-progress">
       <p>{state.progress === null ? 'Đang xử lý…' : state.progress < 100 ? `Đang tải lên ${state.progress}%` : 'Đã truyền file, đang chờ máy chủ xác nhận…'}</p>
       <progress aria-label="Tiến trình tải file" max={100} {...(state.progress === null ? {} : { value: state.progress })} />
@@ -183,7 +186,7 @@ function AttachmentsContent({ board, card, onSaved, showAttachments, onOpenChang
         void useAttachmentStore.getState().load(board.id, card.id)
       }}>Thử lại</button>}
     </div>}
-    {(!state.loading || state.data) && visibleAttachments.length === 0 && <p className="attachment-empty"><Paperclip size={16} aria-hidden="true" />Chưa có file đính kèm.</p>}
+    {state.data && visibleAttachments.length === 0 && <p className="attachment-empty"><Paperclip size={16} aria-hidden="true" />Chưa có file đính kèm.</p>}
     <ul className="attachment-list">
       {visibleAttachments.map(file => <li key={file.id} className="attachment-row">
         <div className="attachment-row__preview">
@@ -217,7 +220,7 @@ function AttachmentsContent({ board, card, onSaved, showAttachments, onOpenChang
             )}
             {canEdit && (
               <button type="button" role="menuitem" className="attachment-menu__item attachment-menu__item--danger"
-                aria-label={`Xóa ${file.filename}`} disabled={busy || state.needsRefresh}
+                aria-label={`Xóa ${file.filename}`} disabled={deleteBlocked}
                 onClick={() => { setOpenMenuId(null); setConfirmation(file.id) }}>
                 <Trash2 size={14} aria-hidden="true" />Xóa
               </button>
@@ -226,8 +229,8 @@ function AttachmentsContent({ board, card, onSaved, showAttachments, onOpenChang
         </div>
         {confirmation === file.id && canEdit && <div role="group" aria-label={`Xác nhận xóa ${file.filename}`} className="attachment-confirmation">
           <p>Xóa file này? {state.data?.coverAttachment?.id === file.id ? 'Ảnh bìa cũng sẽ được gỡ.' : ''}</p>
-          <div className="attachment-confirmation__actions"><button type="button" autoFocus className={buttonClass} disabled={busy} onClick={() => setConfirmation(null)}>Hủy</button>
-          <button type="button" className={`${buttonClass} attachment-button--danger`} disabled={busy || state.needsRefresh} onClick={() => void change('delete', file.id)}>Xác nhận xóa</button></div>
+          <div className="attachment-confirmation__actions"><button type="button" autoFocus className={buttonClass} disabled={state.pending} onClick={() => setConfirmation(null)}>Hủy</button>
+          <button type="button" className={`${buttonClass} attachment-button--danger`} disabled={deleteBlocked} onClick={() => void change('delete', file.id)}>Xác nhận xóa</button></div>
         </div>}
       </li>)}
     </ul>

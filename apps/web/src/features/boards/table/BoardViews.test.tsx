@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BoardViews } from './BoardViews'
 import { useBoardStore } from '../stores/useBoardStore'
@@ -59,7 +59,7 @@ describe('BoardViews (View Switcher Framework)', () => {
     expect(screen.getByTestId('kanban-content')).toBeDefined()
   })
 
-  it('switches between tabs on click and renders the respective panel', () => {
+  it('switches between tabs on click and renders the respective panel', async () => {
     useBoardStore.setState({ boards: [mockBoard] })
 
     render(
@@ -77,9 +77,12 @@ describe('BoardViews (View Switcher Framework)', () => {
 
     // Switch to Calendar View
     const calendarTab = screen.getByRole('tab', { name: 'Lịch' })
-    fireEvent.click(calendarTab)
+    await act(async () => {
+      fireEvent.click(calendarTab)
+      await import('../calendar/CalendarView')
+    })
     expect(calendarTab.getAttribute('aria-selected')).toBe('true')
-    expect(screen.getByRole('region', { name: 'Chế độ xem Lịch' })).toBeDefined()
+    expect(await screen.findByRole('region', { name: 'Chế độ xem Lịch' })).toBeDefined()
 
     // Switch back to Kanban
     const kanbanTab = screen.getByRole('tab', { name: 'Bảng' })

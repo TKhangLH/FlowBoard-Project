@@ -45,6 +45,63 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
 describe('PBI-046 attachments', () => {
+  it('deletes a cached file while a background refresh is pending and ignores the stale response', async () => {
+    snapshots.card = attached()
+    const first = mount()
+    await screen.findByText('design.png')
+    first.unmount()
+
+    let finishOldRead!: (data: AttachmentSnapshot) => void
+    api.list.mockImplementationOnce(() => new Promise(resolve => { finishOldRead = resolve }))
+    api.delete.mockImplementationOnce(async () => { snapshots.card = empty() })
+    mount()
+    const background = api.list.mock.lastCall![1]
+    fireEvent.click(screen.getByRole('button', { name: 'Tùy chọn cho design.png' }))
+    const remove = screen.getByRole('menuitem', { name: 'Xóa design.png' }) as HTMLButtonElement
+    expect(remove.disabled).toBe(false)
+    fireEvent.click(remove)
+    const confirm = screen.getByRole('button', { name: 'Xác nhận xóa' }) as HTMLButtonElement
+    expect(confirm.disabled).toBe(false)
+    fireEvent.click(confirm)
+    await screen.findByText('Chưa có file đính kèm.')
+    expect(background.aborted).toBe(true)
+    expect(api.delete).toHaveBeenCalledOnce()
+    await act(async () => finishOldRead(attached()))
+    expect(screen.queryByText('design.png')).toBeNull()
+  })
+  it('loads files without showing the section early and keeps loaded files visible while refreshing on reopen', async () => {
+    let finish!: (data: AttachmentSnapshot) => void
+    api.list.mockImplementation(() => new Promise(resolve => { finish = resolve }))
+    const view = () => <CardAttachments board={board()} card={current()} onSaved={vi.fn()} open={false} />
+    const first = render(view())
+    expect(screen.queryByRole('region', { name: 'Tệp đính kèm' })).toBeNull()
+    expect(screen.queryByText('Đang tải đính kèm…')).toBeNull()
+    expect(screen.queryByText('Chưa có file đính kèm.')).toBeNull()
+    await act(async () => finish(attached()))
+    expect(screen.getByText('design.png')).toBeTruthy()
+    first.unmount()
+
+    render(view())
+    expect(screen.getByText('design.png')).toBeTruthy()
+    expect(screen.queryByText('Đang tải đính kèm…')).toBeNull()
+    expect(api.list).toHaveBeenCalledTimes(2)
+    await act(async () => finish(empty()))
+    expect(screen.queryByText('design.png')).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Tệp đính kèm' })).toBeNull()
+  })
+  it('keeps an initially empty card free of the attachment section unless explicitly opened', async () => {
+    let finish!: (data: AttachmentSnapshot) => void
+    api.list.mockImplementation(() => new Promise(resolve => { finish = resolve }))
+    const view = (open: boolean) => <CardAttachments board={board()} card={current()} onSaved={vi.fn()} open={open} />
+    const { rerender } = render(view(false))
+    expect(screen.queryByRole('region', { name: 'Tệp đính kèm' })).toBeNull()
+    rerender(view(true))
+    expect(screen.getByText('Đang tải đính kèm…')).toBeTruthy()
+    await act(async () => finish(empty()))
+    expect(screen.getByText('Chưa có file đính kèm.')).toBeTruthy()
+    rerender(view(false))
+    expect(screen.queryByRole('region', { name: 'Tệp đính kèm' })).toBeNull()
+  })
   it('only displays an attachment after upload confirmation, reports progress and refreshes activity', async () => {
     let finish!: (data: Attachment) => void
     api.upload.mockImplementation((_id, _file, _signal, progress) => { progress(45); return new Promise(resolve => { finish = resolve }) })
