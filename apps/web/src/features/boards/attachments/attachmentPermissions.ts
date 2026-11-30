@@ -2,6 +2,12 @@ import { canBoard, normalizeBoardRole } from '../../board-permissions'
 import { useBoardStore } from '../stores/useBoardStore'
 import { useArchiveStore } from '../archive/archiveStore'
 
+export function canReadAttachments(boardId: string, cardId: string): boolean {
+  const board = useBoardStore.getState().getBoardById(boardId)
+  return !!board && canBoard(normalizeBoardRole(board.role), 'board:view')
+    && board.lists.some(list => list.cards.some(card => card.id === cardId))
+}
+
 export function canEditAttachments(boardId: string, cardId: string): boolean {
   const board = useBoardStore.getState().getBoardById(boardId)
   const list = board?.lists.find(item => item.cards.some(card => card.id === cardId))

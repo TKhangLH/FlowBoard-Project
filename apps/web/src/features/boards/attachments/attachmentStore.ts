@@ -4,7 +4,7 @@ import { useBoardStore } from '../stores/useBoardStore'
 import { attachmentApi } from './attachmentApi'
 import { attachmentSnapshotSchema, type AttachmentMutation, type AttachmentSnapshot } from './attachment'
 import { attachmentSessionRevision, subscribeAttachmentSession } from './attachmentSession'
-import { canEditAttachments } from './attachmentPermissions'
+import { canEditAttachments, canReadAttachments } from './attachmentPermissions'
 import { confirmCover } from './attachmentCoverState'
 import { invalidateAttachmentUrls } from './attachmentUrls'
 import { refreshBoardCovers } from './coverData'
@@ -70,6 +70,7 @@ export const useAttachmentStore = create<AttachmentStore>((set, get) => {
     const previous = get().cards[cardId] ?? initialAttachmentState
     const deleteDuringRefresh = operation?.kind === 'delete' && !!previous.data
     if (previous.pending || (previous.loading && !deleteDuringRefresh)) return false
+    if (!canReadAttachments(boardId, cardId)) { get().deny(cardId); return false }
     if (operation && (previous.forbidden || previous.needsRefresh || !previous.data || !canEditAttachments(boardId, cardId))) {
       update(cardId, { errorKind: operation.kind, error: previous.needsRefresh ? 'Hãy làm mới danh sách trước khi thay đổi tiếp.'
         : 'Bạn không có quyền thay đổi đính kèm.' })
@@ -87,6 +88,11 @@ export const useAttachmentStore = create<AttachmentStore>((set, get) => {
     controllers.set(cardId, controller)
     const revision = attachmentSessionRevision()
     const current = () => controllers.get(cardId) === controller && !controller.signal.aborted && revision === attachmentSessionRevision()
+    const stopBoard = useBoardStore.subscribe((state, before) => {
+      if (!current()) return
+      if (!canReadAttachments(boardId, cardId)) get().deny(cardId)
+      else if (operation && (!canEditAttachments(boardId, cardId) || state.currentBoardId !== before.currentBoardId)) get().cancel(cardId)
+    })
     update(cardId, { loading: !operation, pending: !!operation, progress: null, error: '', errorKind: operation?.kind })
     let written = false
     try {
@@ -160,7 +166,7 @@ export const useAttachmentStore = create<AttachmentStore>((set, get) => {
           : uncertain ? 'Chưa xác định máy chủ đã lưu thay đổi hay chưa. Hãy làm mới danh sách trước khi thao tác lại.'
             : message(error) })
       return written
-    } finally { if (controllers.get(cardId) === controller) controllers.delete(cardId) }
+    } finally { stopBoard(); if (controllers.get(cardId) === controller) controllers.delete(cardId) }
   }
   return {
     cards: {},

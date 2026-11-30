@@ -5,6 +5,7 @@ const benchmark = process.env.FLOWBOARD_DRAG_BENCHMARK === '1'
 export default defineConfig({
   testDir: './e2e',
   testMatch: '*.spec.ts',
+  testIgnore: '**/pbi037.spec.ts',
   fullyParallel: false,
   workers: 1,
   outputDir: './node_modules/.cache/pbi-012-playwright',

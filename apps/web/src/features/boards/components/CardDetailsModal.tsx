@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCardSession } from '../useCardResource'
 import type { ReactNode } from 'react'
 import { Image as ImageIcon } from 'lucide-react'
 import { Modal } from '../../../shared/components/Modal'
@@ -21,7 +22,7 @@ import { CardCopyDialog } from './CardCopyDialog'
 
 type CardPopover = 'members' | 'labels' | 'dueDate' | 'cover' | null
 
-function CardDescriptionEditor({ board, card }: { board: Board; card: BoardCardItem }) {
+function CardDescriptionEditor({ board, card, onError }: { board: Board; card: BoardCardItem; onError: (message: string) => void }) {
   const canEdit = canBoard(normalizeBoardRole(board.role), 'card:update')
   const [editing, setEditing] = useState(false)
   const [mode, setMode] = useState<'edit' | 'preview'>('edit')
@@ -49,7 +50,7 @@ function CardDescriptionEditor({ board, card }: { board: Board; card: BoardCardI
   }, [saved])
 
   const save = async () => {
-    if (!isDirty || isSaving) return
+    if (!canEdit || !isDirty || isSaving) return
     setIsSaving(true)
     setError('')
     try {
@@ -59,7 +60,11 @@ function CardDescriptionEditor({ board, card }: { board: Board; card: BoardCardI
         setSaved(true)
         setMode('preview')
       }
-      else setError(result.error || 'Không thể lưu mô tả. Vui lòng thử lại.')
+      else {
+        const message = result.error || 'Không thể lưu mô tả. Vui lòng thử lại.'
+        setError(message)
+        if (!canBoard(normalizeBoardRole(useBoardStore.getState().getBoardById(board.id)?.role), 'card:update')) onError(message)
+      }
     } catch {
       setError('Không thể lưu mô tả. Vui lòng thử lại.')
     } finally {
@@ -158,9 +163,29 @@ function CardDescriptionEditor({ board, card }: { board: Board; card: BoardCardI
   </>
 }
 
-export function CardDetailsModal({ board, card, onClose, children }: {
+type CardDetailsProps = {
   board: Board; card: BoardCardItem; onClose: () => void; children?: ReactNode
-}) {
+}
+
+export function CardDetailsModal(props: CardDetailsProps) {
+  const session = useCardSession()
+  const [openingSession] = useState(session)
+  const dismissed = useRef(false)
+  const trackedBoard = useBoardStore(state => state.getBoardById(props.board.id))
+  const [wasTracked] = useState(Boolean(trackedBoard))
+  const obsolete = wasTracked && !trackedBoard
+  const onClose = props.onClose
+  useEffect(() => {
+    if (!obsolete || dismissed.current) return
+    dismissed.current = true
+    onClose()
+  }, [obsolete, onClose])
+  if (obsolete) return null
+  const board = session === openingSession ? props.board : { ...props.board, role: undefined }
+  return <CardDetailsContent key={`${props.board.id}:${props.card.id}:${session}`} {...props} board={board} />
+}
+
+function CardDetailsContent({ board, card, onClose, children }: CardDetailsProps) {
   const [activityRevision, setActivityRevision] = useState(0)
   const [copyCardId, setCopyCardId] = useState<string | null>(null)
   const [activePopover, setActivePopover] = useState<CardPopover>(null)
@@ -175,13 +200,27 @@ export function CardDetailsModal({ board, card, onClose, children }: {
   const archiveState = useArchiveState(board.id)
   const archivedCard = archiveState.data?.cards.find(item => item.id === card.id)
   const archived = Boolean(archivedCard || card.isArchived)
-  const openCopy = archived || card.isArchived ? undefined : () => setCopyCardId(card.id)
+  const role = normalizeBoardRole(board.role)
+  const canView = canBoard(role, 'board:view')
+  const canUpdate = !archived && canBoard(role, 'card:update')
+  const canCopy = !archived && canView
+  const openCopy = canCopy ? () => setCopyCardId(card.id) : undefined
   const listTitle = board.lists.find(list => list.cards.some(item => item.id === card.id))?.title ?? archivedCard?.listTitle ?? ''
   const activityCache = useBoardViewCache()?.activities
   const refreshActivities = () => {
     activityCache?.read(card.id)?.data.invalidate()
     setActivityRevision(value => value + 1)
   }
+  const previousRole = useRef(board.role)
+  useLayoutEffect(() => {
+    if (previousRole.current === board.role) return
+    previousRole.current = board.role
+    setActivePopover(null)
+    setChecklistCreateCardId(null)
+    setAttachmentsOpenCardId(null)
+    setFilePickerRequest(0)
+    setCopyCardId(null)
+  }, [board.role])
   useEffect(() => {
     if (!toast) return
     const timer = window.setTimeout(() => setToast(''), 3500)
@@ -190,10 +229,11 @@ export function CardDetailsModal({ board, card, onClose, children }: {
 
   const setPopoverOpen = (popover: Exclude<CardPopover, null>) => (open: boolean) => setActivePopover(open ? popover : null)
   const openAttachments = (kind: 'file' | 'image' = 'file') => {
+    if (kind === 'image' && !canUpdate) return
     setActivePopover(null)
     setAttachmentUploadKind(kind)
     setAttachmentsOpenCardId(card.id)
-    setFilePickerRequest(++nextFilePickerRequest.current)
+    if (canUpdate) setFilePickerRequest(++nextFilePickerRequest.current)
     document.getElementById('card-attachments')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
   }
 
@@ -202,7 +242,7 @@ export function CardDetailsModal({ board, card, onClose, children }: {
     {(card.coverAttachment || card.coverColor) && (
       <div className="relative -mx-5 -mt-5 mb-4 shrink-0 overflow-hidden rounded-t-[0.75rem] bg-[var(--clr-surface-badge)]">
         <CardCover boardId={board.id} card={card} variant="banner" />
-        <button
+        {canView && <button
           type="button"
           aria-label="Thay đổi ảnh bìa"
           onClick={() => setActivePopover(value => value === 'cover' ? null : 'cover')}
@@ -210,35 +250,36 @@ export function CardDetailsModal({ board, card, onClose, children }: {
         >
           <ImageIcon className="h-3.5 w-3.5" aria-hidden="true" />
           Ảnh bìa
-        </button>
+        </button>}
       </div>
     )}
-    <CardHeader board={board} card={card} listTitle={listTitle} archived={archived} onClose={onClose}
+    <CardHeader key={board.role} board={board} card={card} listTitle={listTitle} archived={archived} onClose={onClose}
       onSaved={refreshActivities} onCopy={openCopy} onError={setToast} closeButtonRef={closeButtonRef} />
     <div className="card-detail-layout flex flex-col gap-6 md:flex-row">
-      <CardSidebar coverAnchorRef={coverAnchorRef} coverOpen={activePopover === 'cover'} onFocusSection={section => {
+      <CardSidebar coverAnchorRef={coverAnchorRef} coverOpen={activePopover === 'cover'} coverAvailable={canView} onFocusSection={section => {
           if (section === 'members' || section === 'labels' || section === 'dueDate') { setActivePopover(section); return }
           if (section === 'attachments') { openAttachments(); return }
           if (section === 'cover') {
+            if (!canView) return
             setFilePickerRequest(0)
             setActivePopover(value => value === 'cover' ? null : 'cover')
             return
           }
-          if (!archived && canBoard(normalizeBoardRole(board.role), 'card:update')) setChecklistCreateCardId(card.id)
+          if (canUpdate) setChecklistCreateCardId(card.id)
           document.getElementById('card-checklists')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
         }} />
       <main className="card-detail-column min-w-0 flex-1 space-y-6">
         <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-3">
-          <CardMembers key={`${board.id}:${card.id}`} board={board} card={card}
+          <CardMembers key={`${board.id}:${card.id}:${board.role}`} board={board} card={card}
             open={activePopover === 'members'} onOpenChange={setPopoverOpen('members')} onError={setToast} />
-          <CardLabels board={board} card={card}
+          <CardLabels key={`labels:${board.role}`} board={board} card={card}
             open={activePopover === 'labels'} onOpenChange={setPopoverOpen('labels')} onError={setToast} />
-          <CardDueDate board={board} card={card} onSaved={refreshActivities} onError={setToast}
+          <CardDueDate key={`dueDate:${board.role}`} board={board} card={card} onSaved={refreshActivities} onError={setToast}
             open={activePopover === 'dueDate'} onOpenChange={setPopoverOpen('dueDate')} />
         </div>
         <section aria-label="Mô tả" className="space-y-3">
           <h3 className="font-semibold">Mô tả</h3>
-          <CardDescriptionEditor key={`${card.id}:${String(card.description)}`} board={board} card={card} />
+          <CardDescriptionEditor key={`${card.id}:${String(card.description)}:${board.role}`} board={board} card={card} onError={setToast} />
         </section>
         <section id="card-checklists" aria-label="Danh sách kiểm tra" className="space-y-3">
           <CardChecklists board={board} card={card} createFormOpen={checklistCreateCardId === card.id}
@@ -253,7 +294,7 @@ export function CardDetailsModal({ board, card, onClose, children }: {
       </main>
       <CardActivity board={board} card={card} activityRevision={activityRevision}>{children}</CardActivity>
     </div>
-    {copyCardId === card.id && <CardCopyDialog key={card.id} board={board} card={card} onClose={() => setCopyCardId(null)}
+    {canCopy && copyCardId === card.id && <CardCopyDialog key={card.id} board={board} card={card} onClose={() => setCopyCardId(null)}
       onCopied={destination => { setCopyCardId(null); setToast(`Đã sao chép thẻ tới ${destination}.`) }} />}
     {toast && <div role="alert" aria-live="assertive"
       className="absolute right-14 top-3 z-[60] max-w-[min(22rem,calc(100%-5rem))] rounded-lg border px-3 py-2 text-sm shadow-lg"
