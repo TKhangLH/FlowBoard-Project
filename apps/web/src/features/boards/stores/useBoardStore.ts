@@ -899,8 +899,18 @@ export const useBoardStore = create<BoardState>()(
           return { success: true, card: updatedCard }
         }
 
+        const auth = getApiAuthOptions()
+        let stale = false
+        const isCurrent = () => !stale && auth.isSessionCurrent()
+        const stopBoard = useBoardStore.subscribe((state, previous) => {
+          const latest = state.boards.find(item => item.id === boardId)
+          const currentCard = latest?.lists.find(list => list.cards.some(item => item.id === cardId))
+            ?.cards.find(item => item.id === cardId)
+          if (!latest || latest.workspaceId !== board.workspaceId || latest.role !== board.role || !currentCard
+            || currentCard.description !== existingCard.description
+            || state.currentBoardId !== previous.currentBoardId) stale = true
+        })
         try {
-          const session = useAuthStore.getState()
           const response = await apiRequest<unknown>(
             `/api/cards/${encodeURIComponent(parsed.data.cardId)}`,
             {
@@ -908,16 +918,9 @@ export const useBoardStore = create<BoardState>()(
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ description: parsed.data.description }),
             },
-            {
-              accessToken: session.token,
-              onAccessToken: token => useAuthStore.setState({ token }),
-              onUnauthorized: () => useAuthStore.setState({
-                user: null,
-                token: null,
-                isAuthenticated: false,
-              }),
-            },
+            { ...auth, isSessionCurrent: isCurrent },
           )
+          if (!isCurrent()) throw new ApiError('Thẻ, quyền hoặc phiên đăng nhập đã thay đổi. Vui lòng thử lại.', 409, 'STALE_RESPONSE')
           const result = updateCardDescriptionResponseSchema.safeParse(response)
           if (!result.success || result.data.data.id !== parsed.data.cardId
             || result.data.data.description !== parsed.data.description
@@ -925,6 +928,7 @@ export const useBoardStore = create<BoardState>()(
             throw new ApiError('Phản hồi cập nhật mô tả thẻ không hợp lệ.', 502, 'INVALID_RESPONSE')
           }
           const dto = result.data.data
+          stopBoard()
           set(state => ({
             boards: state.boards.map(item => item.id !== parsed.data.boardId ? item : {
               ...item,
@@ -938,7 +942,12 @@ export const useBoardStore = create<BoardState>()(
           }))
           return { success: true, card: { ...existingCard, description: dto.description } }
         } catch (error) {
+          if (isCurrent() && error instanceof ApiError && error.status === 403) {
+            set(state => ({ boards: state.boards.map(item => item.id === boardId ? { ...item, role: undefined } : item) }))
+          }
           return { success: false, error: getApiErrorMessage(error) }
+        } finally {
+          stopBoard()
         }
       },
 

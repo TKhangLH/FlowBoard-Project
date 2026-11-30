@@ -1,27 +1,27 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Plus, Search } from 'lucide-react'
-import type { AssignableMember, Board, BoardCardItem, CardAssignee } from '../types/board.types'
-import { useBoardStore } from '../stores/useBoardStore'
+import type { AssignableMember, Board, BoardCardItem } from '../types/board.types'
 import { Popover } from '../components/Popover'
-import { assigneeApi } from './assigneeApi'
-import { canAssignMembers, toggleAssignee } from './assigneeData'
+import { assigneeApi, assigneeSessionRevision } from './assigneeApi'
+import { canAssignMembers, StaleAssigneeMutationError, toggleAssignee } from './assigneeData'
+import { useAuthStore } from '../../auth/stores/useAuthStore'
 import { AssigneeAvatars, MemberAvatar } from './AssigneeAvatars'
 
-function patchCardMembers(boardId: string, cardId: string, assignees: CardAssignee[] | undefined) {
-  useBoardStore.setState(state => ({ boards: state.boards.map(board => board.id !== boardId ? board : {
-    ...board, lists: board.lists.map(list => ({ ...list, cards: list.cards.map(card => card.id === cardId
-      ? { ...card, assignees } : card) })),
-  }) }))
-}
-
-export function CardMembers({ board, card, open, onOpenChange, onError, compact = false }: {
+type CardMembersProps = {
   board: Board
   card: BoardCardItem
   open?: boolean
   onOpenChange?: (open: boolean) => void
   onError?: (message: string) => void
   compact?: boolean
-}) {
+}
+
+export function CardMembers(props: CardMembersProps) {
+  const session = useSyncExternalStore(useAuthStore.subscribe, assigneeSessionRevision, assigneeSessionRevision)
+  return <CardMembersContent key={JSON.stringify([props.board.id, props.card.id, props.board.role, session])} {...props} />
+}
+
+function CardMembersContent({ board, card, open, onOpenChange, onError, compact = false }: CardMembersProps) {
   const [localOpen, setLocalOpen] = useState(false)
   const isOpen = open ?? localOpen
   const setOpen = onOpenChange ?? setLocalOpen
@@ -34,7 +34,10 @@ export function CardMembers({ board, card, open, onOpenChange, onError, compact 
   const [attempt, setAttempt] = useState(0)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const busy = useRef(false)
+  const operation = useRef<AbortController | null>(null)
   const editable = canAssignMembers(board)
+
+  useLayoutEffect(() => () => { operation.current?.abort() }, [])
 
   useEffect(() => {
     if (!isOpen || !editable) return
@@ -57,22 +60,20 @@ export function CardMembers({ board, card, open, onOpenChange, onError, compact 
     busy.current = true
     setPending(true)
     setMutationError('')
-    const previous = card.assignees
-    const currentMembers = previous ?? []
-    const next = selected
-      ? [...currentMembers.filter(item => item.id !== member.id), member]
-      : currentMembers.filter(item => item.id !== member.id)
-    patchCardMembers(board.id, card.id, next)
+    const controller = new AbortController()
+    operation.current = controller
     try {
-      await toggleAssignee(board.id, card.id, member.id, selected)
+      await toggleAssignee(board.id, card.id, member.id, selected, { member, signal: controller.signal })
     } catch (cause) {
-      patchCardMembers(board.id, card.id, previous)
+      if (controller.signal.aborted || cause instanceof StaleAssigneeMutationError) return
       const message = cause instanceof Error ? cause.message : 'Không thể cập nhật thành viên.'
       setMutationError(message)
       onError?.(message)
     } finally {
-      busy.current = false
-      setPending(false)
+      if (!controller.signal.aborted && operation.current === controller) {
+        busy.current = false
+        setPending(false)
+      }
     }
   }
 

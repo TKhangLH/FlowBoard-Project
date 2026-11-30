@@ -85,6 +85,9 @@ export const realAttachmentAdapter: AttachmentAdapter = {
     return result.coverColor
   },
   url: (cardId, fileId, download, signal) => request(`${itemPath(cardId, fileId)}/url?download=${download}`, { signal },
-    z.object({ url: z.url().refine(value => { const url = new URL(value); return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password }), expiresIn: z.literal(300) })),
+    z.object({ url: z.url().refine(value => {
+      try { const url = new URL(value); return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password }
+      catch { return false }
+    }), expiresIn: z.literal(300) })),
 }
 export const attachmentApi = (): AttachmentAdapter => isMockMode() ? mockAttachmentAdapter : realAttachmentAdapter

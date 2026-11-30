@@ -33,13 +33,15 @@ export function CardHeader({ board, card, listTitle, archived, onClose, onSaved,
   const destinations = board.lists.filter(list => !list.isArchived)
   const source = board.lists.find(list => list.cards.some(item => item.id === card.id))
   const openMove = () => {
+    if (!canUpdate || archived) return
     setTargetListId(destinations.find(list => list.id !== source?.id)?.id ?? source?.id ?? '')
     setPosition('end')
     setMoveOpen(true)
   }
   const moveCard = async () => {
+    const current = useBoardStore.getState().getBoardById(board.id)
+    if (!canUpdate || archived || !current || !canBoard(normalizeBoardRole(current.role), 'card:update')) return
     setMoving(true)
-    const current = useBoardStore.getState().getBoardById(board.id) ?? board
     const cards = current.lists.find(list => list.id === targetListId)?.cards.filter(item => item.id !== card.id) ?? []
     const intent = intentAt(current, card.id, targetListId, position === 'start' ? 0 : cards.length)
     try {

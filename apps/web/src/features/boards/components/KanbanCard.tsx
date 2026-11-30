@@ -1,7 +1,7 @@
-import { useContext, useEffect, useRef, useState } from 'react'
+import { memo, useContext, useEffect, useRef, useState } from 'react'
 import type { HTMLAttributes, KeyboardEvent, ReactNode, Ref } from 'react'
 import { Ellipsis, FileText, Pencil } from 'lucide-react'
-import type { BoardCardItem } from '../types/board.types'
+import type { Board, BoardCardItem } from '../types/board.types'
 import { cardTitleSchema } from '../schemas/cardSchema'
 import { CARD_ERROR_MESSAGES, CARD_TITLE_MAX_LENGTH } from '../constants/board.constants'
 import { useBoardStore } from '../stores/useBoardStore'
@@ -21,6 +21,7 @@ interface KanbanCardProps {
   card: BoardCardItem
   boardId?: string
   canUpdate?: boolean
+  done?: boolean
   onEditingChange?: (isEditing: boolean) => void
   children?: ReactNode
   containerRef?: Ref<HTMLLIElement>
@@ -28,16 +29,25 @@ interface KanbanCardProps {
   isEditing?: boolean
 }
 
-export function KanbanCard({
+export const KanbanCard = memo(function KanbanCard(props: KanbanCardProps) {
+  const { board, openCard } = useContext(CardDetailsContext)
+  const done = props.done ?? isDoneList(board?.lists.find(list => list.cards.some(item => item.id === props.card.id)))
+  return <KanbanCardContent {...props} done={done} boardLabels={board?.labels} openCard={board ? openCard : undefined} />
+})
+
+const KanbanCardContent = memo(function KanbanCardContent({
   card,
   boardId,
   canUpdate = false,
+  done = false,
+  boardLabels,
+  openCard,
   onEditingChange,
   children,
   containerRef,
   containerProps,
   isEditing: externalEditing = false,
-}: KanbanCardProps) {
+}: KanbanCardProps & { boardLabels?: Board['labels']; openCard?: (id: string) => void }) {
   const [isEditing, setIsEditing] = useState(false)
   const [pending, setPending] = useState(false)
   const [actionsOpen, setActionsOpen] = useState(false)
@@ -59,11 +69,11 @@ export function KanbanCard({
   const renameCard = useBoardStore((state) => state.renameCard)
   const fallbackBoardId = useBoardStore(
     (state) =>
-      state.currentBoardId ??
+      boardId ?? state.currentBoardId ??
       state.boards.find((b) => b.lists.some((l) => l.cards.some((c) => c.id === card.id)))?.id ??
       '',
   )
-  const targetBoardId = boardId ?? fallbackBoardId
+  const targetBoardId = fallbackBoardId
 
   const isEditingEffective = isEditing && canUpdate
 
@@ -158,9 +168,8 @@ export function KanbanCard({
     }
   }
 
-  const { board, openCard } = useContext(CardDetailsContext)
   const pointerCanOpen = useRef(true)
-  const done = isDoneList(board?.lists.find(list => list.cards.some(item => item.id === card.id)))
+  const labels = labelsForCard({ labels: boardLabels }, card)
   const overdue = useDueDate(card.dueDate, done)
   return (
     <li
@@ -173,7 +182,7 @@ export function KanbanCard({
       }}
       onClick={event => {
         containerProps?.onClick?.(event)
-        if (board && !isEditingEffective && !externalEditing && pointerCanOpen.current && !event.defaultPrevented && isCardDragOrigin(event.target, event.currentTarget)) {
+        if (openCard && !isEditingEffective && !externalEditing && pointerCanOpen.current && !event.defaultPrevented && isCardDragOrigin(event.target, event.currentTarget)) {
           if (event.target instanceof Element && event.target.closest('[data-card-title]') && canUpdate) {
             cancelDetails()
             detailsTimer.current = setTimeout(() => { detailsTimer.current = null; openCard(card.id) }, 350)
@@ -181,7 +190,7 @@ export function KanbanCard({
         }
       }}
       ref={containerRef}
-      className={`group rounded-lg border p-2 text-sm leading-snug shadow-sm hover:border-slate-500/50 hover:shadow-md transition-all cursor-pointer [overflow-wrap:anywhere] ${containerProps?.className ?? ''}`}
+      className={`group rounded-lg border p-2 text-sm leading-snug shadow-sm hover:border-slate-500/50 hover:shadow-md cursor-pointer [overflow-wrap:anywhere] ${containerProps?.className ?? ''}`}
       style={{
         backgroundColor: 'var(--clr-surface-card)',
         borderColor: 'var(--clr-border)',
@@ -191,9 +200,9 @@ export function KanbanCard({
     >
       <CardCover boardId={targetBoardId} card={card} />
       {/* Labels on top like Trello */}
-      {board && labelsForCard(board, card).length > 0 && (
+      {labels.length > 0 && (
         <div className="mb-1.5 flex flex-wrap gap-1" aria-label="Nhãn trên thẻ">
-          {labelsForCard(board, card).map(label => (
+          {labels.map(label => (
             <LabelBadge key={label.id} label={label} />
           ))}
         </div>
@@ -308,4 +317,4 @@ export function KanbanCard({
 
     </li>
   )
-}
+})

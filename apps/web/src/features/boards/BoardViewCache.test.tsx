@@ -76,7 +76,10 @@ it('reuses a calendar range and refreshes it when shared Board cards change', as
   const board = { id: 'calendar-A', name: 'Lịch thử', workspaceId: 'synthetic', role: 'Member' as const, lists: [] }
   useBoardStore.setState({ boards: [board] })
   render(views(board.id))
-  openTab('Lịch')
+  await act(async () => {
+    openTab('Lịch')
+    await import('./calendar/CalendarView')
+  })
   await screen.findByText('Chưa có lịch')
 
   openTab('Bảng')

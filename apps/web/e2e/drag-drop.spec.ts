@@ -60,22 +60,23 @@ test('PO scenarios: reorder, placeholder/highlight and transfer into an empty Li
   // Existing Board navigation, without rebuilding a special DnD page.
   // A deliberate next click must outlast the pointer sensor's trailing-click
   // suppression, which prevents the drop itself from opening another control.
-  await page.getByRole('button', { name: 'Bảng công việc', exact: true }).click({ delay: 100 })
+  await page.getByRole('button', { name: 'Quay lại bảng công việc', exact: true }).click({ delay: 100 })
   await page.getByRole('button', { name: /Dự án FlowBoard.*Xem bảng/ }).click()
   await expect.poll(() => cards(page, 'doing')).toEqual(['beta', 'delta', 'gamma'])
   await expect(page.getByText('Vị trí thẻ chưa lưu lên máy chủ.', { exact: true })).toHaveCount(0)
 })
 
-test('PBI-013: saved drop order survives F5 from the persisted FE cache', async ({ page, network }) => {
+test('PBI-013: saved drop order survives F5 and catalog refresh', async ({ page, network }) => {
   await start(page, 'beta'); await pointAt(page, 'todo', 'alpha'); await page.mouse.up()
   await expect.poll(() => cards(page, 'todo')).toEqual(['beta', 'alpha', 'gamma'])
   await expect(page.getByText('Đang lưu vị trí…')).toHaveCount(0)
   expect(network.writes).toEqual([`PATCH /api/cards/${cardIds.beta}/move`])
-  // Reload the normal application, then reopen its Board. No List/Card GET
-  // exists in the production contract; this verifies cache hydration only.
+  // Verify the saved move is still present after reading the active catalog again.
   await page.reload()
   await page.getByRole('heading', { name: 'Synthetic Workspace', exact: true }).click()
+  const catalog = page.waitForResponse(r => new URL(r.url()).pathname === '/api/boards/synthetic-board/cards' && r.ok())
   await page.getByRole('button', { name: /Dự án FlowBoard.*Xem bảng/ }).click()
+  await catalog
   await expect.poll(() => cards(page, 'todo')).toEqual(['beta', 'alpha', 'gamma'])
   expect(network.writes).toHaveLength(1)
 })
@@ -105,7 +106,7 @@ test('Escape/outside cancel without move requests; add Card and rename List stil
   await expect(column.getByText('New synthetic card', { exact: true })).toBeVisible()
   await expect(input).toBeFocused()
   await input.press('Escape')
-  await column.getByRole('heading', { name: 'Cần làm', exact: true }).click()
+  await column.getByRole('heading', { name: /^Cần làm\s*\(/ }).click()
   const listInput = column.getByRole('textbox', { name: 'Đổi tên danh sách' })
   await listInput.fill('Renamed synthetic List'); await listInput.press('Enter')
   await expect(column.getByRole('heading', { name: 'Renamed synthetic List' })).toBeVisible()
@@ -186,15 +187,18 @@ test('touch long press on the Card moves it; ordinary swipes still scroll', asyn
   await page.setViewportSize({ width: 1400, height: 300 })
   await page.evaluate(() => window.scrollTo(0, 0))
   await page.locator(`[data-card-id="${cardIds.alpha}"]`).scrollIntoViewIfNeeded()
-  const beforeScroll = await page.evaluate(() => scrollY)
+  const { beforeScroll, direction } = await page.evaluate(() => ({
+    beforeScroll: scrollY,
+    direction: scrollY > 30 ? 1 : -1,
+  }))
   const content = (await page.locator(`[data-card-id="${cardIds.alpha}"]`).boundingBox())!
   const x = content.x + content.width - 30, y = content.y + content.height / 2
   await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
   for (let step = 1; step <= 10; step++) {
-    await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - step * 15 }] })
+    await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + direction * step * 12 }] })
   }
   await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(beforeScroll)
+  await expect.poll(async () => (beforeScroll - await page.evaluate(() => scrollY)) * direction).toBeGreaterThan(0)
   await expect(page.locator('[data-drop-placeholder]')).toHaveCount(0)
   await expect.poll(() => cards(page, 'empty')).toEqual(['alpha'])
 })

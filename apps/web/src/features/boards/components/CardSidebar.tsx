@@ -13,10 +13,11 @@ const actions = [
   { section: 'cover', label: 'Ảnh bìa', icon: Image },
 ] as const
 
-export function CardSidebar({ onFocusSection, coverAnchorRef, coverOpen }: {
+export function CardSidebar({ onFocusSection, coverAnchorRef, coverOpen, coverAvailable }: {
   onFocusSection: (section: CardSection) => void
   coverAnchorRef: Ref<HTMLButtonElement>
   coverOpen: boolean
+  coverAvailable: boolean
 }) {
   return <aside className="card-add-toolbar flex flex-wrap gap-2" aria-label="Thêm vào thẻ">
     {actions.map(({ section, label, icon: Icon, ...action }) =>
@@ -25,6 +26,7 @@ export function CardSidebar({ onFocusSection, coverAnchorRef, coverOpen }: {
         aria-label={'ariaLabel' in action ? action.ariaLabel : label}
         aria-haspopup={section === 'cover' ? 'dialog' : undefined}
         aria-expanded={section === 'cover' ? coverOpen : undefined}
+        disabled={section === 'cover' && !coverAvailable}
         onClick={() => onFocusSection(section)}>
         <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />{label}
       </button>)}

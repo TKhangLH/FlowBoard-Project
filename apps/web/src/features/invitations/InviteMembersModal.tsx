@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { apiSessionRevision, subscribeApiSession } from '../auth/apiSession'
 import { Check, CheckCircle2, ChevronDown, CircleAlert, Copy, Link2, LoaderCircle, Mail, RefreshCw, Send, ShieldCheck, Trash2, X } from 'lucide-react'
 import { ApiError } from '../../api'
 import { Modal } from '../../shared/components/Modal'
@@ -12,11 +13,15 @@ import './invitations.css'
 
 export function InviteMembersButton({ scope, name, role }: { scope: InvitationScope; name: string; role?: string }) {
   const userId = useAuthStore(state => state.user?.id)
-  const [open, setOpen] = useState(false)
+  const session = useSyncExternalStore(subscribeApiSession, apiSessionRevision, apiSessionRevision)
+  const context = JSON.stringify([scope.type, scope.id, userId, session, role])
+  const [openedContext, setOpenedContext] = useState<string | null>(null)
+  const open = openedContext === context
+  if (openedContext !== null && openedContext !== context) setOpenedContext(null)
   const canInvite = scope.type === 'board' ? canBoard(normalizeBoardRole(role), 'member:add') : role === 'Owner' || role === 'Admin' || role === 'OWNER' || role === 'ADMIN'
   return <>
-    <InviteMembersTrigger canInvite={canInvite} compact={scope.type === 'board'} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)} />
-    {open && <InviteMembersModal key={`${scope.type}:${scope.id}:${userId}`} scope={scope} name={name} onClose={() => setOpen(false)} />}
+    <InviteMembersTrigger canInvite={canInvite} compact={scope.type === 'board'} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpenedContext(context)} />
+    {open && <InviteMembersModal key={context} scope={scope} name={name} onClose={() => setOpenedContext(null)} />}
   </>
 }
 

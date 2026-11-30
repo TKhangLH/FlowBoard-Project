@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { ApiError } from '../../../api'
+import { apiSessionRevision } from '../../auth/apiSession'
 import { useAuthStore } from '../../auth/stores/useAuthStore'
 import type { Board, BoardCardItem } from '../types/board.types'
 import {
@@ -28,21 +30,29 @@ interface FeedActivity {
   reload: () => void
 }
 
+function permissionMessage(error: unknown): string {
+  return error instanceof ApiError && (error.status === 401 || error.status === 403)
+    ? commentErrorMessage(error) : ''
+}
+
 export function CardComments({ board, card, activity }: { board: Board; card: BoardCardItem; activity?: FeedActivity }) {
   const currentUserId = useAuthStore(state => state.user?.id ?? null)
   const session = useCardSession()
   if (!currentUserId) return null
-  return <CardCommentsContent key={`${board.id}:${card.id}:${session}`} board={board} cardId={card.id} activity={activity} />
+  return <CardCommentsContent key={`${board.id}:${card.id}:${currentUserId}:${session}`} board={board} cardId={card.id} session={session} activity={activity} />
 }
 
-function CardCommentsContent({ board, cardId, activity }: { board: Board; cardId: string; activity?: FeedActivity }) {
+function CardCommentsContent({ board, cardId, session, activity }: { board: Board; cardId: string; session: number; activity?: FeedActivity }) {
   const currentUser = useAuthStore(state => state.user)
   const currentUserId = currentUser?.id ?? null
-  const writable = Boolean(currentUserId) && canWriteComments(board)
-
+  const [writeDenied, setWriteDenied] = useState('')
   const cache = useBoardViewCache()?.comments
   const read = useCallback((signal: AbortSignal) => commentApi.getCardComments(cardId, signal), [cardId])
   const { data, loading, error, reload, update: setComments } = useCardResource(cache, cardId, read)
+  const denied = writeDenied || permissionMessage(error)
+  const writable = !denied && Boolean(currentUserId) && canWriteComments(board)
+  const writeScope = useMemo(() => ({ role: board.role, denied }), [board.role, denied])
+  const activeWriteScope = useRef(writeScope)
   const comments = data ?? []
   const loadError = error ? commentErrorMessage(error) : ''
   const feed = [
@@ -67,17 +77,36 @@ function CardCommentsContent({ board, cardId, activity }: { board: Board; cardId
   const mutatingCommentRef = useRef<Record<string, boolean>>({})
 
   const mountedRef = useRef(true)
-  const activeCardIdRef = useRef(cardId)
-  useEffect(() => {
+  const sectionRef = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
     mountedRef.current = true
-    activeCardIdRef.current = cardId
     return () => { mountedRef.current = false }
-  }, [cardId])
+  }, [])
 
-  const isCurrentCard = useCallback(
-    (targetCardId: string) => mountedRef.current && activeCardIdRef.current === targetCardId,
-    [],
-  )
+  const resetWriting = useCallback(() => {
+    setNewContentDraft(emptyMentionDraft())
+    setComposerExpanded(false)
+    setCreateError('')
+    setEditDrafts({}); setEditErrors({}); setDeleteErrors({})
+    setEditingCommentId(null); setConfirmDeleteId(null)
+    creatingRef.current = false; setCreating(false)
+    mutatingCommentRef.current = {}; setMutatingCommentIds({})
+  }, [])
+
+  useLayoutEffect(() => {
+    if (activeWriteScope.current === writeScope) return
+    activeWriteScope.current = writeScope
+    resetWriting()
+  }, [writeScope, resetWriting])
+
+  const handlePermissionError = (error: unknown) => {
+    const message = permissionMessage(error)
+    if (!message) return
+    activeWriteScope.current = { role: undefined, denied: message }
+    setWriteDenied(message)
+  }
+
+  const isCurrentWrite = () => mountedRef.current && session === apiSessionRevision() && activeWriteScope.current === writeScope
 
   const targetCommentId = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('commentId')
   const hasTargetComment = !!targetCommentId && comments.some(comment => comment.id === targetCommentId)
@@ -87,7 +116,7 @@ function CardCommentsContent({ board, cardId, activity }: { board: Board; cardId
     let clearHighlight: ReturnType<typeof setTimeout> | undefined
     const highlightClasses = ['ring-2', 'ring-indigo-500', 'bg-indigo-500/10']
     const scroll = setTimeout(() => {
-      highlighted = [...document.querySelectorAll<HTMLElement>('[data-comment-id]')]
+      highlighted = Array.from(sectionRef.current?.querySelectorAll<HTMLElement>('[data-comment-id]') ?? [])
         .find(element => element.dataset.commentId === targetCommentId)
       highlighted?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
       highlighted?.classList.add(...highlightClasses)
@@ -101,29 +130,29 @@ function CardCommentsContent({ board, cardId, activity }: { board: Board; cardId
   }, [hasTargetComment, targetCommentId])
 
   const handleCreateComment = async () => {
-    if (!writable || loading || loadError || creatingRef.current) return
+    if (!isCurrentWrite() || !writable || loading || loadError || creatingRef.current) return
     const parsed = commentContentSchema.safeParse(newContentDraft.content)
     if (!parsed.success) {
       setCreateError(parsed.error.issues[0]?.message ?? 'Nội dung bình luận không hợp lệ.')
       return
     }
 
-    const requestCardId = cardId
     creatingRef.current = true
     setCreating(true)
     setCreateError('')
 
     try {
-      const created = await commentApi.createComment(requestCardId, newContentDraft.content, newContentDraft.mentions)
+      const created = await commentApi.createComment(cardId, newContentDraft.content, newContentDraft.mentions)
+      if (!isCurrentWrite()) return
       setComments(prev => [...prev, created])
-      if (!isCurrentCard(requestCardId)) return
       setNewContentDraft(emptyMentionDraft())
       setComposerExpanded(false)
     } catch (error) {
-      if (!isCurrentCard(requestCardId)) return
+      if (!isCurrentWrite()) return
       setCreateError(commentErrorMessage(error))
+      handlePermissionError(error)
     } finally {
-      if (isCurrentCard(requestCardId)) {
+      if (isCurrentWrite()) {
         creatingRef.current = false
         setCreating(false)
       }
@@ -131,7 +160,7 @@ function CardCommentsContent({ board, cardId, activity }: { board: Board; cardId
   }
 
   const handleStartEdit = (comment: CardCommentDto) => {
-    if (!canManageOwnComment(board, comment, currentUserId) || mutatingCommentRef.current[comment.id]) {
+    if (!isCurrentWrite() || !writable || !canManageOwnComment(board, comment, currentUserId) || mutatingCommentRef.current[comment.id]) {
       return
     }
     setConfirmDeleteId(prev => (prev === comment.id ? null : prev))
@@ -148,7 +177,7 @@ function CardCommentsContent({ board, cardId, activity }: { board: Board; cardId
   }
 
   const handleSaveEdit = async (comment: CardCommentDto) => {
-    if (!canManageOwnComment(board, comment, currentUserId) || mutatingCommentRef.current[comment.id]) {
+    if (!isCurrentWrite() || !writable || !canManageOwnComment(board, comment, currentUserId) || mutatingCommentRef.current[comment.id]) {
       return
     }
     const rawDraft = editDrafts[comment.id] ?? emptyMentionDraft()
@@ -161,24 +190,24 @@ function CardCommentsContent({ board, cardId, activity }: { board: Board; cardId
       return
     }
 
-    const requestCardId = cardId
     mutatingCommentRef.current[comment.id] = true
     setMutatingCommentIds(prev => ({ ...prev, [comment.id]: 'edit' }))
     setEditErrors(prev => ({ ...prev, [comment.id]: '' }))
 
     try {
       const updated = await commentApi.updateComment(comment.id, rawDraft.content, rawDraft.mentions)
+      if (!isCurrentWrite()) return
       setComments(prev => prev.map(item => (item.id === comment.id ? updated : item)))
-      if (!isCurrentCard(requestCardId)) return
       setEditingCommentId(prev => (prev === comment.id ? null : prev))
     } catch (error) {
-      if (!isCurrentCard(requestCardId)) return
+      if (!isCurrentWrite()) return
       setEditErrors(prev => ({
         ...prev,
         [comment.id]: commentErrorMessage(error),
       }))
+      handlePermissionError(error)
     } finally {
-      if (isCurrentCard(requestCardId)) {
+      if (isCurrentWrite()) {
         mutatingCommentRef.current[comment.id] = false
         setMutatingCommentIds(prev => ({ ...prev, [comment.id]: undefined }))
       }
@@ -186,7 +215,7 @@ function CardCommentsContent({ board, cardId, activity }: { board: Board; cardId
   }
 
   const handleRequestDelete = (comment: CardCommentDto) => {
-    if (!canManageOwnComment(board, comment, currentUserId) || mutatingCommentRef.current[comment.id]) {
+    if (!isCurrentWrite() || !writable || !canManageOwnComment(board, comment, currentUserId) || mutatingCommentRef.current[comment.id]) {
       return
     }
     setEditingCommentId(prev => (prev === comment.id ? null : prev))
@@ -202,27 +231,27 @@ function CardCommentsContent({ board, cardId, activity }: { board: Board; cardId
   }
 
   const handleConfirmDelete = async (comment: CardCommentDto) => {
-    if (!canManageOwnComment(board, comment, currentUserId) || mutatingCommentRef.current[comment.id]) {
+    if (!isCurrentWrite() || !writable || !canManageOwnComment(board, comment, currentUserId) || mutatingCommentRef.current[comment.id]) {
       return
     }
-    const requestCardId = cardId
     mutatingCommentRef.current[comment.id] = true
     setMutatingCommentIds(prev => ({ ...prev, [comment.id]: 'delete' }))
     setDeleteErrors(prev => ({ ...prev, [comment.id]: '' }))
 
     try {
       await commentApi.deleteComment(comment.id)
+      if (!isCurrentWrite()) return
       setComments(prev => prev.filter(item => item.id !== comment.id))
-      if (!isCurrentCard(requestCardId)) return
       setConfirmDeleteId(prev => (prev === comment.id ? null : prev))
     } catch (error) {
-      if (!isCurrentCard(requestCardId)) return
+      if (!isCurrentWrite()) return
       setDeleteErrors(prev => ({
         ...prev,
         [comment.id]: commentErrorMessage(error),
       }))
+      handlePermissionError(error)
     } finally {
-      if (isCurrentCard(requestCardId)) {
+      if (isCurrentWrite()) {
         mutatingCommentRef.current[comment.id] = false
         setMutatingCommentIds(prev => ({ ...prev, [comment.id]: undefined }))
       }
@@ -231,10 +260,12 @@ function CardCommentsContent({ board, cardId, activity }: { board: Board; cardId
 
   return (
     <section
+      ref={sectionRef}
       aria-label="Bình luận của thẻ"
       className="card-comments-panel"
       style={{ borderColor: 'var(--clr-border-subtle)' }}
     >
+      {denied && !loadError && <p role="alert" className="text-sm text-rose-400">{denied}</p>}
       {writable && (
         <form
           noValidate
@@ -316,7 +347,7 @@ function CardCommentsContent({ board, cardId, activity }: { board: Board; cardId
           {feed.map(entry => {
             if (entry.kind === 'activity') return <ActivityEntry key={`activity:${entry.item.id}`} activity={entry.item} />
             const { comment } = entry
-            const canManage = canManageOwnComment(board, comment, currentUserId)
+            const canManage = writable && canManageOwnComment(board, comment, currentUserId)
             const isEditing = canManage && editingCommentId === comment.id
             const isConfirmingDelete = canManage && confirmDeleteId === comment.id
             const mutatingMode = mutatingCommentIds[comment.id]
