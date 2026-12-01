@@ -74,7 +74,7 @@ Dùng board/card và tài khoản **test** bạn đang kiểm tra; không đưa 
 
 ## Giới hạn vận hành
 
-Bản đầu chạy trong **một tiến trình BE**. Mỗi `buildApp` có hub riêng; nhiều instance cần kênh pub/sub dùng chung để chuyển event giữa các instance. Không thêm Redis, migration hay FE ở đây. Event là thông báo best effort, không có outbox: process chết giữa commit và publish có thể mất event, được khôi phục dữ liệu bằng refetch/reconnect.
+Phần này mô tả thiết kế SSE của PBI-029. Luồng giao diện hiện tại dùng WebSocket. API khi khởi động đăng ký PostgreSQL LISTEN/NOTIFY để chuyển tiếp sự kiện WebSocket giữa các tiến trình. Xem [WebSocket hiện hành](pbi-031-websocket-fe-handoff.md) và [cấu hình môi trường](environments.md).
 
 Mỗi kết nối có tối đa 32 event chờ kiểm tra quyền, một kiểm tra đang chạy và buffer stream 16 KiB (ngoài buffer HTTP hữu hạn của Node). Queue đầy hoặc backpressure sẽ ngắt client để reconnect/refetch. Listener, timer, stream được dọn khi client ngắt hoặc server `preClose`.
 

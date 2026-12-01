@@ -35,7 +35,7 @@ Feature: Đồng bộ thay đổi Realtime giữa các trình duyệt (Websocket
     Given Một người dùng cố gắng kết nối WebSocket đến hệ thống
     When Người dùng gửi yêu cầu kết nối WebSocket với token xác thực
     Then Hệ thống WebSocket gateway xác thực token thành công
-    And Người dùng được kết nối vào room WebSocket tương ứng với các Board mà người dùng là thành viên
+    And Khi người dùng tham gia phòng bảng, máy chủ kiểm tra quyền đọc của bảng đó
 
   Scenario: Client tự động kết nối lại khi mất kết nối WebSocket
     Given Người dùng đang xem Board "Dự án FlowBoard" và đã kết nối WebSocket thành công
@@ -61,23 +61,10 @@ Feature: Đồng bộ thay đổi Realtime giữa các trình duyệt (Websocket
     When "User A" đổi tên danh sách "Cần làm" thành "Việc chờ xử lý"
     Then Tên danh sách đổi thành "Việc chờ xử lý" ngay lập tức trên trình duyệt của "User B"
 
-  Scenario: Di chuyển vị trí danh sách hiển thị realtime cho tất cả người dùng trong Board
-    Given Người dùng "User A" và "User B" đang xem Board "Dự án FlowBoard" trên các trình duyệt khác nhau
-    When "User A" kéo đổi vị trí danh sách "Cần làm" sang sau danh sách "Đang thực hiện"
-    Then Thứ tự danh sách được cập nhật ngay lập tức trên trình duyệt của "User B"
-
   Scenario: Xóa danh sách hiển thị realtime cho tất cả người dùng trong Board
     Given Người dùng "User A" và "User B" đang xem Board "Dự án FlowBoard" trên các trình duyệt khác nhau
     When "User A" xóa danh sách "Đã hoàn thành"
     Then Danh sách "Đã hoàn thành" biến mất ngay lập tức khỏi Board trên trình duyệt của "User B"
-
-  Scenario: Xử lý xung đột khi hai người cùng kéo một thẻ cùng một thời điểm
-    Given Người dùng "User A" và "User B" cùng mở Board "Dự án FlowBoard" trên hai trình duyệt
-    And Thẻ "Thiết kế UI đăng nhập" đang ở danh sách "Cần làm"
-    When "User A" kéo thẻ sang danh sách "Đang thực hiện"
-    And Cùng thời điểm đó "User B" kéo thẻ đó sang danh sách "Đã hoàn thành"
-    Then Hệ thống ghi nhận trạng thái cuối cùng được máy chủ xác nhận
-    And Vị trí thẻ trên cả hai trình duyệt của "User A" và "User B" được đồng bộ về cùng một trạng thái thống nhất
 
   Scenario: Người dùng thao tác không bị nhận lại sự kiện của chính mình (Sender Exclusion)
     Given Người dùng "User A" đang thao tác trên Board "Dự án FlowBoard"
@@ -88,7 +75,7 @@ Feature: Đồng bộ thay đổi Realtime giữa các trình duyệt (Websocket
     Given Một kết nối WebSocket gửi kèm token không hợp lệ hoặc đã hết hạn
     When Kết nối gửi yêu cầu bắt tay (handshake) đến WebSocket gateway
     Then Hệ thống từ chối yêu cầu kết nối
-    And Kết nối WebSocket bị đóng với mã lỗi xác thực
+    And Máy chủ trả HTTP 401 trước khi nâng cấp kết nối
 
   Scenario: Người dùng không nhận được sự kiện từ Board mà mình không có quyền truy cập
     Given Người dùng "User C" không phải là thành viên của Board "Dự án FlowBoard"
@@ -108,3 +95,45 @@ Feature: Đồng bộ thay đổi Realtime giữa các trình duyệt (Websocket
     Then Trình duyệt của "User B" tự động lấy lại trạng thái mới nhất từ hệ thống
     And Thẻ "Viết tài liệu API" hiển thị đầy đủ trên màn hình của "User B"
 
+
+  Scenario: Tạo thẻ có hạn chót từ Lịch và đồng bộ sang Kanban
+    Given A có quyền tạo thẻ và đang mở Lịch
+    And B đang mở Kanban của cùng bảng
+    When A tạo một thẻ với danh sách đích và hạn chót
+    Then B thấy đúng một thẻ mới trong danh sách đích với hạn chót đã lưu
+    And Lịch hiển thị thẻ tại ngày tương ứng
+
+  Scenario: Lưu trữ và khôi phục thẻ từ một phiên khác
+    Given A và B đang mở cùng bảng
+    When A lưu trữ một thẻ
+    Then B thấy thẻ rời danh sách đang hoạt động và xuất hiện trong kho lưu trữ
+    When A khôi phục thẻ
+    Then B thấy thẻ trở lại danh sách đang hoạt động
+
+  Scenario: Ảnh đại diện người phụ trách cập nhật khi đổi hoặc gỡ ảnh
+    Given A được gán vào một thẻ mà B đang xem
+    When A lưu ảnh đại diện mới
+    Then B thấy ảnh mới trên thẻ
+    When A gỡ ảnh đại diện
+    Then B thấy ký hiệu tên thay cho ảnh trên cùng thẻ
+
+  Scenario: Đồng bộ sự kiện giữa hai tiến trình API
+    Given A và B đã vào cùng phòng bảng trên hai tiến trình API đang lắng nghe cùng PostgreSQL
+    When A tạo một thẻ
+    Then B nhận sự kiện tạo thẻ và thấy thẻ xuất hiện một lần
+
+  Scenario: Sao chép thẻ vào bảng đang được một phiên khác mở
+    Given A có quyền đọc thẻ nguồn và tạo thẻ trên bảng đích
+    And B đang mở bảng đích
+    When A sao chép thẻ vào giữa hai thẻ đã có
+    Then B thấy đúng một bản sao có ID riêng tại vị trí đã chọn
+    And Thẻ nguồn vẫn nằm ở vị trí cũ
+
+  Scenario: Cập nhật trạng thái thông báo trên các phiên của người nhận
+    Given B mở hai phiên của cùng một tài khoản
+    And C đang đăng nhập bằng một tài khoản khác
+    When A gán B làm người phụ trách thẻ
+    Then Hai phiên của B nhận thông báo mới
+    And C không nhận thông báo dành cho B
+    When B xóa thông báo ở một phiên
+    Then Phiên còn lại cập nhật danh sách và số thông báo chưa đọc

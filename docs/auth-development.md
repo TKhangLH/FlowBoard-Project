@@ -81,7 +81,7 @@ Không dọn hàng đang khóa, mới hoạt động hoặc đúng biên TTL. Kh
 
 ## Tích hợp FE và PBI-007
 
-FE gửi `credentials: 'include'` cho login/refresh/logout, Content-Type JSON cho login; trình duyệt gửi Origin đúng allowlist. Client dòng lệnh cũng phải gửi Origin tường minh. Access Token giữ trong bộ nhớ và gửi `Authorization: Bearer <access-token>` cho API nghiệp vụ. Refresh Token chỉ qua Set-Cookie HttpOnly, không JSON/localStorage. Chỉ gọi refresh single-flight; replay cookie cũ thu hồi toàn family, kể cả trường hợp hai request cùng lúc. Cần lead review hành vi retry khi response rotation bị mất.
+FE gửi `credentials: 'include'` cho login/refresh/logout, Content-Type JSON cho login; trình duyệt gửi Origin đúng allowlist. Client dòng lệnh cũng phải gửi Origin tường minh. Web lưu Access Token qua auth store với bộ nhớ trình duyệt và gửi `Authorization: Bearer <access-token>` cho API nghiệp vụ. Refresh Token chỉ qua Set-Cookie HttpOnly, không JSON/localStorage. Chỉ gọi refresh single-flight; replay cookie cũ thu hồi toàn family, kể cả trường hợp hai request cùng lúc. Cần lead review hành vi retry khi response rotation bị mất.
 
 CORS cho phép GET/HEAD/POST/PUT/PATCH/DELETE/OPTIONS để các module CRUD tích hợp trên cùng API; expose `Retry-After` để FE đọc header của response 429. Origin allowlist và credentials giữ nguyên. Request bị khóa được kiểm tra trước khi gọi Argon2id, kể cả khi không có user; các request không bị khóa vẫn chạy dummy verify nếu thiếu user/hash.
 

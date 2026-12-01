@@ -4,8 +4,6 @@ import type { LabelDto, LabelRecord, LabelRepository } from './label.contracts.j
 import {
   createLabelSchema,
   updateLabelSchema,
-  type CreateLabelInput,
-  type UpdateLabelInput,
 } from './label.schema.js';
 
 export type LabelErrorCode =
