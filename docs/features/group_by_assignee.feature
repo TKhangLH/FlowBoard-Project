@@ -1,3 +1,5 @@
+# Các kịch bản giao diện dưới đây là đề xuất. API danh sách thẻ đã hỗ trợ groupBy=assignee.
+@planned
 Feature: Gom nhóm thẻ theo Thành viên phụ trách
   Để xem công việc của từng thành viên
   Với tư cách là người quản lý hoặc thành viên nhóm

@@ -8,12 +8,12 @@ Tài liệu bàn giao WebSocket Gateway Backend cho phần Client + Zustand stor
 
 Lấy từ biến `VITE_API_URL` (đổi `https://` → `wss://`, `http://` → `ws://`):
 
-### Cách 1 (Khuyên dùng khi mở 1 Board): Tự động join phòng ngay khi kết nối
+### Kết nối trực tiếp vào một phòng bảng
 ```text
 wss://<API_HOST>/ws/boards/<boardId>?token=<accessToken>&clientId=<tabClientId>
 ```
 
-### Cách 2 (Kết nối 1 lần, đổi phòng động):
+### Kết nối dùng chung của giao diện
 ```text
 wss://<API_HOST>/ws?token=<accessToken>&clientId=<tabClientId>
 ```
@@ -100,3 +100,14 @@ Mọi sự kiện nghiệp vụ đều có chung cấu trúc:
 | **Comment** | `comment:deleted` | `{ commentId, cardId }` |
 | **Member** | `member:role_updated` | `{ userId, role }` |
 | **Member** | `member:removed` | `{ userId, reason? }` *(socket của user bị xóa sẽ bị đẩy khỏi room / đóng code `4403`)* |
+| **Member** | `member:avatar_changed` | `{ userId }` để các tab cùng bảng đọc lại ảnh người phụ trách |
+| **Board** | `board:details_changed` | `{ resource, cardId? }` cho nhãn, phân công, checklist, tệp và bìa |
+| **Board** | `board:archived`, `board:restored`, `board:deleted` | Sự kiện vòng đời bảng |
+
+## Sự kiện theo tài khoản và danh mục
+
+- `notification:new`, `notification:read`, `notification:read_all`, `notification:deleted` và `notification:changed` chỉ gửi tới người nhận thông báo.
+- `view:changed` yêu cầu tải lại cấu hình cá nhân của bảng trên các phiên cùng tài khoản.
+- `catalog:changed` báo các kết nối đã xác thực tải lại danh mục Workspace, bảng hoặc thành viên đang mở. Tín hiệu này chỉ mang loại sự kiện, còn API đọc áp dụng quyền của từng người.
+
+Gateway giữ kết nối và phòng trong từng tiến trình. Bản chạy API dùng PostgreSQL `LISTEN/NOTIFY` để chuyển tiếp giữa các tiến trình. Khi trình lắng nghe kết nối lại, mã đóng `1012` yêu cầu trình duyệt kết nối lại và đọc trạng thái mới. Các sự kiện WebSocket không được lưu để phát lại. Xem [cấu hình kết nối PostgreSQL](environments.md).

@@ -1,3 +1,5 @@
+# Đề xuất gom nhóm theo hạn chót. Bản hiện tại hỗ trợ lọc theo hạn chót và gom nhóm theo danh sách.
+@planned
 Feature: Gom nhóm thẻ theo Hạn chót
   Để theo dõi tiến độ công việc theo thời gian
   Với tư cách là người quản lý hoặc thành viên nhóm

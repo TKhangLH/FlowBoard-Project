@@ -31,12 +31,9 @@ Feature: Markdown cho Mô tả thẻ
     Given Người dùng đang xem chi tiết thẻ "Phát triển tính năng X"
     When Người dùng nhập nội dung Markdown bao gồm:
       | Thành phần Markdown         | Ví dụ                                     |
-      |-----------------------------|-------------------------------------------|
       | Link                        | `[Google](https://www.google.com)`        |
       | Checkbox                    | `- [x] Hoàn thành task`                   |
-      | Bảng                        | `| Header 1 | Header 2 |
-|---|---|
-| Cell 1 | Cell 2 |` |
+      | Bảng | \| Header 1 \| Header 2 \|\n\|---\|---\|\n\| Cell 1 \| Cell 2 \| |
     Then Các thành phần đó được hiển thị đúng định dạng trong chế độ xem trước
     And Link "Google" mở ra trang Google trong một tab mới, có `rel="noopener noreferrer"`
     And Checkbox hiển thị đúng trạng thái

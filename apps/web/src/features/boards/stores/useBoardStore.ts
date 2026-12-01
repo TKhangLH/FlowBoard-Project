@@ -8,7 +8,6 @@ import type {
   CardDeletedPayload,
   ListCreatedPayload,
   ListUpdatedPayload,
-  ListMovedPayload,
   ListDeletedPayload,
 } from '../types/websocket.types'
 import { MOCK_BOARDS } from '../data/mockBoards'
@@ -117,7 +116,6 @@ export interface BoardState {
   handleRemoteCardDelete: (payload: CardDeletedPayload) => void
   handleRemoteListCreate: (payload: ListCreatedPayload) => void
   handleRemoteListUpdate: (payload: ListUpdatedPayload) => void
-  handleRemoteListMove: (payload: ListMovedPayload) => void
   handleRemoteListDelete: (payload: ListDeletedPayload) => void
 }
 
@@ -1133,29 +1131,6 @@ export const useBoardStore = create<BoardState>()(
                         : { ...list, ...(updatedTitle ? { title: updatedTitle } : {}) }
                     }),
                   }
-            ),
-          }
-        })
-      },
-
-      handleRemoteListMove: (payload: ListMovedPayload) => {
-        set((state) => {
-          const board = state.boards.find(
-            (b) => b.id.toLowerCase() === (payload.boardId ?? state.currentBoardId)?.toLowerCase()
-          )
-          if (!board) return state
-
-          const targetList = board.lists.find((l) => l.id === payload.listId)
-          if (!targetList) return state
-
-          const remaining = board.lists.filter((l) => l.id !== payload.listId)
-          const nextLists = [...remaining]
-          const insertIdx = Math.max(0, Math.min(payload.newPosition ?? 0, nextLists.length))
-          nextLists.splice(insertIdx, 0, targetList)
-
-          return {
-            boards: state.boards.map((b) =>
-              b.id !== board.id ? b : { ...b, lists: nextLists }
             ),
           }
         })

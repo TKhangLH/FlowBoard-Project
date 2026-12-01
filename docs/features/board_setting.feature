@@ -1,3 +1,5 @@
+# Đề xuất màn hình cài đặt bảng. Bản hiện tại có quản lý thành viên, lời mời và lưu trữ bảng.
+@planned
 Feature: Cài đặt Board (Board Settings)
   Để quản lý các tùy chọn cấu hình cho một Board
   Với tư cách là một Admin của Board

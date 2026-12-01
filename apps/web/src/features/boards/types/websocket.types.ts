@@ -12,7 +12,6 @@ export type WsEventType =
   | 'list:updated'
   | 'list:archived'
   | 'list:restored'
-  | 'list:moved'
   | 'list:deleted'
   | 'comment:created'
   | 'comment:updated'
@@ -61,12 +60,6 @@ export interface ListUpdatedPayload {
   list?: BoardList
   listId?: string
   title?: string
-}
-
-export interface ListMovedPayload {
-  boardId?: string
-  listId?: string
-  newPosition?: number
 }
 
 export interface ListDeletedPayload {

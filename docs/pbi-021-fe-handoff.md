@@ -1,5 +1,7 @@
 # PBI-021 (#51) — FE tùy chỉnh cột Table View
 
+> Bản bàn giao lịch sử của PBI-021. Xem [hợp đồng cột hiện tại](pbi-021-table-view-preferences.md) và [mã Table View](../apps/web/src/features/boards/table/README.md).
+
 Triển khai trên `feature/PBI-021-customize-table-columns-fe`. Đối chiếu
 `AGENTS.md`, `docs/features/table_view_customize_columns.feature` và contract đọc
 bằng `git --no-pager show FETCH_HEAD:docs/pbi-021-table-view-preferences.md`.

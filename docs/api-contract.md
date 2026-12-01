@@ -1,10 +1,6 @@
-# Hợp đồng API FlowBoard v1
+# Hợp đồng API FlowBoard
 
-Trạng thái: hợp đồng HTTP chuẩn, khớp với triển khai tại ngày 2026-11-04.
-Tài liệu mô tả các route và định dạng truyền nhận dữ liệu được đăng ký bởi
-`apps/api/index.ts`; điều này không có nghĩa migration cơ sở dữ liệu chưa áp
-dụng đã được triển khai. Các tài liệu bàn giao PBI cũ chỉ ghi lại từng giai
-đoạn, không phải hợp đồng API thay thế.
+Các tuyến bên dưới được đối chiếu với mã API. Xem [môi trường](environments.md) để đối chiếu cấu hình triển khai và migration.
 
 ## Quy ước hợp đồng
 
@@ -37,20 +33,23 @@ dụng đã được triển khai. Các tài liệu bàn giao PBI cũ chỉ ghi 
 
 ## Xác thực
 
-Tất cả route Auth dùng `/api/auth`, yêu cầu `Origin` nằm trong danh sách cho phép và
-trả `Cache-Control: no-store`. Refresh token được lưu trong cookie HttpOnly;
-không gửi token này trong JSON hoặc để lộ cho mã giao diện.
+Các thao tác đăng nhập, đăng ký, làm mới phiên và đăng xuất dùng `/api/auth`,
+yêu cầu `Origin` nằm trong danh sách cho phép và trả `Cache-Control: no-store`.
+Refresh token được gửi qua cookie HttpOnly. Endpoint GET cấu hình Google chỉ
+trả Client ID công khai của môi trường.
 
 | Phương thức và đường dẫn | Yêu cầu | Phản hồi thành công |
 |---|---|---|
 | `POST /api/auth/login` | JSON `{ "email": string, "password": string }` | `200 { "data": { "user": { "id", "email", "name", "isEmailVerified" }, "accessToken": string } }`; đồng thời đặt refresh cookie |
+| `POST /api/auth/register` | JSON với tên, email, mật khẩu và xác nhận mật khẩu | `201` với tài khoản và access token, đồng thời đặt refresh cookie |
+| `GET /api/auth/google/config` | Không có phần thân | `200 { "data": { "clientId": string \| null } }` |
+| `POST /api/auth/google` | JSON `{ "credential": string }` chứa Google ID token | `200` với tài khoản và access token, đồng thời đặt refresh cookie khi Google được cấu hình |
 | `POST /api/auth/refresh` | Refresh cookie; không gửi token JSON | `200 { "data": { "accessToken": string } }`; xoay vòng refresh cookie |
 | `POST /api/auth/logout` | Cookie refresh; không có phần thân | `200 { "data": null, "message": string }`; xóa cookie refresh |
 
 Đăng nhập từ chối các trường trong phần thân không được khai báo. Lỗi trả
 envelope chuẩn; đăng nhập bị khóa trả `429` kèm `Retry-After`. Refresh bị từ chối
-trả `401` và xóa cookie. Đăng ký, đăng nhập Google, đặt lại mật khẩu
-và xác minh email hiện chưa được triển khai thành API route.
+trả `401` và xóa cookie. Các luồng bổ sung được mô tả trong [đăng nhập Google](google-sign-in.md), [đặt lại mật khẩu](pbi-042-password-reset-be.md) và [xác minh email](pbi-044-email-verification-fe-handoff.md).
 
 ## Workspace và thành viên Workspace
 
@@ -58,12 +57,12 @@ Các vai trò Workspace là `OWNER`, `ADMIN` và `MEMBER`.
 
 | Phương thức và đường dẫn | Yêu cầu | Phản hồi thành công |
 |---|---|---|
-| `GET /api/workspaces` | Không có phần thân | `200 { "data": WorkspaceWithMembership[], "message"?: string }` |
+| `GET /api/workspaces` | Không có phần thân | `200 { "data": { memberWorkspaces: WorkspaceWithMembership[], guestWorkspaces: GuestWorkspace[] }, "message"?: string }` |
 | `POST /api/workspaces` | `{ "name": string, "slug": string, "description"?: string }` | `201 { "data": Workspace, "message"?: string }` |
 | `GET /api/workspaces/:id` | Không có phần thân | `200 { "data": WorkspaceWithRole, "message"?: string }` |
 | `PATCH /api/workspaces/:id` | `name`, `description` tùy chọn | `200 { "data": Workspace, "message"?: string }` |
 | `DELETE /api/workspaces/:id` | Không có phần thân | `200 { "data": null, "message": string }` |
-| `GET /api/workspaces/:id/members` | Không có phần thân | `200 { "data": WorkspaceMember[], "message"?: string }` |
+| `GET /api/workspaces/:id/members` | Không có phần thân | `200 { "data": { members: WorkspaceMember[], guests: Guest[] }, "message"?: string }` |
 | `POST /api/workspaces/:id/members` | `{ "userId": UUID, "role"?: WorkspaceRole }` | `201 { "data": null, "message": string }` |
 | `PATCH /api/workspaces/:id/members/:userId` | `{ "role": WorkspaceRole }` | `200 { "data": null, "message": string }` |
 | `DELETE /api/workspaces/:id/members/:userId` | Không có phần thân | `200 { "data": null, "message": string }` |
@@ -82,15 +81,16 @@ Các vai trò Board là `Admin`, `Member` và `Observer`.
 |---|---|---|
 | `POST /api/workspaces/:workspaceId/boards` | `{ "name": string, "description"?: string }` | `201 { "data": BoardWithRole, "message"?: string }` |
 | `GET /api/workspaces/:workspaceId/boards` | Không có phần thân | `200 { "data": BoardWithRole[], "message"?: string }` |
-| `GET /api/boards/:boardId` | Không có phần thân | `200 { "data": { "id": UUID, "name": string } }` |
-| `DELETE /api/boards/:boardId` | Không có phần thân | `200 { "data": { "id": UUID } }` |
+| `GET /api/boards/:boardId` | Không có phần thân | `200 { "data": BoardWithRole }` |
+| `PATCH /api/boards/:boardId/archive` hoặc `/restore` | Không có phần thân | `200` với dữ liệu bảng và thông tin hoạt động |
+| `DELETE /api/boards/:boardId` | Không có phần thân | `200` với ID bảng, cờ `deleted` và thông tin hoạt động |
 | `POST /api/boards/:boardId/members` | `{ "userId": UUID, "role"?: BoardRole }` | `201 { "data": BoardMember }` |
 | `PATCH /api/boards/:boardId/members/:userId` | `{ "role": BoardRole }` | `200 { "data": BoardMember }` |
 | `DELETE /api/boards/:boardId/members/:userId` | Không có phần thân | `200 { "data": BoardMember }` |
 
 Tạo Board yêu cầu người dùng là thành viên Workspace và gán người tạo vai trò
 `Admin`. Route đọc Board chỉ trả metadata Board, **không** trả Lists hoặc Cards.
-Hợp đồng hiện không có điểm cuối API trong môi trường production để đọc danh sách List/Card.
+Đọc danh sách và thẻ qua [API danh sách thẻ](pbi-020-card-list-api.md), với tùy chọn gom theo danh sách để lấy danh mục cột.
 
 ## List
 
@@ -140,8 +140,8 @@ cần xem khóa là giá trị không cần diễn giải, ngoại trừ khi g�
 
 | Phương thức và đường dẫn | Yêu cầu | Phản hồi thành công |
 |---|---|---|
-| `POST /api/boards/:boardId/lists/:listId/cards` | `{ "title": string }` | `201 { "data": CardDto }` |
-| `PATCH /api/cards/:id` | `{ "title": string }` | `200 { "data": CardDto }` |
+| `POST /api/boards/:boardId/lists/:listId/cards` | `{ "title": string, "dueDate"?: string }` (hạn chót ISO-8601 có múi giờ) | `201 { "data": CardDto }` |
+| `PATCH /api/cards/:id` | `{ "title": string }` hoặc `{ "description": string }` | `200 { "data": CardDto }` |
 | `PATCH /api/cards/:id/move` | `{ "targetListId"?: UUID, "listId"?: UUID, "position"?: string \| null, "prevKey"?: string \| null, "nextKey"?: string \| null }` | `200 { "data": CardDto }` |
 | `PATCH /api/cards/:id/due-date` | `{ "dueDate": string \| null }` (chuỗi ISO-8601 ngày giờ UTC hoặc null để xóa hạn chót) | `200 { "data": CardDto }` |
 
@@ -154,7 +154,7 @@ trúc; tham số truy vấn bị từ chối. Di chuyển yêu cầu `targetList
 `listId` kiểu cũ. Nếu gửi `position`, API dùng trực tiếp khóa hợp lệ đó; nếu
 không, `prevKey`/`nextKey` được chuyển cho bộ cấp khóa phân số. List đích phải
 thuộc cùng Board với Card hiện tại; di chuyển sang Board khác trả
-`400 CROSS_BOARD_MOVE`. Xóa Card không phải route dùng trong production.
+`400 CROSS_BOARD_MOVE`. Có thể lưu trữ hoặc khôi phục qua `PATCH /api/cards/:id/archive` hoặc `PATCH /api/cards/:id/restore`. `DELETE /api/cards/:id` xóa vĩnh viễn thẻ đã lưu trữ nếu người gọi có quyền.
 Đổi tên thẻ nhanh (`PATCH /api/cards/:id`) phục vụ tính năng Inline Edit (PBI-023).
 Phần thân yêu cầu `{ "title": string }` (tối đa 255 ký tự sau khi trim). Các quy tắc
 xác thực: nếu `title` để trống (`""`), API trả về `400 VALIDATION_ERROR` kèm thông báo
@@ -243,41 +243,8 @@ Người dùng không thuộc Board bị từ chối với `403 FORBIDDEN`. Th�
 | `404` | `CARD_NOT_FOUND`, `BOARD_NOT_FOUND` |
 | `500` | `INTERNAL_ERROR` |
 
-## Tuyến chỉ dùng trong kiểm thử và các API chưa thuộc hợp đồng
+## Khác biệt giữa tuyến sản phẩm và tuyến kiểm thử
 
-`authorization/memberApi.ts` có các thao tác List/Card tùy chọn dành cho
-bộ dữ liệu kiểm thử, sử dụng cấu trúc `name`/mô tả kiểu cũ. Chúng chỉ được bật bằng
-cờ kiểm thử tường minh `boardListCardFixtures` và không được đăng ký bởi
-`apps/api/index.ts`. Đây không phải tuyến API dùng trong production.
+`authorization/memberApi.ts` vẫn có các tuyến List/Card kiểu cũ chỉ bật bằng cờ kiểm thử `boardListCardFixtures`. Các tuyến nghiệp vụ của sản phẩm nằm trong `list.routes.ts` và `card.routes.ts`. Để đối chiếu migration đã áp dụng, dùng [quy trình kiểm tra cơ sở dữ liệu](migration-reconciliation.md).
 
-Hiện không có điểm cuối API trong môi trường production để đọc danh sách List/Card, xóa Card, đăng
-ký tài khoản, đăng nhập Google, đặt lại mật khẩu, xác minh email hoặc đọc Board
-đầy đủ kèm Lists/Cards. Các kịch bản BDD mô tả những hành vi này là yêu cầu sản
-phẩm, không phải bằng chứng rằng điểm cuối API đã tồn tại.
-Cụ thể, `board_list_card.feature` yêu cầu xác nhận xóa một List không rỗng cùng
-các Card bên trong, trong khi điểm cuối hiện tại trả `501` và không xóa dữ liệu.
-`labels.feature` mô tả chức năng Label hiện chỉ được lưu trong trạng thái cục bộ của
-FE; chưa tích hợp lưu lên máy chủ.
-
-## Điều kiện về cơ sở dữ liệu và tích hợp giao diện
-
-`apps/api/src/db/schema.ts` khai báo các bảng `lists`, `cards`, `labels` và
-`card_labels`; entrypoint production cũng kết nối các thành phần phụ thuộc cần thiết cho
-các route này. Tuy nhiên, `apps/api/drizzle/meta/_journal.json` hiện dừng ở
-`0002_workspace_auth_alignment`; chưa có migration cho các bảng con này.
-`drizzle/reconcile/board-children.sql` là tệp SQL tham khảo chưa đăng ký và có
-cấu trúc Card/List khác. Không coi schema trong source hoặc tệp đó là bằng
-chứng schema đã được triển khai trên database; không dùng `db:push` để bỏ qua
-quy trình đối chiếu.
-
-Giao diện Label của FE hiện chỉ cập nhật trạng thái Board cục bộ thông qua `labelData.ts`;
-không gửi yêu cầu đến Label API hoặc đồng bộ dữ liệu lên máy chủ. Mock Workspace
-API được dự kiến giữ cùng cấu trúc phản hồi với backend; các route mock chưa
-được hỗ trợ trả `501` dành riêng cho mock.
-
-Trước khi tuyên bố API List/Card/Label sẵn sàng cho môi trường production, cần đối chiếu
-baseline database thực tế, rà soát và đăng ký các migration bổ sung khớp với
-`apps/api/src/db/schema.ts`, chỉ áp dụng qua quy trình migration đã được duyệt,
-đồng thời bổ sung/chạy kiểm thử tích hợp PostgreSQL trên database cô lập. Trong
-quá trình chốt hợp đồng này, không kiểm tra hoặc thay đổi database dùng chung
-hay production.
+Các sự kiện sau thao tác ghi được mô tả trong [hợp đồng WebSocket](pbi-031-websocket-fe-handoff.md).

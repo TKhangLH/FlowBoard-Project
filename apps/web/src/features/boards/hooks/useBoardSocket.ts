@@ -19,7 +19,6 @@ import type {
   CardUpdatedPayload,
   ListCreatedPayload,
   ListDeletedPayload,
-  ListMovedPayload,
   ListUpdatedPayload,
 } from '../types/websocket.types'
 
@@ -149,12 +148,6 @@ export function useBoardSocket(boardId: string | null | undefined) {
       }
     })
 
-    const unsubListMove = wsService.on<ListMovedPayload>('list:moved', (data) => {
-      if (matchesBoard(data.boardId)) {
-        useBoardStore.getState().handleRemoteListMove({ ...data, boardId: normalizedBoardId })
-      }
-    })
-
     const unsubListDelete = wsService.on<ListDeletedPayload>('list:deleted', (data) => {
       if (matchesBoard(data.boardId)) {
         useBoardStore.getState().handleRemoteListDelete({ ...data, boardId: normalizedBoardId })
@@ -207,7 +200,6 @@ export function useBoardSocket(boardId: string | null | undefined) {
       archiveSubscriptions.forEach(unsubscribe => unsubscribe())
       unsubListCreate()
       unsubListUpdate()
-      unsubListMove()
       unsubListDelete()
       unsubView()
       unsubReconnected()

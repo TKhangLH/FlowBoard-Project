@@ -33,6 +33,6 @@ PUT thay toàn bộ danh sách. Gửi `{"hiddenColumns":[]}` để hiện tất 
 
 ## Migration và tích hợp
 
-Trên DB thử nghiệm mới, hoàn thành bước chuẩn bị schema nền theo [hướng dẫn reconciliation](migration-reconciliation.md) trước. Sau khi có bảng `users` và `boards`, áp dụng [SQL bổ sung](../apps/api/db/migrations/002_create_table_view_preferences.sql) một lần trước khi gọi API. Runner `db:migrate` không áp dụng file này và kiểm tra catalog theo schema nền. Việc triển khai trên DB dùng chung cần đi theo quy trình duyệt migration của team.
+Cấu hình cột hiện nằm trong `user_board_view_configs.settings.hiddenColumns`. Migration [0016](../apps/api/drizzle/0016_view_types_and_user_board_view_configs.sql) tạo bảng cấu hình. Migration [0017](../apps/api/drizzle/0017_drop_table_view_preferences.sql) chuyển dữ liệu cột cũ theo thứ tự di trú hiện có. Đối chiếu schema nền theo [hướng dẫn reconciliation](migration-reconciliation.md) trước khi chuẩn bị cơ sở dữ liệu thử nghiệm.
 
 Kiểm tra tích hợp bằng cách ẩn **Người được gán**, nhấn **Áp dụng**, tải lại trang và kiểm tra cột vẫn ẩn. Bật lại cột và lặp lại thao tác. Đổi sang board khác để kiểm tra hai cấu hình độc lập.

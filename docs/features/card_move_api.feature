@@ -1,4 +1,3 @@
-# language: vi
 # API request/response contract and implementation status: ../api-contract.md
 Feature: [PBI-012] API Kéo-thả và Di chuyển Thẻ (Card Move API)
   Để hỗ trợ tính năng kéo-thả (Drag & Drop) thẻ trên bảng Kanban

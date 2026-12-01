@@ -1,29 +1,7 @@
-# PBI-020 Table View FE
+# Bảng dữ liệu
 
-Điểm tích hợp: `components/KanbanBoard.tsx` đặt `BoardViews boardId={board.id}`
-ngay sau tiêu đề Board và bọc phần nội dung Kanban hiện có. Cả `WorkspacePage`
-và `BoardLayoutPreview` dùng màn hình này nên cùng có tab Kanban/Table View.
-Chưa có List/Calendar hoặc khung chuyển view trước PBI này.
-`TableView` cũng có thể dùng độc lập với prop `boardId`.
+`KanbanBoard` gắn `BoardViews` cho bốn chế độ xem. `TableView` gọi API danh sách thẻ theo trang qua `tableApi.ts`, xác minh dữ liệu bằng Zod và dùng `nextOffset` trả về từ máy chủ. Giao diện hỗ trợ sắp xếp theo tiêu đề hoặc hạn chót, lọc theo danh sách, người phụ trách, nhãn và hạn chót, cùng gom nhóm theo danh sách.
 
-Contract đối chiếu bằng `git show origin/feature/PBI-020-Table-View-be:docs/pbi-020-card-list-api.md`;
-không merge BE. `tableApi.ts` kiểm tra toàn bộ envelope bằng Zod, sử dụng
-`apiRequest` và auth store hiện có cho Bearer, refresh và kiểm tra phiên đăng nhập.
-Chỉ gửi `limit=50&offset=...`; offset tiếp theo lấy nguyên từ API.
-Label color là chuỗi theo contract BE (palette có tên dùng màu của Kanban;
-màu CSS khác hiển thị trực tiếp). Hạn chót dùng `formatDueDate` của Kanban.
+Nút **Thêm thẻ** dùng chung với Danh sách và Lịch. Mở một hàng để sửa hoặc lưu trữ thẻ trong hộp thoại chi tiết. Khi sự kiện WebSocket cập nhật dữ liệu bảng dùng chung, Table View tải lại truy vấn đang chọn. Bộ nhớ theo phiên chỉ tái sử dụng trang khi còn mới và nguồn dữ liệu chưa đổi.
 
-Mock: `?data=mock`, endpoint đọc Board trong mock store và phân trang tại
-mock transport. Table View không cắt trang hoặc tính offset. Khi rời tab rồi
-quay lại, dữ liệu được tải mới từ offset=0.
-
-Kiểm thử tự động dùng dữ liệu tổng hợp, không truy cập tài khoản hay dữ liệu thật:
-
-- `pnpm --filter web test` (component, API client, Zod và mock endpoint).
-- `pnpm --filter web exec playwright test e2e/table-view.spec.ts` (luồng Board
-  hiện có, 5 cột, tiêu đề rút gọn và cuộn ngang thực tế trên trình duyệt;
-  HTTP được giả lập).
-
-API thật cần BE có endpoint PBI-020 và phiên đăng nhập vào Board thử nghiệm.
-Test HTTP giả lập không chứng minh kết nối BE/PostgreSQL. Không dùng `.env`,
-thông tin đăng nhập hay Board dữ liệu thật để chạy các test trên.
+Lựa chọn chế độ xem, sắp xếp, bộ lọc và cột ẩn thuộc từng người dùng và từng bảng. Đọc thêm [cấu hình chế độ xem](../../../../../../docs/features/view_state_persist.feature) và [kiểm thử](../../../../../../docs/testing.md).

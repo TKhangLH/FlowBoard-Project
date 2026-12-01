@@ -47,3 +47,9 @@ Feature: Lưu trạng thái cấu hình View của người dùng
     And Tự động quay về cấu hình View mặc định cho Board đó
     And Ghi log lỗi để điều tra (nếu cần)
     And Không gây lỗi hoặc treo ứng dụng
+  Scenario: Đồng bộ cấu hình cá nhân giữa hai phiên
+    Given A và B mở cùng bảng bằng cùng một tài khoản
+    And C mở cùng bảng bằng tài khoản khác
+    When A áp dụng cấu hình cột ẩn của Bảng dữ liệu
+    Then B thấy cột được ẩn khi máy chủ đã lưu cấu hình
+    And C vẫn dùng cấu hình cột của tài khoản C
