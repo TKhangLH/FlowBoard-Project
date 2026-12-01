@@ -19,6 +19,7 @@ export type BoardRealtimeEventType =
   | 'comment:created'
   | 'comment:updated'
   | 'comment:deleted'
+  | 'member:avatar_changed'
   | 'member:role_updated'
   | 'member:removed'
   | 'board:archived'
@@ -57,6 +58,7 @@ export interface UserRealtimeMessage {
 }
 
 export interface BoardResourceLookup {
+  findMemberBoardIds?(userId: string): Promise<string[]>;
   findChecklistCardId?(id: string, item: boolean): Promise<string | null>;
   findBoardIdByCardId(cardId: string): Promise<string | null>;
   findBoardIdByCommentId(commentId: string): Promise<{ boardId: string; cardId: string } | null>;
@@ -72,6 +74,12 @@ export function extractClientId(headers: IncomingHttpHeaders | Record<string, un
 
 export function createDbBoardResourceLookup(pool: Pick<Pool, 'query'>): BoardResourceLookup {
   return {
+    async findMemberBoardIds(userId) {
+      const result = await pool.query<{ board_id: string }>(
+        'SELECT board_id FROM board_members WHERE user_id = $1', [userId],
+      );
+      return result.rows.map(row => row.board_id);
+    },
     async findChecklistCardId(id, item) {
       const query = item
         ? 'SELECT c.card_id FROM checklist_items i JOIN checklists c ON c.id=i.checklist_id WHERE i.id=$1'
@@ -241,6 +249,13 @@ export function createBoardRealtimeHub(
       emit({ kind: 'evict', event: eviction });
     },
 
+    async publishMemberAvatarChange(userId: string, clientId?: string) {
+      const boardIds = await lookup?.findMemberBoardIds?.(userId) ?? [];
+      for (const boardId of boardIds) {
+        this.publish({ type: 'member:avatar_changed', boardId, actorUserId: userId, clientId,
+          payload: { userId } });
+      }
+    },
     async findChecklistCardId(id: string, item: boolean) {
       return lookup?.findChecklistCardId?.(id, item).catch(() => null) ?? null;
     },

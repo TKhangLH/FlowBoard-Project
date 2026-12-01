@@ -8,6 +8,9 @@ import { syncBoardLabels } from '../labels/labelApi'
 import { useAttachmentStore } from '../attachments/attachmentStore'
 import { useBoardStore } from '../stores/useBoardStore'
 import { useArchiveStore } from '../archive/archiveStore'
+import { assigneeApi } from '../assignees/assigneeApi'
+import { syncBoardAssigneeAvatarUrls } from '../assignees/assigneeData'
+import { apiSessionRevision } from '../../auth/apiSession'
 import { isMockMode } from '../../../dataMode'
 import type {
   CardCreatedPayload,
@@ -87,6 +90,21 @@ export function useBoardSocket(boardId: string | null | undefined) {
         }
       })
     )
+    // The event stays small even when the user's avatar is stored as an inline image.
+    let active = true
+    const avatarRequests = new Map<string, symbol>()
+    const unsubAvatar = wsService.on<{ boardId: string; userId: string }>('member:avatar_changed', data => {
+      if (!data.boardId || !matchesBoard(data.boardId) || !data.userId) return
+      const session = apiSessionRevision()
+      const request = Symbol()
+      avatarRequests.set(data.userId, request)
+      void assigneeApi.members(boardId).then(members => {
+        if (!active || session !== apiSessionRevision() || avatarRequests.get(data.userId) !== request) return
+        syncBoardAssigneeAvatarUrls(boardId, members.filter(member => member.id === data.userId))
+      }).catch(() => {}).finally(() => {
+        if (avatarRequests.get(data.userId) === request) avatarRequests.delete(data.userId)
+      })
+    })
     const boardSubscriptions = ['board:archived', 'board:deleted'].map(event =>
       wsService.on<{ boardId: string }>(event, data => {
         if (matchesBoard(data.boardId)) removeOpenBoard()
@@ -174,6 +192,7 @@ export function useBoardSocket(boardId: string | null | undefined) {
 
     // 4. Cleanup khi đổi board hoặc unmount
     return () => {
+      active = false
       wsService.leaveBoard(normalizedBoardId)
       unsubCardMove()
       unsubCardUpdate()
@@ -181,6 +200,7 @@ export function useBoardSocket(boardId: string | null | undefined) {
       unsubCardCreate()
       unsubCardDelete()
       memberSubscriptions.forEach(unsubscribe => unsubscribe())
+      unsubAvatar()
       boardSubscriptions.forEach(unsubscribe => unsubscribe())
       unsubDetails()
       commentSubscriptions.forEach(unsubscribe => unsubscribe())

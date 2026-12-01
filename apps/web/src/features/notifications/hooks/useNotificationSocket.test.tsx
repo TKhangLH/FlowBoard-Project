@@ -119,4 +119,23 @@ describe('PBI-034 realtime socket fixes', () => {
 
     expect(fetchListsSpy).toHaveBeenCalledWith('board-guest')
   })
+
+  it('refreshes the assignee avatar from a board event, including avatar removal', async () => {
+    const boardId = 'board-avatars'
+    const member = { id: 'member', fullName: 'Member', email: 'member@example.test', initials: 'M', avatarUrl: null }
+    useBoardStore.setState({ boards: [{ id: boardId, name: 'Board', workspaceId: '', role: 'Observer',
+      lists: [{ id: 'list', title: 'Doing', cards: [{ id: 'card', title: 'Card', assignees: [member] }] }] }] })
+    render(<BoardSocketProbe boardId={boardId} />)
+    const avatarOnCard = () => useBoardStore.getState().getBoardById(boardId)?.lists[0].cards[0].assignees?.[0].avatarUrl
+    const notify = (changedBoard: string) => act(async () => {
+      wsService.emit('member:avatar_changed', { boardId: changedBoard, userId: member.id })
+    })
+    await notify('another-board')
+    expect(fetchMock).not.toHaveBeenCalled()
+    for (const avatarUrl of ['https://example.test/new.png', null]) {
+      fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ data: [{ ...member, avatarUrl, role: 'Member' }] })))
+      await notify(boardId)
+      expect(avatarOnCard()).toBe(avatarUrl)
+    }
+  })
 })
