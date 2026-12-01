@@ -1,3 +1,4 @@
+import { publishBoardDetailChanges } from '../realtime/board-detail-changes.js';
 import type { FastifyInstance } from 'fastify';
 import {
   ChecklistError,
@@ -22,6 +23,7 @@ export async function checklistRoutes(
   app: FastifyInstance,
   { service }: ChecklistRoutesOptions,
 ) {
+  publishBoardDetailChanges(app, 'checklists');
   if (!app.hasDecorator('authenticate')) {
     throw new Error('Checklist routes require existing authentication decorator');
   }

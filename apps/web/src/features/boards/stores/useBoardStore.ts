@@ -954,7 +954,7 @@ export const useBoardStore = create<BoardState>()(
       handleRemoteCardMove: (payload: CardMovedPayload) => {
         set((state) => {
           const board = state.boards.find(
-            (b) => b.id.toLowerCase() === payload.boardId?.toLowerCase() || b.id === state.currentBoardId
+            (b) => b.id.toLowerCase() === (payload.boardId ?? state.currentBoardId)?.toLowerCase()
           )
           if (!board) return state
 
@@ -1014,7 +1014,7 @@ export const useBoardStore = create<BoardState>()(
 
           return {
             boards: state.boards.map((b) =>
-              b.id === board.id ? { ...b, lists: updatedLists } : b
+              b.id === board.id ? (payload.newPosition === undefined ? sortBoardCards({ ...b, lists: updatedLists }) : { ...b, lists: updatedLists }) : b
             ),
           }
         })
@@ -1023,7 +1023,7 @@ export const useBoardStore = create<BoardState>()(
       handleRemoteCardUpdate: (payload: CardUpdatedPayload) => {
         set((state) => {
           const board = state.boards.find(
-            (b) => b.id.toLowerCase() === payload.boardId?.toLowerCase() || b.id === state.currentBoardId
+            (b) => b.id.toLowerCase() === (payload.boardId ?? state.currentBoardId)?.toLowerCase()
           )
           if (!board) return state
 
@@ -1053,7 +1053,7 @@ export const useBoardStore = create<BoardState>()(
       handleRemoteCardCreate: (payload: CardCreatedPayload) => {
         set((state) => {
           const board = state.boards.find(
-            (b) => b.id.toLowerCase() === payload.boardId?.toLowerCase() || b.id === state.currentBoardId
+            (b) => b.id.toLowerCase() === (payload.boardId ?? state.currentBoardId)?.toLowerCase()
           )
           if (!board) return state
 
@@ -1088,7 +1088,7 @@ export const useBoardStore = create<BoardState>()(
       handleRemoteCardDelete: (payload: CardDeletedPayload) => {
         set((state) => {
           const board = state.boards.find(
-            (b) => b.id.toLowerCase() === payload.boardId?.toLowerCase() || b.id === state.currentBoardId
+            (b) => b.id.toLowerCase() === (payload.boardId ?? state.currentBoardId)?.toLowerCase()
           )
           if (!board) return state
 
@@ -1111,14 +1111,14 @@ export const useBoardStore = create<BoardState>()(
       handleRemoteListCreate: (payload: ListCreatedPayload) => {
         set((state) => {
           const board = state.boards.find(
-            (b) => b.id.toLowerCase() === payload.boardId?.toLowerCase() || b.id === state.currentBoardId
+            (b) => b.id.toLowerCase() === (payload.boardId ?? state.currentBoardId)?.toLowerCase()
           )
           if (!board) return state
           if (board.lists.some((l) => l.id === payload.list.id)) return state
 
           return {
             boards: state.boards.map((b) =>
-              b.id !== board.id ? b : { ...b, lists: [...b.lists, payload.list] }
+              b.id !== board.id ? b : { ...b, lists: [...b.lists, { ...payload.list, cards: payload.list.cards ?? [] }] }
             ),
           }
         })
@@ -1127,7 +1127,7 @@ export const useBoardStore = create<BoardState>()(
       handleRemoteListUpdate: (payload: ListUpdatedPayload) => {
         set((state) => {
           const board = state.boards.find(
-            (b) => b.id.toLowerCase() === payload.boardId?.toLowerCase() || b.id === state.currentBoardId
+            (b) => b.id.toLowerCase() === (payload.boardId ?? state.currentBoardId)?.toLowerCase()
           )
           if (!board) return state
 
@@ -1157,7 +1157,7 @@ export const useBoardStore = create<BoardState>()(
       handleRemoteListMove: (payload: ListMovedPayload) => {
         set((state) => {
           const board = state.boards.find(
-            (b) => b.id.toLowerCase() === payload.boardId?.toLowerCase() || b.id === state.currentBoardId
+            (b) => b.id.toLowerCase() === (payload.boardId ?? state.currentBoardId)?.toLowerCase()
           )
           if (!board) return state
 
@@ -1180,7 +1180,7 @@ export const useBoardStore = create<BoardState>()(
       handleRemoteListDelete: (payload: ListDeletedPayload) => {
         set((state) => {
           const board = state.boards.find(
-            (b) => b.id.toLowerCase() === payload.boardId?.toLowerCase() || b.id === state.currentBoardId
+            (b) => b.id.toLowerCase() === (payload.boardId ?? state.currentBoardId)?.toLowerCase()
           )
           if (!board) return state
 

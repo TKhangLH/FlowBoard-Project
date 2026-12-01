@@ -1,3 +1,4 @@
+import { publishCatalogChanges } from '../realtime/catalog-changes.js';
 import type { FastifyInstance } from 'fastify';
 import type { InvitationService } from './service.js';
 import { InvitationError, type ScopeType } from './schema.js';
@@ -8,6 +9,7 @@ export async function invitationRoutes(
   app: FastifyInstance,
   options: { service: InvitationService; inAppNotifications?: InAppNotificationService },
 ) {
+  publishCatalogChanges(app);
   const { service, inAppNotifications } = options;
   app.addHook('onRequest', async (_request, reply) => {
     reply.header('Cache-Control', 'no-store'); reply.header('Referrer-Policy', 'no-referrer');

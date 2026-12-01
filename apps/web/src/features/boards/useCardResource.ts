@@ -18,6 +18,7 @@ function createCardResource<T>(session: number) {
   let snapshot: Snapshot<T> = {}
   let savedAt: number | undefined
   let pending: AbortController | undefined
+  let activeRead: Read<T> | undefined
   const listeners = new Set<() => void>()
   const publish = (next: Snapshot<T>) => {
     snapshot = next
@@ -40,7 +41,12 @@ function createCardResource<T>(session: number) {
     },
     cancel,
     invalidate,
+    refreshAfterEvent() {
+      invalidate()
+      if (listeners.size && activeRead) void this.load(activeRead)
+    },
     async load(read: Read<T>, force = false) {
+      activeRead = read
       if (session !== apiSessionRevision() || pending) return
       if (!force && savedAt !== undefined && Date.now() - savedAt < BOARD_DATA_FRESH_MS) return
       const controller = new AbortController()

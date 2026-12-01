@@ -1,3 +1,4 @@
+import { apiSessionRevision } from '../../auth/apiSession'
 import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
 import { useAuthStore } from '../../auth/stores/useAuthStore'
@@ -21,6 +22,7 @@ export interface BoardViewPreference {
   hiddenColumns: HiddenColumn[]
   tableQuery: TableQuery
   updatedAt?: string
+  remoteVersion?: number
   viewConfigs?: Partial<Record<ViewMode, ViewSettings>>
 }
 
@@ -33,6 +35,7 @@ export const DEFAULT_BOARD_VIEW_PREFERENCE: BoardViewPreference = {
 }
 
 const DEBOUNCE_DELAY_MS = 400
+const viewReads = new Map<string, number>()
 const activeDebounceTimers = new Map<string, ReturnType<typeof setTimeout>>()
 
 export function clearDebounceTimers() {
@@ -52,7 +55,7 @@ interface ViewPreferenceState {
   getViewSettings: (boardId: string, viewMode: ViewMode) => ViewSettings
   resetPreference: (boardId: string) => void
   resetViewConfig: (boardId: string, viewTypeId: ViewMode) => Promise<void>
-  syncWithServer: (boardId: string) => Promise<void>
+  syncWithServer: (boardId: string, remote?: boolean) => Promise<void>
 }
 
 export function getCompositeKey(boardId: string, userId?: string | null): string {
@@ -93,6 +96,7 @@ function sanitizePreference(pref?: Partial<BoardViewPreference>): BoardViewPrefe
     hiddenColumns,
     tableQuery,
     updatedAt: typeof pref.updatedAt === 'string' ? pref.updatedAt : undefined,
+    remoteVersion: pref.remoteVersion,
     viewConfigs,
   }
 }
@@ -108,15 +112,18 @@ function scheduleServerSync(
     clearTimeout(existingTimer)
   }
 
+  const session = apiSessionRevision()
   const timer = setTimeout(() => {
     activeDebounceTimers.delete(boardKey)
+    if (session !== apiSessionRevision()) return
     const current = getPref()
     const targetView = viewTypeId === 'table' && current.viewMode !== 'table' ? 'table' : current.viewMode
-    const settings = current.viewConfigs?.[targetView] ?? (
+    const settings = { ...(current.viewConfigs?.[targetView] ?? (
       targetView === 'table'
         ? { hiddenColumns: current.hiddenColumns, tableQuery: current.tableQuery }
         : {}
-    )
+    )) }
+    if (targetView === 'table') delete settings.hiddenColumns
     const isLastActive = current.viewMode === targetView
 
     void boardViewConfigApi.saveViewConfig(boardId, targetView, {
@@ -316,14 +323,20 @@ export const useViewPreferenceStore = create<ViewPreferenceState>()(
         await boardViewConfigApi.deleteViewConfig(boardId, viewTypeId)
       },
 
-      syncWithServer: async (boardId: string) => {
+      syncWithServer: async (boardId: string, remote = false) => {
         const key = getCompositeKey(boardId)
+        const session = apiSessionRevision()
+        const before = get().preferences[key]
+        const request = (viewReads.get(key) ?? 0) + 1
+        viewReads.set(key, request)
+        if (remote && activeDebounceTimers.has(key)) return
         const serverConfigs = await boardViewConfigApi.fetchViewConfigs(boardId)
-        if (!Array.isArray(serverConfigs) || serverConfigs.length === 0) return
+        if (session !== apiSessionRevision() || viewReads.get(key) !== request || get().preferences[key] !== before) return
+        if (!Array.isArray(serverConfigs) || (!remote && serverConfigs.length === 0)) return
 
         const activeServer = serverConfigs.find((c) => c.isLastActive)
         const latestServerTime = Math.max(
-          ...serverConfigs.map((c) => {
+          0, ...serverConfigs.map((c) => {
             const timeVal = new Date(c.updatedAt).getTime()
             return Number.isNaN(timeVal) ? 0 : timeVal
           }),
@@ -335,7 +348,7 @@ export const useViewPreferenceStore = create<ViewPreferenceState>()(
           : 0
 
         // Nếu máy mới (chưa có local) hoặc DB có dữ liệu mới hơn:
-        if (!currentLocal || !currentLocal.updatedAt || latestServerTime > currentLocalTime) {
+        if (remote || !currentLocal || !currentLocal.updatedAt || latestServerTime > currentLocalTime) {
           const viewConfigs: Partial<Record<ViewMode, ViewSettings>> = {}
           for (const item of serverConfigs) {
             viewConfigs[item.viewTypeId] = item.settings
@@ -344,11 +357,11 @@ export const useViewPreferenceStore = create<ViewPreferenceState>()(
           const tableConfig = viewConfigs.table
           const hiddenColumns = Array.isArray(tableConfig?.hiddenColumns)
             ? (tableConfig.hiddenColumns as HiddenColumn[])
-            : (currentLocal?.hiddenColumns ?? [])
+            : (remote ? [] : currentLocal?.hiddenColumns ?? [])
 
-          const tableQuery = (tableConfig?.tableQuery as TableQuery) ?? (currentLocal?.tableQuery ?? {})
+          const tableQuery = (tableConfig?.tableQuery as TableQuery) ?? (remote ? {} : currentLocal?.tableQuery ?? {})
 
-          const resolvedViewMode: ViewMode = activeServer?.viewTypeId ?? currentLocal?.viewMode ?? 'kanban'
+          const resolvedViewMode: ViewMode = activeServer?.viewTypeId ?? (remote ? 'kanban' : currentLocal?.viewMode ?? 'kanban')
 
           set((state) => ({
             preferences: {
@@ -359,6 +372,7 @@ export const useViewPreferenceStore = create<ViewPreferenceState>()(
                 tableQuery,
                 viewConfigs,
                 updatedAt: new Date(latestServerTime).toISOString(),
+                remoteVersion: remote ? (currentLocal?.remoteVersion ?? 0) + 1 : currentLocal?.remoteVersion,
               },
             },
           }))

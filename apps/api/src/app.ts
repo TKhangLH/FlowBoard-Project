@@ -298,7 +298,7 @@ export async function buildApp(options: {
     app.register(pushInstallationRoutes, { service: options.pushNotificationService });
   }
   if (options.boardViewConfigRepo) {
-    app.register(boardViewsRoutes, { repo: options.boardViewConfigRepo });
+    app.register(boardViewsRoutes, { repo: options.boardViewConfigRepo, roles: options.boardRoleReader });
   }
 
   if (options.boardOperationsRepo) {

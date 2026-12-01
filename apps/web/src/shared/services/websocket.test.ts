@@ -300,6 +300,27 @@ describe('WebSocket Module & Realtime Sync', () => {
       expect(list2?.cards[0].title).toBe('Thẻ 1 Di Chuyển BE')
     })
 
+    it('places a remote move between its neighbors using the server ordering key', () => {
+      useBoardStore.setState({ boards: [{ ...initialBoard, lists: [
+        initialBoard.lists[0],
+        { ...initialBoard.lists[1], cards: [
+          { id: 'first', title: 'First', position: 'a0' },
+          { id: 'last', title: 'Last', position: 'a2' },
+        ] },
+      ] }] })
+      useBoardStore.getState().handleRemoteCardMove({
+        boardId: testBoardId, fromListId: 'list-1', toListId: 'list-2',
+        card: { id: 'card-1', title: 'Moved', position: 'a1' },
+      })
+      expect(useBoardStore.getState().getBoardById(testBoardId)?.lists[1].cards.map(card => card.id))
+        .toEqual(['first', 'card-1', 'last'])
+    })
+
+    it('ignores an event for another board even when a board is active', () => {
+      useBoardStore.getState().handleRemoteCardDelete({ boardId: 'another-board', cardId: 'card-1' })
+      expect(useBoardStore.getState().getBoardById(testBoardId)?.lists[0].cards).toHaveLength(2)
+    })
+
     it('handleRemoteCardUpdate: cập nhật thuộc tính thẻ', () => {
       useBoardStore.getState().handleRemoteCardUpdate({
         boardId: testBoardId,

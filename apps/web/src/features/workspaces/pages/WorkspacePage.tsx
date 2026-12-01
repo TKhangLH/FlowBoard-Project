@@ -1,3 +1,4 @@
+import { wsService } from '../../../shared/services/websocket'
 import { useEffect, useState, useCallback } from 'react'
 import { Plus, Briefcase, CheckCircle2, ArrowLeft, Layout, Shield } from 'lucide-react'
 import { EmailVerificationBanner } from '../../auth'
@@ -107,6 +108,14 @@ export function WorkspacePage({ initialWorkspaceId }: { initialWorkspaceId?: str
       void fetchArchivedBoards(selectedWorkspace.id)
     }
   }, [fetchBoards, fetchArchivedBoards, selectedWorkspace])
+
+  useEffect(() => {
+    const refresh = () => { void fetchWorkspaces() }
+    wsService.connect()
+    const unsubscribe = wsService.on('catalog:changed', refresh)
+    const reconnect = wsService.on('connection:reconnected', refresh)
+    return () => { unsubscribe(); reconnect() }
+  }, [fetchWorkspaces])
 
   const handleOpenArchiveModal = (board: Board) => {
     setActionError(null)

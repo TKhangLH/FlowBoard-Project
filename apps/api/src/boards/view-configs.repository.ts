@@ -109,6 +109,7 @@ export function createPostgresBoardViewConfigRepository(pool: Pool): BoardViewCo
       input: UpsertViewConfigInput,
     ): Promise<ViewConfigDto> {
       return await db.transaction(async (tx) => {
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${"view:" + userId + ":" + boardId}, 0))`);
         if (input.isLastActive) {
           await tx
             .update(userBoardViewConfigs)
@@ -139,7 +140,7 @@ export function createPostgresBoardViewConfigRepository(pool: Pool): BoardViewCo
               userBoardViewConfigs.viewTypeId,
             ],
             set: {
-              settings: input.settings,
+              settings: sql`${userBoardViewConfigs.settings} || ${JSON.stringify(input.settings)}::jsonb`,
               isLastActive: input.isLastActive !== undefined
                 ? input.isLastActive
                 : sql`${userBoardViewConfigs.isLastActive}`,

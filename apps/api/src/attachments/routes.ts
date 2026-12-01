@@ -1,3 +1,4 @@
+import { publishBoardDetailChanges } from '../realtime/board-detail-changes.js';
 import multipart from '@fastify/multipart';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -10,6 +11,7 @@ import { MAX_BYTES, TOO_LARGE } from './validation.js';
 const id = z.uuid().transform(value => value.toLowerCase());
 const paramsSchema = z.object({ cardId: id, attachmentId: id.optional() });
 export async function attachmentRoutes(app: FastifyInstance, { service }: { service: AttachmentService }) {
+  publishBoardDetailChanges(app, 'attachments');
   await app.register(multipart, { limits: { fileSize: MAX_BYTES, files: 1, fields: 0, parts: 1, headerPairs: 100 },
     preservePath: true });
   app.addHook('onRequest', async (request, reply) => {

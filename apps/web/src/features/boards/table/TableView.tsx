@@ -15,15 +15,23 @@ import { CardDetailsContext } from '../labels/CardDetailsContext'
 import { MemberAvatar } from '../assignees/AssigneeAvatars'
 import { DueDateBadge } from '../due-date/DueDateBadge'
 import { isOverdue } from '../due-date/dueDate'
-import { useViewPreferenceStore } from '../stores/useViewPreferenceStore'
+import { getCompositeKey, useViewPreferenceStore } from '../stores/useViewPreferenceStore'
 import { isCurrentSource, isFresh, useBoardViewCache } from '../boardViewCacheState'
 import { ApiError } from '../../../api'
 import '../board-controls.css'
 
 export function TableView({ boardId }: { boardId: string }) {
   // Remount synchronously on Board change so even the first render has no old rows.
+  const [remoteVersion, setRemoteVersion] = useState(0)
+  useEffect(() => useViewPreferenceStore.subscribe((state, previous) => {
+    const before = previous.preferences[getCompositeKey(boardId)]
+    const next = state.preferences[getCompositeKey(boardId)]
+    if (before !== next && next?.remoteVersion !== before?.remoteVersion) {
+      setRemoteVersion(version => version + 1)
+    }
+  }), [boardId])
   const revision = useSyncExternalStore(subscribeTableSession, getTableSessionRevision)
-  return <TableSession key={JSON.stringify([boardId, revision])} boardId={boardId} />
+  return <TableSession key={JSON.stringify([boardId, revision, remoteVersion])} boardId={boardId} />
 }
 
 function tableCacheKey(boardId: string, query: TableQuery) {

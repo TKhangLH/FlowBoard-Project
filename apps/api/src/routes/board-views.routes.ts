@@ -1,3 +1,6 @@
+import type { BoardRoleReader } from '../authorization/contracts.js';
+import { canBoardAction } from '../authorization/policy.js';
+import { publishViewChanges } from '../realtime/catalog-changes.js';
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import type { BoardViewConfigRepository } from '../boards/view-configs.contracts.js';
@@ -25,6 +28,7 @@ const upsertViewConfigBodySchema = z.object({
 
 export interface BoardViewsRoutesOptions {
   repo: BoardViewConfigRepository;
+  roles?: BoardRoleReader;
 }
 
 export async function boardViewsRoutes(
@@ -33,6 +37,7 @@ export async function boardViewsRoutes(
 ) {
   const { repo } = options;
 
+  publishViewChanges(app);
   if (app.hasDecorator('authenticate')) {
     app.addHook('onRequest', async (request: FastifyRequest, reply: FastifyReply) => {
       reply.header('Cache-Control', 'no-store');
@@ -48,6 +53,18 @@ export async function boardViewsRoutes(
       });
     }
   });
+
+  if (options.roles) {
+    const roles = options.roles;
+    app.addHook('preHandler', async (request, reply) => {
+      const boardId = z.uuid().safeParse((request.params as { boardId?: string }).boardId);
+      if (!boardId.success) return reply.code(400).send({ code: 'VALIDATION_ERROR' });
+      const membership = await roles.findRole({ userId: request.userId!, boardId: boardId.data.toLowerCase() });
+      if (!membership || !canBoardAction(membership.role, 'board.read')) {
+        return reply.code(403).send({ code: 'FORBIDDEN' });
+      }
+    });
+  }
 
   // 1. GET /api/boards/:boardId/view-configs
   app.get('/api/boards/:boardId/view-configs', async (request, reply) => {

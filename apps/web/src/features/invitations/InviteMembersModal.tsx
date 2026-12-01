@@ -1,3 +1,4 @@
+import { wsService } from '../../shared/services/websocket'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { apiSessionRevision, subscribeApiSession } from '../auth/apiSession'
 import { Check, CheckCircle2, ChevronDown, CircleAlert, Copy, Link2, LoaderCircle, Mail, RefreshCw, Send, ShieldCheck, Trash2, X } from 'lucide-react'
@@ -84,6 +85,25 @@ export function InviteMembersModal({ scope, name, onClose }: { scope: Invitation
     } })
       .finally(() => { if (mounted.current) setLoading(false) })
     return () => { mounted.current = false }
+  }, [load])
+
+  useEffect(() => {
+    const refresh = () => {
+      void load().catch(err => {
+        if (!mounted.current) return
+        setError(invitationError(err))
+        if (err instanceof ApiError && [403, 404].includes(err.status)) {
+          setDenied(true)
+          setMembers([])
+          setGuests([])
+          setPending([])
+          setUrl('')
+        }
+      })
+    }
+    const unsubscribe = wsService.on('catalog:changed', refresh)
+    const reconnect = wsService.on('connection:reconnected', refresh)
+    return () => { unsubscribe(); reconnect() }
   }, [load])
 
   const run = async (action: () => Promise<void>) => {

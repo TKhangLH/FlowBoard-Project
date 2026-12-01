@@ -1,3 +1,5 @@
+import { createPostgresBoardViewConfigRepository } from './src/boards/view-configs.repository.js';
+import { startPostgresRealtime } from './src/realtime/postgres-realtime.js';
 import pg from 'pg';
 import { assertSearchDatabaseReady, createSearchRepository } from './src/search/repository.js';
 import { createAttachmentRepository } from './src/attachments/repository.js';
@@ -125,6 +127,7 @@ async function start() {
       workspaceRepo,
       boardRepo,
       boardOperationsRepo,
+      boardViewConfigRepo: createPostgresBoardViewConfigRepository(pool),
       cardRepo,
       readCards: createCardListReader(pool),
       readArchivedItems: createArchivedItemsReader(pool),
@@ -143,7 +146,12 @@ async function start() {
     let cleanup: ReturnType<typeof startAttemptCleanup> | undefined;
     let resetCleanup: ReturnType<typeof startPasswordResetCleanup> | undefined;
     let dueSoonJob: ReturnType<typeof startDueSoonNotificationJob> | undefined;
+    let stopRealtime: (() => Promise<void>) | undefined;
     app.addHook('onListen', async () => {
+      stopRealtime = startPostgresRealtime(boardRealtime, pool, () => new pg.Client({
+        connectionString: process.env.REALTIME_DATABASE_URL?.trim() || config.databaseUrl,
+        connectionTimeoutMillis: 5000,
+      }), () => app.log.warn('Realtime PostgreSQL transport unavailable'));
       resetCleanup = startPasswordResetCleanup(pool,
         event => app.log.error({ event }, 'Password reset cleanup failed'));
       dueSoonJob = startDueSoonNotificationJob(inAppNotificationService,
@@ -153,7 +161,7 @@ async function start() {
         onError: failure => app.log.error({ event: 'login_attempts_cleanup_failed', ...failure }, 'Attempt cleanup failed (details withheld)'),
       });
     });
-    app.addHook('onClose', async () => { dueSoonJob?.stop(); await cleanup?.stop(); await resetCleanup?.stop(); await pool.end(); });
+    app.addHook('onClose', async () => { dueSoonJob?.stop(); await stopRealtime?.(); await cleanup?.stop(); await resetCleanup?.stop(); await pool.end(); });
     // Fastify onClose hooks run in reverse registration order: drain email & storage cleanup before Pool.end().
     attachAttachmentCleanup(app, attachmentService);
     attachAvatarCleanup(app, { repo, avatarStorage });
