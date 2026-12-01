@@ -1,4 +1,4 @@
-import { useAuthStore } from '../../features/auth/stores/useAuthStore'
+import { currentApiAccessToken } from '../../features/auth/apiSession'
 import { getTabClientId } from './tabClientId'
 
 export function resolveWsUrl(
@@ -25,7 +25,7 @@ export function resolveWsUrl(
   const cleanBase = base.replace(/\/+$/, '')
   const cleanPath = endpoint.startsWith('/') ? endpoint : `/${endpoint}`
 
-  const token = tokenOverride !== undefined ? tokenOverride : useAuthStore.getState().token
+  const token = tokenOverride !== undefined ? tokenOverride : currentApiAccessToken()
   const clientId = clientIdOverride !== undefined ? clientIdOverride : getTabClientId()
 
   const params = new URLSearchParams()

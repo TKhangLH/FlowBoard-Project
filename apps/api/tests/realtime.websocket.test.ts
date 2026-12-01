@@ -299,12 +299,13 @@ async function setupRealtimeApp(options?: { pingIntervalMs?: number; requireOrig
   const nowDate = new Date('2026-11-23T12:00:00.000Z');
   const cardService: CardRoutesOptions['service'] = {
     async create(_actor, input) {
-      const data = input as { listId: string; title: string };
+      const data = input as { listId: string; title: string; dueDate?: string };
       return {
         id: CARD_1,
         listId: data.listId,
         title: data.title,
         position: 'a0',
+        dueDate: data.dueDate ? new Date(data.dueDate) : null,
         createdAt: nowDate,
         updatedAt: nowDate,
       };
@@ -541,7 +542,7 @@ describe('PBI-031 WebSocket Realtime Gateway', () => {
       method: 'POST',
       url: `/api/boards/${BOARD_A}/lists/${LIST_1}/cards`,
       headers: { authorization: `Bearer ${tokenA}`, 'x-client-id': 'tab-a1' },
-      payload: { title: 'Kiểm tra tính năng đăng nhập' },
+      payload: { title: 'Kiểm tra tính năng đăng nhập', dueDate: '2027-02-01T03:00:00.000Z' },
     });
     expect(createRes.statusCode).toBe(201);
 
@@ -549,6 +550,10 @@ describe('PBI-031 WebSocket Realtime Gateway', () => {
       tabA2.waitFor(() => tabA2.messages.some(m => m.type === 'card:created')),
       wsB.waitFor(() => wsB.messages.some(m => m.type === 'card:created')),
     ]);
+    expect(createRes.json().data.dueDate).toBe('2027-02-01T03:00:00.000Z');
+    expect(wsB.messages.find(m => m.type === 'card:created')).toMatchObject({
+      payload: { card: { dueDate: '2027-02-01T03:00:00.000Z' } },
+    });
     expect(tabA1.messages.some(m => m.type === 'card:created')).toBe(false);
     expect(wsOtherBoard.messages.some(m => m.type === 'card:created')).toBe(false);
 

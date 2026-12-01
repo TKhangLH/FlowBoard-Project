@@ -11,7 +11,6 @@ import { CardDetailsModal } from '../components/CardDetailsModal'
 import { RescheduleConfirmModal } from './RescheduleConfirmModal'
 import { isPastDate } from './calendarUtils'
 import { useBoardStore } from '../stores/useBoardStore'
-import type { BoardCardItem } from '../types/board.types'
 import { apiSessionRevision, subscribeApiSession } from '../../auth/apiSession'
 import './calendar.css'
 
@@ -53,7 +52,7 @@ function CalendarSession({ boardId, onCardClick }: CalendarViewProps) {
   } = useCalendarCards(boardId)
 
   const calendarRef = useRef<FullCalendar>(null)
-  const [selectedCard, setSelectedCard] = useState<BoardCardItem | null>(null)
+  const [selectedCardId, setSelectedCardId] = useState<string | null>(null)
   const [pendingPastDateDrop, setPendingPastDateDrop] = useState<{
     cardId: string
     cardTitle: string
@@ -62,6 +61,7 @@ function CalendarSession({ boardId, onCardClick }: CalendarViewProps) {
   } | null>(null)
 
   const board = useBoardStore(state => state.getBoardById(boardId))
+  const selectedCard = board?.lists.flatMap(list => list.cards).find(card => card.id === selectedCardId)
   const { board: detailsBoard, openCard } = useContext(CardDetailsContext)
 
   const active = useRef(true)
@@ -135,8 +135,7 @@ function CalendarSession({ boardId, onCardClick }: CalendarViewProps) {
     await rescheduleCard(cardId, info.date, card)
   }
 
-  const handleEventClick = (info: EventClickArg) => {
-    const cardId = info.event.id
+  const openCardDetails = (cardId: string) => {
     if (onCardClick) {
       onCardClick(cardId)
       return
@@ -149,7 +148,7 @@ function CalendarSession({ boardId, onCardClick }: CalendarViewProps) {
     }
     const foundCard = board?.lists.flatMap(l => l.cards).find(c => c.id === cardId)
     if (foundCard) {
-      setSelectedCard(foundCard)
+      setSelectedCardId(foundCard.id)
     }
   }
 
@@ -204,7 +203,7 @@ function CalendarSession({ boardId, onCardClick }: CalendarViewProps) {
             datesSet={handleDatesSet}
             eventDrop={handleEventDrop}
             drop={handleExternalDrop}
-            eventClick={handleEventClick}
+            eventClick={(info: EventClickArg) => openCardDetails(info.event.id)}
             height="auto"
             eventDidMount={(info) => {
               const assignees = (info.event.extendedProps.assignees as { fullName: string }[] | undefined) ?? []
@@ -227,6 +226,7 @@ function CalendarSession({ boardId, onCardClick }: CalendarViewProps) {
           cards={unscheduledCards}
           canEdit={canEdit}
           onUnscheduleCard={unscheduleCard}
+          onOpenCard={openCardDetails}
         />
       </div>
 
@@ -235,7 +235,7 @@ function CalendarSession({ boardId, onCardClick }: CalendarViewProps) {
         <CardDetailsModal
           board={board}
           card={selectedCard}
-          onClose={() => setSelectedCard(null)}
+          onClose={() => setSelectedCardId(null)}
         />
       )}
 

@@ -148,7 +148,8 @@ export function createCardService<Key>(
             const comparison = allocator.compare(position, stats.lastKey);
             if (!Number.isFinite(comparison) || comparison <= 0) throw orderUnavailable();
           }
-          return tx.insertCard({ boardId: context.boardId, listId: data.listId, title: data.title, position });
+          return tx.insertCard({ boardId: context.boardId, listId: data.listId, title: data.title, position,
+            ...(data.dueDate ? { dueDate: new Date(data.dueDate) } : {}) });
         });
       });
     },

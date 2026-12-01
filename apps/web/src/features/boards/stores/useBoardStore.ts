@@ -95,7 +95,8 @@ export interface BoardState {
   addCard: (
     boardId: string,
     listId: string,
-    title: string
+    title: string,
+    dueDate?: string
   ) => Promise<{ success: boolean; card?: BoardCardItem; error?: string }>
 
   renameCard: (
@@ -153,6 +154,7 @@ interface CreateCardResponse {
     id: string
     listId: string
     title: string
+    dueDate?: string | null
     position: string
     createdAt: string
     updatedAt: string
@@ -672,7 +674,7 @@ export const useBoardStore = create<BoardState>()(
       },
 
       // ─── PBI-011: Tạo nhanh Card vào cuối List ────────────────────────────────
-      addCard: async (boardId: string, listId: string, title: string) => {
+      addCard: async (boardId: string, listId: string, title: string, dueDate?: string) => {
         const parsed = createCardSchema.safeParse({ boardId, listId, title })
         if (!parsed.success) {
           const errorMsg = parsed.error.issues[0]?.message || CARD_ERROR_MESSAGES.EMPTY_TITLE
@@ -693,7 +695,7 @@ export const useBoardStore = create<BoardState>()(
           return { success: false, error: BOARD_ERROR_MESSAGES.FORBIDDEN }
         }
 
-        if (!list) {
+        if (!list || list.isArchived || board.isArchived) {
           return { success: false, error: 'Không tìm thấy danh sách.' }
         }
 
@@ -705,6 +707,7 @@ export const useBoardStore = create<BoardState>()(
           const newCard: BoardCardItem = {
             id: createUniqueCardId(),
             title: parsed.data.title,
+            ...(dueDate ? { dueDate } : {}),
           }
 
           set((state) => ({
@@ -726,45 +729,26 @@ export const useBoardStore = create<BoardState>()(
         }
 
         try {
-          const session = useAuthStore.getState()
+          const auth = getApiAuthOptions()
           const response = await apiRequest<CreateCardResponse>(
             `/api/boards/${encodeURIComponent(parsed.data.boardId)}/lists/${encodeURIComponent(parsed.data.listId)}/cards`,
             {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ title: parsed.data.title }),
+              body: JSON.stringify({ title: parsed.data.title, dueDate }),
             },
-            {
-              accessToken: session.token,
-              onAccessToken: (token) => useAuthStore.setState({ token }),
-              onUnauthorized: () => useAuthStore.setState({
-                user: null,
-                token: null,
-                isAuthenticated: false,
-              }),
-            },
+            auth,
           )
+          if (!auth.isSessionCurrent()) return { success: false, error: BOARD_ERROR_MESSAGES.FORBIDDEN }
 
           const newCard: BoardCardItem = {
             id: response.data.id,
             title: response.data.title,
             position: response.data.position,
+            ...(response.data.dueDate ? { dueDate: response.data.dueDate } : {}),
           }
 
-          set((state) => ({
-            boards: state.boards.map((b) =>
-              b.id === parsed.data.boardId
-                ? {
-                    ...b,
-                    lists: b.lists.map((l) =>
-                      l.id === parsed.data.listId
-                        ? { ...l, cards: [...l.cards, newCard] }
-                        : l
-                    ),
-                  }
-                : b
-            ),
-          }))
+          get().handleRemoteCardCreate({ boardId: parsed.data.boardId, listId: parsed.data.listId, card: newCard })
 
           return { success: true, card: newCard }
         } catch (error) {

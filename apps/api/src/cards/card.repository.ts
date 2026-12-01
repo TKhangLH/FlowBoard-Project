@@ -68,15 +68,15 @@ export function createCardPostgresRepository(
             const lastKey = (row?.last_key as string | null | undefined) ?? null;
             return { count, lastKey };
           },
-          insertCard: async (input: { boardId: string; listId: string; title: string; position: string }): Promise<CardRecord<string>> => {
+          insertCard: async (input: { boardId: string; listId: string; title: string; position: string; dueDate?: Date }): Promise<CardRecord<string>> => {
             const id = randomUUID();
             const res = await client.query(
-              `INSERT INTO cards (id, list_id, title, position, created_at, updated_at)
-               SELECT $1, id, $3, $4, NOW(), NOW()
+              `INSERT INTO cards (id, list_id, title, position, due_date, created_at, updated_at)
+               SELECT $1, id, $3, $4, $6, NOW(), NOW()
                FROM lists
                WHERE id = $2 AND board_id = $5
                RETURNING id, list_id AS "listId", title, description, position, due_date AS "dueDate", created_at AS "createdAt", updated_at AS "updatedAt"`,
-              [id, input.listId, input.title, input.position, input.boardId],
+              [id, input.listId, input.title, input.position, input.boardId, input.dueDate ?? null],
             );
             const row = res.rows[0];
             if (!row) {

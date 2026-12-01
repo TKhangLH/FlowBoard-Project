@@ -191,7 +191,7 @@ export async function cardRoutes(app: FastifyInstance, { service, activityServic
       {
         boardId: paramsParsed.data.boardId,
         listId: paramsParsed.data.listId,
-        title: bodyParsed.data.title,
+        ...bodyParsed.data,
       },
     );
 

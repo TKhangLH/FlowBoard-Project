@@ -7,12 +7,14 @@ interface UnscheduledSidebarProps {
   cards: CalendarCard[]
   canEdit: boolean
   onUnscheduleCard: (cardId: string) => Promise<unknown>
+  onOpenCard?: (cardId: string) => void
 }
 
 export function UnscheduledSidebar({
   cards,
   canEdit,
   onUnscheduleCard,
+  onOpenCard,
 }: UnscheduledSidebarProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const draggableRef = useRef<Draggable | null>(null)
@@ -114,11 +116,11 @@ export function UnscheduledSidebar({
                   e.dataTransfer.setData('card-id', card.id)
                 }}
                 className="unscheduled-card"
-                tabIndex={0}
+                tabIndex={onOpenCard ? undefined : 0}
               >
-                <div className="text-sm font-medium text-[var(--clr-text)] line-clamp-2">
-                  {card.title}
-                </div>
+                {onOpenCard ? <button type="button" className="line-clamp-2 text-left text-sm font-medium hover:underline"
+                  onClick={() => onOpenCard(card.id)}>{card.title}</button>
+                  : <div className="line-clamp-2 text-sm font-medium">{card.title}</div>}
                 <div className="flex items-center justify-between mt-2 text-xs text-[var(--clr-text-muted)]">
                   <span>{card.listTitle || '—'}</span>
                   {primaryLabel && <LabelBadge label={primaryLabel} />}

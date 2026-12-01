@@ -17,12 +17,12 @@ export const cardTitleSchema = z.string().superRefine((value, ctx) => {
 }).transform(value => value.trim());
 
 export const cardCreateParamsSchema = z.object({ boardId: uuid, listId: uuid }).strict();
-export const cardCreateBodySchema = z.object({ title: cardTitleSchema }).strict();
-export const cardCreateInputSchema = cardCreateParamsSchema.extend({ title: cardTitleSchema }).strict();
+export const cardCreateBodySchema = z.object({ title: cardTitleSchema, dueDate: z.iso.datetime({ offset: true }).optional() }).strict();
+export const cardCreateInputSchema = cardCreateParamsSchema.extend(cardCreateBodySchema.shape).strict();
 export type CreateCardInput = z.infer<typeof cardCreateInputSchema>;
 
 export const cardIdParamSchema = z.object({ id: uuid }).strict();
-export const cardCopyBodySchema = cardCreateInputSchema.extend({
+export const cardCopyBodySchema = cardCreateInputSchema.omit({ dueDate: true }).extend({
   index: z.number().int().min(0).max(CARD_MAX_LIMIT),
   keepComments: z.boolean().default(false),
 }).strict();

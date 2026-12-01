@@ -70,7 +70,7 @@ export interface CardCreateTransaction<Key> {
   /** Insert into the revalidated List/Board only. Return the persisted record.
    * Enforce FK and unique(List, position), never silently overwrite/reorder.
    */
-  insertCard(input: { boardId: string; listId: string; title: string; position: Key }): Promise<CardRecord<Key>>;
+  insertCard(input: { boardId: string; listId: string; title: string; position: Key; dueDate?: Date }): Promise<CardRecord<Key>>;
   getCopyPositions?(boardId: string, listId: string): Promise<Array<{ position: Key; isArchived: boolean }> | null>;
   insertCardCopy?(input: {
     sourceId: string; sourceBoardId: string; boardId: string; listId: string; title: string; position: Key; keepComments: boolean;
