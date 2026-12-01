@@ -62,3 +62,14 @@ it('uses an explicit onCardClick before the context or local dialog', async () =
   expect(context).not.toHaveBeenCalled()
   expect(screen.queryByRole('dialog')).toBeNull()
 })
+
+it('opens an unscheduled card through the shared details context', async () => {
+  const openCard = vi.fn()
+  vi.mocked(calendarApi.fetchAllCalendarCards).mockResolvedValue([])
+  vi.mocked(calendarApi.fetchUnscheduledCards).mockResolvedValue([{ ...card, dueDate: null }])
+  render(<CardDetailsContext.Provider value={{ board, openCard }}>
+    <CalendarView boardId={board.id} />
+  </CardDetailsContext.Provider>)
+  fireEvent.click(await screen.findByRole('button', { name: card.title }))
+  expect(openCard).toHaveBeenCalledExactlyOnceWith(card.id)
+})

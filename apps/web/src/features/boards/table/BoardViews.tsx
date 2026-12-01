@@ -1,3 +1,4 @@
+import { AddCardToView } from '../components/AddCardToView'
 import { lazy, Suspense, useEffect, useId, type ReactNode } from 'react'
 import { isMockMode } from '../../../dataMode'
 import { TableView } from './TableView'
@@ -117,6 +118,7 @@ function BoardViewTabs({ boardId, children, avatarsFromCatalog }: BoardViewsProp
       </div>
 
       <div role="tabpanel" id={`${baseId}-panel`} aria-labelledby={`${baseId}-${view}`}>
+        {view !== 'kanban' && <AddCardToView key={view} boardId={boardId} allowDueDate={view === 'calendar'} />}
         {view === 'kanban' && children}
         {view === 'table' && <TableView boardId={boardId} />}
         {view === 'list' && <ListView boardId={boardId} />}

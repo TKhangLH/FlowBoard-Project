@@ -3,6 +3,7 @@ import type { IncomingHttpHeaders } from 'node:http';
 import type { Pool } from 'pg';
 
 export type BoardRealtimeEventType =
+  | 'board:details_changed'
   | 'card:created'
   | 'card:updated'
   | 'card:moved'
@@ -56,6 +57,7 @@ export interface UserRealtimeMessage {
 }
 
 export interface BoardResourceLookup {
+  findChecklistCardId?(id: string, item: boolean): Promise<string | null>;
   findBoardIdByCardId(cardId: string): Promise<string | null>;
   findBoardIdByCommentId(commentId: string): Promise<{ boardId: string; cardId: string } | null>;
 }
@@ -70,6 +72,13 @@ export function extractClientId(headers: IncomingHttpHeaders | Record<string, un
 
 export function createDbBoardResourceLookup(pool: Pick<Pool, 'query'>): BoardResourceLookup {
   return {
+    async findChecklistCardId(id, item) {
+      const query = item
+        ? 'SELECT c.card_id FROM checklist_items i JOIN checklists c ON c.id=i.checklist_id WHERE i.id=$1'
+        : 'SELECT card_id FROM checklists WHERE id=$1';
+      const result = await pool.query<{ card_id: string }>(query, [id]);
+      return result.rows[0]?.card_id ?? null;
+    },
     async findBoardIdByCardId(cardId: string): Promise<string | null> {
       const res = await pool.query<{ board_id: string }>(
         `SELECT l.board_id
@@ -99,6 +108,13 @@ type EventListener = (event: BoardRealtimeEvent) => void;
 type EvictListener = (eviction: BoardRealtimeEviction) => void;
 type UserMessageListener = (message: UserRealtimeMessage) => void;
 
+export type RealtimeMessage =
+  | { kind: 'board'; event: BoardRealtimeEvent }
+  | { kind: 'user'; event: UserRealtimeMessage }
+  | { kind: 'evict'; event: BoardRealtimeEviction }
+  | { kind: 'catalog' }
+  | { kind: 'resync' };
+
 export function createBoardRealtimeHub(
   now: () => Date = () => new Date(),
   lookup?: BoardResourceLookup,
@@ -109,6 +125,40 @@ export function createBoardRealtimeHub(
   const userListeners = new Set<UserMessageListener>();
 
   const normalizeBoardId = (boardId: string) => boardId.trim().toLowerCase();
+
+  let forward: ((message: RealtimeMessage) => void) | undefined;
+  const catalogListeners = new Set<() => void>();
+  const recoverListeners = new Set<() => void>();
+  function deliver(message: RealtimeMessage) {
+    if (message.kind === 'resync') {
+      for (const listener of recoverListeners) listener();
+      return;
+    }
+    if (message.kind === 'catalog') {
+      for (const listener of catalogListeners) listener();
+      return;
+    }
+    if (message.kind === 'user') {
+      for (const listener of [...userListeners]) {
+        try { listener(message.event); } catch { /* Isolate subscribers. */ }
+      }
+      return;
+    }
+    if (message.kind === 'evict') {
+      for (const listener of [...evictListeners]) {
+        try { listener(message.event); } catch { /* Isolate subscribers. */ }
+      }
+      return;
+    }
+    for (const listener of [...(boardListeners.get(message.event.boardId) ?? []), ...globalListeners]) {
+      try { listener(message.event); } catch { /* Isolate subscribers. */ }
+    }
+  }
+
+  function emit(message: RealtimeMessage) {
+    deliver(message);
+    forward?.(message);
+  }
 
   return {
     subscribe(boardId: string, listener: EventListener): () => void {
@@ -145,15 +195,19 @@ export function createBoardRealtimeHub(
       };
     },
 
-    notifyUser(userId: string, payload: Record<string, unknown>): void {
-      const message: UserRealtimeMessage = Object.freeze({ userId, payload });
-      for (const listener of Array.from(userListeners)) {
-        try {
-          listener(message);
-        } catch {
-          // Non-blocking
-        }
-      }
+    setTransport(send?: (message: RealtimeMessage) => void) { forward = send; },
+    receive: deliver,
+    onResync(listener: () => void) {
+      recoverListeners.add(listener);
+      return () => { recoverListeners.delete(listener); };
+    },
+    onCatalogChanged(listener: () => void) {
+      catalogListeners.add(listener);
+      return () => { catalogListeners.delete(listener); };
+    },
+    notifyCatalogChanged() { emit({ kind: 'catalog' }); },
+    notifyUser(userId: string, payload: Record<string, unknown>) {
+      emit({ kind: 'user', event: { userId, payload } });
     },
 
     publish(input: BoardRealtimePublishInput): BoardRealtimeEvent {
@@ -168,17 +222,7 @@ export function createBoardRealtimeHub(
         payload: input.payload,
       });
 
-      const targets = [
-        ...Array.from(boardListeners.get(boardId) ?? []),
-        ...Array.from(globalListeners),
-      ];
-      for (const listener of targets) {
-        try {
-          listener(event);
-        } catch {
-          // Never allow a broken realtime subscriber to disrupt persistence or other clients.
-        }
-      }
+      emit({ kind: 'board', event });
       return event;
     },
 
@@ -194,15 +238,12 @@ export function createBoardRealtimeHub(
         actorUserId,
         reason,
       });
-      for (const listener of Array.from(evictListeners)) {
-        try {
-          listener(eviction);
-        } catch {
-          // Non-blocking
-        }
-      }
+      emit({ kind: 'evict', event: eviction });
     },
 
+    async findChecklistCardId(id: string, item: boolean) {
+      return lookup?.findChecklistCardId?.(id, item).catch(() => null) ?? null;
+    },
     async findBoardIdByCardId(cardId: string): Promise<string | null> {
       if (!lookup) return null;
       try {

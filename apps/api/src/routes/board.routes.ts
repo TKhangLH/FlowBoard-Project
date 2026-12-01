@@ -1,3 +1,5 @@
+import { publishCatalogChanges } from '../realtime/catalog-changes.js';
+import { extractClientId } from '../realtime/board-realtime.js';
 import { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { BoardRepository } from '../boards/board.repository.js';
@@ -48,6 +50,7 @@ export async function boardRoutes(
   const { repo: boardRepo, workspaceRepo } = options;
   const service = createBoardService(boardRepo, workspaceRepo);
 
+  publishCatalogChanges(fastify);
   fastify.addHook('onRequest', fastify.authenticate);
 
   // Tạo board mới trong Workspace (tự động gán người tạo là Admin)
@@ -149,6 +152,8 @@ export async function boardRoutes(
         boardId: paramsParsed.data.boardId,
         userId: request.userId,
       });
+      fastify.boardRealtime?.publish({ type: 'board:archived', boardId: paramsParsed.data.boardId,
+        actorUserId: request.userId, clientId: extractClientId(request.headers), payload: {} });
       return reply.status(200).send({
         message: activity,
         data: { ...board, activity },
@@ -176,6 +181,8 @@ export async function boardRoutes(
         boardId: paramsParsed.data.boardId,
         userId: request.userId,
       });
+      fastify.boardRealtime?.publish({ type: 'board:restored', boardId: paramsParsed.data.boardId,
+        actorUserId: request.userId, clientId: extractClientId(request.headers), payload: {} });
       return reply.status(200).send({
         message: activity,
         data: { ...board, activity },
@@ -203,6 +210,8 @@ export async function boardRoutes(
         boardId: paramsParsed.data.boardId,
         userId: request.userId,
       });
+      fastify.boardRealtime?.publish({ type: 'board:deleted', boardId: paramsParsed.data.boardId,
+        actorUserId: request.userId, clientId: extractClientId(request.headers), payload: {} });
       return reply.status(200).send({
         message: activity,
         data: { id: boardId, deleted: true, activity },

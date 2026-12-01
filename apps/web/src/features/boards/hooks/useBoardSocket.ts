@@ -1,5 +1,11 @@
+import { getTabClientId } from '../../../shared/utils/tabClientId'
+import { useViewPreferenceStore } from '../stores/useViewPreferenceStore'
+import { useAuthStore } from '../../auth/stores/useAuthStore'
 import { useEffect } from 'react'
+import { useBoardViewCache } from '../boardViewCacheState'
 import { wsService } from '../../../shared/services/websocket'
+import { syncBoardLabels } from '../labels/labelApi'
+import { useAttachmentStore } from '../attachments/attachmentStore'
 import { useBoardStore } from '../stores/useBoardStore'
 import { useArchiveStore } from '../archive/archiveStore'
 import { isMockMode } from '../../../dataMode'
@@ -15,6 +21,7 @@ import type {
 } from '../types/websocket.types'
 
 export function useBoardSocket(boardId: string | null | undefined) {
+  const cache = useBoardViewCache()
   useEffect(() => {
     if (!boardId || isMockMode()) return
 
@@ -61,6 +68,57 @@ export function useBoardSocket(boardId: string | null | undefined) {
       }
     })
 
+    const removeOpenBoard = () => useBoardStore.setState(state => ({
+      boards: state.boards.filter(board => board.id !== boardId),
+      currentBoardId: state.currentBoardId === boardId ? null : state.currentBoardId,
+    }))
+    const memberSubscriptions = ['member:removed', 'member:role_updated'].map(event =>
+      wsService.on<{ boardId: string; userId: string; role?: string }>(event, data => {
+        if (!matchesBoard(data.boardId) || data.userId !== useAuthStore.getState().user?.id) return
+        if (event === 'member:removed') {
+          removeOpenBoard()
+          return
+        }
+        const role = data.role
+        if (role === 'Admin' || role === 'Member' || role === 'Observer') {
+          useBoardStore.setState(state => ({
+            boards: state.boards.map(board => board.id === boardId ? { ...board, role } : board),
+          }))
+        }
+      })
+    )
+    const boardSubscriptions = ['board:archived', 'board:deleted'].map(event =>
+      wsService.on<{ boardId: string }>(event, data => {
+        if (matchesBoard(data.boardId)) removeOpenBoard()
+      })
+    )
+    const unsubDetails = wsService.on<{ boardId: string; cardId?: string; resource: string }>('board:details_changed', data => {
+      if (!matchesBoard(data.boardId)) return
+      void useArchiveStore.getState().refresh(normalizedBoardId)
+      if (data.resource === 'labels') void syncBoardLabels(normalizedBoardId).catch(() => {})
+      if (data.cardId) {
+        cache?.activities.read(data.cardId)?.data.refreshAfterEvent()
+        if (data.resource === 'checklists') cache?.checklists.read(data.cardId)?.data.refreshAfterEvent()
+        const attachments = useAttachmentStore.getState()
+        if (data.resource === 'attachments' && attachments.cards[data.cardId]) {
+          void attachments.load(normalizedBoardId, data.cardId)
+        }
+      }
+    })
+    const commentSubscriptions = ['comment:created', 'comment:updated', 'comment:deleted'].map(event =>
+      wsService.on<{ boardId: string; cardId: string }>(event, data => {
+        if (!matchesBoard(data.boardId)) return
+        cache?.comments.read(data.cardId)?.data.refreshAfterEvent()
+        cache?.activities.read(data.cardId)?.data.refreshAfterEvent()
+      })
+    )
+    const archiveEvents = ['card:archived', 'card:restored', 'list:archived', 'list:restored']
+    const archiveSubscriptions = archiveEvents.map(event =>
+      wsService.on<{ boardId?: string }>(event, data => {
+        if (matchesBoard(data.boardId)) void useArchiveStore.getState().refresh(normalizedBoardId)
+      })
+    )
+
     const unsubListCreate = wsService.on<ListCreatedPayload>('list:created', (data) => {
       if (matchesBoard(data.boardId)) {
         useBoardStore.getState().handleRemoteListCreate({ ...data, boardId: normalizedBoardId })
@@ -86,13 +144,32 @@ export function useBoardSocket(boardId: string | null | undefined) {
     })
 
     // 3. Khi kết nối lại thành công, tự động re-sync dữ liệu mới nhất
+    const refreshViews = () => {
+      cache?.columns.remove(boardId)
+      void useViewPreferenceStore.getState().syncWithServer(boardId, true)
+    }
+    const unsubView = wsService.on<{ boardId: string; clientId?: string }>('view:changed', data => {
+      if (data.boardId === boardId && data.clientId !== getTabClientId()) refreshViews()
+    })
     const unsubReconnected = wsService.on('connection:reconnected', () => {
+      refreshViews()
+      const archive = useArchiveStore.getState()
+      if (archive.boards[boardId]?.catalogReady) void archive.refresh(boardId)
+      else void useBoardStore.getState().fetchBoardListsById(boardId).catch(() => {})
+      void syncBoardLabels(boardId).catch(() => {})
       const store = useBoardStore.getState()
       const board = store.getBoardById(boardId)
+      for (const list of board?.lists ?? []) {
+        for (const card of list.cards) {
+          cache?.comments.read(card.id)?.data.refreshAfterEvent()
+          cache?.checklists.read(card.id)?.data.refreshAfterEvent()
+          cache?.activities.read(card.id)?.data.refreshAfterEvent()
+        }
+      }
       if (board?.workspaceId) {
         void store.fetchBoards(board.workspaceId)
       }
-      void store.fetchBoardListsById(boardId).catch(() => {})
+
     })
 
     // 4. Cleanup khi đổi board hoặc unmount
@@ -103,11 +180,17 @@ export function useBoardSocket(boardId: string | null | undefined) {
       unsubCardDueDate()
       unsubCardCreate()
       unsubCardDelete()
+      memberSubscriptions.forEach(unsubscribe => unsubscribe())
+      boardSubscriptions.forEach(unsubscribe => unsubscribe())
+      unsubDetails()
+      commentSubscriptions.forEach(unsubscribe => unsubscribe())
+      archiveSubscriptions.forEach(unsubscribe => unsubscribe())
       unsubListCreate()
       unsubListUpdate()
       unsubListMove()
       unsubListDelete()
+      unsubView()
       unsubReconnected()
     }
-  }, [boardId])
+  }, [boardId, cache])
 }

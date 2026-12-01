@@ -1,3 +1,4 @@
+import { apiSessionRevision } from '../../auth/apiSession'
 import { create } from 'zustand'
 import type { CreateWorkspaceInput, GuestWorkspace, Workspace, WorkspaceState } from '../types/workspace.types'
 import { generateSlug } from '../utils/slugify'
@@ -52,6 +53,8 @@ function getApiErrorMessage(error: unknown, fallback: string): string {
   return fallback
 }
 
+let workspaceRead = 0
+
 export const useWorkspaceStore = create<WorkspaceState>()(
   (set) => ({
     workspaces: [],
@@ -61,6 +64,9 @@ export const useWorkspaceStore = create<WorkspaceState>()(
     errorMessage: null,
 
     fetchWorkspaces: async (): Promise<void> => {
+        const request = ++workspaceRead
+        const revision = apiSessionRevision()
+        const current = () => request === workspaceRead && revision === apiSessionRevision()
         set({ isLoading: true, errorMessage: null })
         try {
           const session = useAuthStore.getState()
@@ -77,6 +83,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
               }),
             },
           )
+          if (!current()) return
           const workspaces = response.data.memberWorkspaces.map(mapWorkspace)
           set((state) => ({
             workspaces,
@@ -87,6 +94,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
             isLoading: false,
           }))
         } catch (error) {
+          if (!current()) return
           set({
             isLoading: false,
             errorMessage: getApiErrorMessage(

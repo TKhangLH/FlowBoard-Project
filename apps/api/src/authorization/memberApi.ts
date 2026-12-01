@@ -1,3 +1,4 @@
+import { publishCatalogChanges, publishViewChanges } from '../realtime/catalog-changes.js';
 import type { FastifyInstance } from 'fastify';
 import type { BoardTarget } from './contracts.js';
 import { createBoardOperations, type BoardOperationsRepository, type OperationName } from './operations.js';
@@ -17,6 +18,8 @@ export async function registerMemberRoutes(
     throw new Error('Unreleased List/Card routes are restricted to test fixtures');
   }
   const service = createBoardOperations(options.repo);
+  publishCatalogChanges(app);
+  publishViewChanges(app);
   app.addHook('onRequest', app.authenticate);
   function route(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, type: OperationName, kind: BoardTarget['kind']) {
     app.route({ method, url, handler: async (request, reply) => {

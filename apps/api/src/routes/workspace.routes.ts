@@ -1,3 +1,4 @@
+import { publishCatalogChanges } from '../realtime/catalog-changes.js';
 import { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { WorkspaceRepository, Role } from '../repository.js';
@@ -55,6 +56,7 @@ async function requireMember(
 
 export async function workspaceRoutes(fastify: FastifyInstance, options: { repo: WorkspaceRepository }) {
   const { repo } = options;
+  publishCatalogChanges(fastify);
   fastify.addHook('onRequest', fastify.authenticate);
   // Tạo workspace (tự động gán OWNER cho người tạo)
   fastify.post('/api/workspaces', async (request, reply) => {

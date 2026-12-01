@@ -275,3 +275,11 @@ describe('Failure propagation, without claiming real rollback', () => {
     if (stage !== 'insert' && stage !== 'transaction-after') expect(f.tx.insertCard).not.toHaveBeenCalled();
   });
 });
+
+it('passes a valid initial deadline to the same insert that creates the card', async () => {
+  const f = fixture();
+  const dueDate = '2027-02-01T10:00:00.000+07:00';
+  await f.service.create(actor, { ...input, dueDate });
+  expect(f.tx.insertCard).toHaveBeenCalledWith(expect.objectContaining({ dueDate: new Date(dueDate) }));
+  expect(cardCreateBodySchema.safeParse({ title: input.title, dueDate: 'tomorrow' }).success).toBe(false);
+});

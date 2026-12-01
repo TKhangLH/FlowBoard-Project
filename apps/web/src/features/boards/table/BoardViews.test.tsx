@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BoardViews } from './BoardViews'
 import { useBoardStore } from '../stores/useBoardStore'
@@ -16,9 +16,16 @@ const mockBoard: Board = {
   lists: [],
 }
 
+const savedShowModal = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'showModal')
+const savedClose = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'close')
+
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
+  if (savedShowModal) Object.defineProperty(HTMLDialogElement.prototype, 'showModal', savedShowModal)
+  else Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal')
+  if (savedClose) Object.defineProperty(HTMLDialogElement.prototype, 'close', savedClose)
+  else Reflect.deleteProperty(HTMLDialogElement.prototype, 'close')
 })
 
 beforeEach(() => {
@@ -160,3 +167,24 @@ describe('BoardViews (View Switcher Framework)', () => {
     expect(tableApi.getTableCards).toHaveBeenNthCalledWith(2, 'board-avatar-sync', 50)
   })
 })
+
+it.each(['Bảng dữ liệu', 'Danh sách', 'Lịch'])('creates a shared board card from %s', async tab => {
+  Object.defineProperties(HTMLDialogElement.prototype, {
+    showModal: { configurable: true, value(this: HTMLDialogElement) { this.open = true } },
+    close: { configurable: true, value(this: HTMLDialogElement) { this.open = false } },
+  })
+  const board = { ...mockBoard, id: 'editable-view-board', lists: [{ id: 'target-list', title: 'Đang làm', cards: [] }] }
+  useBoardStore.setState({ boards: [board] })
+  render(<BoardViews boardId={board.id}><div /></BoardViews>)
+  fireEvent.click(screen.getByRole('tab', { name: tab }))
+  fireEvent.click(screen.getByRole('button', { name: 'Thêm thẻ' }))
+  const dialog = within(screen.getByRole('dialog', { name: 'Thêm thẻ' }))
+  fireEvent.change(dialog.getByLabelText('Tiêu đề thẻ'), { target: { value: 'Thẻ từ chế độ xem' } })
+  const deadline = dialog.queryByLabelText('Hạn chót')
+  if (deadline) fireEvent.change(deadline, { target: { value: '2027-02-01T10:00' } })
+  fireEvent.click(dialog.getByRole('button', { name: 'Thêm thẻ' }))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Thêm thẻ' })).toBeNull())
+  const card = useBoardStore.getState().getBoardById(board.id)?.lists[0].cards[0]
+  expect(card?.title).toBe('Thẻ từ chế độ xem')
+  expect(card?.dueDate).toBe(tab === 'Lịch' ? new Date(2027, 1, 1, 10).toISOString() : undefined)
+});

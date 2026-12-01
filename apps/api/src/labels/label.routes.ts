@@ -1,3 +1,4 @@
+import { publishBoardDetailChanges } from '../realtime/board-detail-changes.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
@@ -16,6 +17,7 @@ export interface LabelRoutesOptions {
 const emptyQuerySchema = z.object({}).strict();
 
 export async function labelRoutes(app: FastifyInstance, { service }: LabelRoutesOptions) {
+  publishBoardDetailChanges(app, 'labels');
   if (!app.hasDecorator('authenticate')) {
     throw new Error('Label routes require existing authentication decorator');
   }

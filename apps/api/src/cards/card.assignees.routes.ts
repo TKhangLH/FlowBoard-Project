@@ -1,3 +1,4 @@
+import { publishBoardDetailChanges } from '../realtime/board-detail-changes.js';
 import type { FastifyInstance } from 'fastify';
 import {
   CardAssigneeError,
@@ -21,6 +22,7 @@ export async function cardAssigneeRoutes(
   app: FastifyInstance,
   { service, emailNotificationService }: CardAssigneeRoutesOptions,
 ) {
+  publishBoardDetailChanges(app, 'assignees');
   if (!app.hasDecorator('authenticate')) {
     throw new Error('CardAssignee routes require existing authentication decorator');
   }

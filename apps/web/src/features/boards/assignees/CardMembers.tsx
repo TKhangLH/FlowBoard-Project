@@ -1,3 +1,4 @@
+import { wsService } from '../../../shared/services/websocket'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Plus, Search } from 'lucide-react'
 import type { AssignableMember, Board, BoardCardItem } from '../types/board.types'
@@ -49,6 +50,14 @@ function CardMembersContent({ board, card, open, onOpenChange, onError, compact 
     })
     return () => { current = false }
   }, [board.id, editable, isOpen, attempt])
+
+  useEffect(() => {
+    if (!isOpen || !editable) return
+    const refresh = () => setAttempt(value => value + 1)
+    const unsubscribe = wsService.on('catalog:changed', refresh)
+    const reconnect = wsService.on('connection:reconnected', refresh)
+    return () => { unsubscribe(); reconnect() }
+  }, [editable, isOpen])
 
   const filteredMembers = useMemo(() => {
     const term = query.trim().toLocaleLowerCase('vi')

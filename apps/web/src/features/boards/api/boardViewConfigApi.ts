@@ -22,10 +22,10 @@ function getAuthOptions() {
 }
 
 export const boardViewConfigApi = {
-  async fetchViewConfigs(boardId: string): Promise<ViewConfigServerDto[]> {
+  async fetchViewConfigs(boardId: string): Promise<ViewConfigServerDto[] | null> {
     const session = useAuthStore.getState()
     if (!session.token && !session.isAuthenticated) {
-      return []
+      return null
     }
     try {
       const res = await apiRequest<{ data: ViewConfigServerDto[] }>(
@@ -35,7 +35,7 @@ export const boardViewConfigApi = {
       )
       return Array.isArray(res?.data) ? res.data : []
     } catch {
-      return []
+      return null
     }
   },
 

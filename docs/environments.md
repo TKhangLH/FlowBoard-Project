@@ -65,3 +65,9 @@ Khi BE khởi động, nó kiểm tra hàm chuẩn hóa bằng chính kết nố
    - **Preview / Staging:** `VITE_API_URL` = URL HTTPS của `flowboard-api-staging` trên Render
    - **Production:** `VITE_API_URL` = URL HTTPS của `flowboard-api-prod` trên Render
 7. File `apps/web/vercel.json` đã cấu hình sẵn rewrite `/(.*) -> /index.html` cho React SPA.
+
+### Realtime giữa nhiều tiến trình API
+
+Mỗi tiến trình mở một kết nối PostgreSQL dài hạn để lắng nghe kênh realtime. Mặc định, kết nối này dùng cùng cấu hình cơ sở dữ liệu với API. Nếu kết nối API đi qua bộ gom kết nối theo giao dịch (transaction pooling), hãy cấu hình `REALTIME_DATABASE_URL` trên máy chủ để trỏ đến kết nối trực tiếp hoặc bộ gom theo phiên (session pooling) của cùng cơ sở dữ liệu. Kết nối này cần thêm một chỗ trong giới hạn kết nối cho mỗi tiến trình API.
+
+PostgreSQL chuyển tiếp sự kiện đến các tiến trình đang lắng nghe. Khi kết nối lắng nghe được khôi phục, API yêu cầu trình duyệt kết nối lại để tải dữ liệu mới. Cơ chế này cập nhật trạng thái sau khi kết nối lại và không lưu lịch sử sự kiện để phát lại.
