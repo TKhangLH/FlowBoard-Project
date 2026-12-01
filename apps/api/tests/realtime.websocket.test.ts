@@ -288,6 +288,9 @@ async function setupRealtimeApp(options?: { pingIntervalMs?: number; requireOrig
   };
 
   const boardResourceLookup: BoardResourceLookup = {
+    async findMemberBoardIds(userId) {
+      return userId === USER_A ? [BOARD_A] : [];
+    },
     async findBoardIdByCardId(cardId) {
       return cardId === CARD_1 ? BOARD_A : null;
     },
@@ -479,6 +482,30 @@ async function setupRealtimeApp(options?: { pingIntervalMs?: number; requireOrig
 }
 
 describe('PBI-031 WebSocket Realtime Gateway', () => {
+  it('signals avatar changes only to other tabs in a shared board room', async () => {
+    const { app, tokenA, tokenB, tokenOutsider } = await setupRealtimeApp();
+    const sender = connectWs(app, `/ws/boards/${BOARD_A}?token=${tokenA}&clientId=avatar-origin`);
+    const receiver = connectWs(app, `/ws/boards/${BOARD_A}?token=${tokenB}&clientId=avatar-peer`);
+    const outsider = connectWs(app, `/ws/boards/${BOARD_B}?token=${tokenOutsider}`);
+    await Promise.all([sender, receiver, outsider].map(ws =>
+      ws.waitFor(() => ws.messages.some(message => message.type === 'connected'))));
+
+    const headers = { authorization: `Bearer ${tokenA}`, 'x-client-id': 'avatar-origin' };
+    const payload = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00]);
+    const upload = await app.inject({ method: 'POST', url: '/api/users/me/avatar',
+      headers: { ...headers, 'content-type': 'image/jpeg' }, payload });
+    expect(upload.statusCode).toBe(200);
+    const avatarEvents = (ws: typeof receiver) => ws.messages.filter(message => message.type === 'member:avatar_changed');
+    await receiver.waitFor(() => avatarEvents(receiver).length === 1);
+
+    const remove = await app.inject({ method: 'DELETE', url: '/api/users/me/avatar', headers });
+    expect(remove.statusCode).toBe(200);
+    await receiver.waitFor(() => avatarEvents(receiver).length === 2);
+    expect(avatarEvents(receiver).map(event => event.payload)).toEqual([{ userId: USER_A }, { userId: USER_A }]);
+    expect(avatarEvents(sender)).toEqual([]);
+    expect(avatarEvents(outsider)).toEqual([]);
+  });
+
   it('enforces Origin (Vercel domain), JWT token verification, and Board membership on handshake & join', async () => {
     const { app, tokenA, tokenOutsider } = await setupRealtimeApp();
 

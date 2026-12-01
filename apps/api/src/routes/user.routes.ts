@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
+import { extractClientId } from '../realtime/board-realtime.js';
 import type { Repository, User } from '../repository.js';
 import type { Passwords } from '../password.js';
 import type { Tokens } from '../tokens.js';
@@ -238,6 +239,16 @@ export async function userRoutes(
 
   app.patch('/api/users/me/password', handleChangePassword);
   app.post('/api/users/me/change-password', handleChangePassword);
+
+  app.addHook('onResponse', async (request, reply) => {
+    if (!request.userId || reply.statusCode !== 200 || request.routeOptions.url !== '/api/users/me/avatar'
+      || (request.method !== 'POST' && request.method !== 'DELETE')) return;
+    try {
+      await app.boardRealtime?.publishMemberAvatarChange(request.userId, extractClientId(request.headers));
+    } catch {
+      request.log.warn('Could not publish member avatar change');
+    }
+  });
 
   // 4. Upload avatar (<= 2MB, JPG / PNG / WEBP)
   const drainAvatarCleanup = async (avatarUrl: string) => {
