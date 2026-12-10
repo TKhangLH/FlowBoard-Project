@@ -123,15 +123,15 @@ describe('separate attachment and cover sidebar actions', () => {
     expect(onClose).not.toHaveBeenCalled()
     expect(screen.getByRole('dialog', { name: 'Chi tiết thẻ: Thẻ mẫu' })).toBeTruthy()
   })
-  it('offers attachment upload when only PDFs exist and changes from picker to file section', async () => {
+  it('opens the native image chooser without leaving the cover picker when only PDFs exist', async () => {
     snapshot = { cardId: 'card', attachments: [pdf], coverAttachment: null }
     vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {})
     mount()
     fireEvent.click(screen.getByRole('button', { name: 'Ảnh bìa' }))
     await screen.findByText('Chưa có ảnh đính kèm.')
     fireEvent.click(screen.getByRole('button', { name: 'Đính kèm ảnh' }))
-    await screen.findByLabelText('Chọn hoặc kéo thả một ảnh (tối đa 10MB)')
-    expect(screen.queryByRole('dialog', { name: 'Ảnh bìa' })).toBeNull()
+    await screen.findByLabelText('Chọn ảnh bìa (tối đa 10MB)')
+    expect(screen.getByRole('dialog', { name: 'Ảnh bìa' })).toBeTruthy()
   })
   it('allows Observer to inspect the cover but not choose, remove or launch uploads', async () => {
     useBoardStore.setState({ boards: [{ ...initial(), role: 'Observer' }] })
@@ -154,12 +154,12 @@ describe('separate attachment and cover sidebar actions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Ảnh bìa' }))
     await screen.findByText('Chưa có ảnh đính kèm.')
     fireEvent.click(screen.getByRole('button', { name: 'Đính kèm ảnh' }))
-    const input = await screen.findByLabelText('Chọn hoặc kéo thả một ảnh (tối đa 10MB)') as HTMLInputElement
+    const input = await screen.findByLabelText('Chọn ảnh bìa (tối đa 10MB)') as HTMLInputElement
     expect(input.accept).toBe('image/png,image/jpeg')
     const document = new File(['pdf'], 'tai-lieu.pdf', { type: 'application/pdf' })
     fireEvent.change(input, { target: { files: [document] } })
     expect(screen.getByRole('alert').textContent).toContain('Ảnh bìa chỉ hỗ trợ file PNG hoặc JPEG.')
-    fireEvent.drop(input.closest('.attachment-content')!, { dataTransfer: { files: [document] } })
+    fireEvent.drop(screen.getByLabelText('Chọn ảnh bìa', { exact: true }), { dataTransfer: { files: [document] } })
     expect(api.upload).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Đính kèm' }))
     const generalInput = await screen.findByLabelText('Chọn hoặc kéo thả một file (tối đa 10MB)') as HTMLInputElement

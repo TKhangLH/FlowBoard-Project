@@ -17,11 +17,12 @@ const colors = [
   ['Xanh dương', '#4271ba'], ['Xanh ngọc', '#328390'], ['Ô liu', '#7a8538'], ['Hồng', '#a74e82'], ['Xám', '#616c7e'],
 ] as const
 
-export function CardCoverPicker({ boardId, cardId, anchorRef, state, editable, onClose, onChoose, onColor, onRetry, onAddImage, validation }: {
+export function CardCoverPicker({ boardId, cardId, anchorRef, state, editable, onClose, onChoose, onColor, onRetry, onAddImage, onDropImage, validation }: {
   boardId: string; cardId: string; anchorRef: RefObject<HTMLButtonElement | null>
   state: AttachmentState; editable: boolean; onClose: () => void
   onChoose: (id: string | null) => void; onRetry: () => void; onAddImage?: () => void
   onColor: (color: string) => void
+  onDropImage?: (file: File) => void
   validation?: string
 }) {
   const focusRef = useRef<HTMLDivElement>(null)
@@ -32,7 +33,14 @@ export function CardCoverPicker({ boardId, cardId, anchorRef, state, editable, o
   const selected = state.data?.coverAttachment?.id
 
   return <Popover title="Ảnh bìa" anchorRef={anchorRef} align="end" onClose={onClose}>
-    <div ref={focusRef} tabIndex={-1} className="cover-picker" aria-label="Chọn ảnh bìa từ file đính kèm" aria-busy={busy}>
+    <div ref={focusRef} tabIndex={-1} className="cover-picker" aria-label="Chọn ảnh bìa" aria-busy={busy}
+      onDragOver={event => { if (!blocked && onDropImage) event.preventDefault() }}
+      onDrop={event => {
+        if (blocked || !onDropImage) return
+        event.preventDefault()
+        const files = event.dataTransfer.files
+        if (files.length === 1) onDropImage(files[0])
+      }}>
       <div role="group" aria-label="Màu bìa" className="space-y-2">
         <h4 className="text-sm font-semibold">Màu bìa</h4>
         <div className="cover-picker__colors">
@@ -46,6 +54,9 @@ export function CardCoverPicker({ boardId, cardId, anchorRef, state, editable, o
       </div>
       {!editable && <p className="attachment-note">Bạn chỉ có quyền xem ảnh bìa.</p>}
       {validation && <p role="alert" className="attachment-error">{validation}</p>}
+      {state.errorKind === 'cover-upload' && state.progress !== null && state.pending &&
+        <progress aria-label="Tiến trình tải ảnh bìa" max={100} value={state.progress} />}
+      {selected && !images.some(image => image.id === selected) && <p className="attachment-note">Ảnh bìa hiện tại</p>}
       {state.error && <div role="alert" className="attachment-error">
         <p>{state.error}</p>
         {!state.forbidden && <button type="button" className="attachment-button attachment-button--quiet" disabled={busy} onClick={onRetry}>Thử lại</button>}
@@ -61,7 +72,7 @@ export function CardCoverPicker({ boardId, cardId, anchorRef, state, editable, o
         </button>)}
       </div>}
       {state.data && <div className="cover-picker__empty">
-        {images.length === 0 && <><ImagePlus size={28} aria-hidden="true" /><p>Chưa có ảnh đính kèm.</p></>}
+        {!selected && images.length === 0 && <><ImagePlus size={28} aria-hidden="true" /><p>Chưa có ảnh đính kèm.</p></>}
         {editable && onAddImage && <button type="button" className="attachment-button attachment-button--primary" disabled={blocked} onClick={onAddImage}>Đính kèm ảnh</button>}
       </div>}
       {(selected || state.data?.coverColor) && <button type="button" className="board-tool-button cover-picker__remove"

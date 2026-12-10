@@ -157,6 +157,35 @@ describe.skipIf(process.env.PBI046_ALLOW_DISPOSABLE !== 'true')('PBI-046 isolate
     expect((await rows('cards')).find(r => r.id === card).cover_attachment_id).toBeNull();
     expect(await rows('card_attachments')).toHaveLength(1); expect(storage.delete).not.toHaveBeenCalled();
   });
+  it('uploads, replaces and removes a dedicated cover while retaining ordinary attachments', async () => {
+    const original = await attach('original.png', 'image/png', png);
+    const uploadCover = (name: string, mime = 'image/png', bytes = png, who = 'member') =>
+      call('POST', `${base}/cover`, multipart(name, mime, bytes), who, { 'content-type': 'multipart/form-data; boundary=test-boundary' });
+    expect((await uploadCover('bad.pdf', 'application/pdf', pdf)).statusCode).toBe(422);
+    expect((await uploadCover('forbidden.png', 'image/png', png, 'observer')).statusCode).toBe(403);
+    const firstResponse = await uploadCover('first.png');
+    expect(firstResponse.statusCode).toBe(201);
+    const first = firstResponse.json().data;
+    expect(first).toMatchObject({ cardId: card, filename: 'first.png', isCover: true });
+    expect((await call('GET', `${base}/attachments`, undefined, 'observer')).json().data)
+      .toEqual({ attachments: [original], coverAttachment: first });
+    expect((await call('GET', `${base}/attachments/${first.id}/url?download=false`, undefined, 'observer')).statusCode).toBe(200);
+
+    storage.put.mockRejectedValueOnce(new Error('synthetic storage error'));
+    expect((await uploadCover('failed.png')).statusCode).toBe(503);
+    expect((await call('GET', `${base}/attachments`)).json().data.coverAttachment).toEqual(first);
+    const secondResponse = await uploadCover('second.png');
+    expect(secondResponse.statusCode).toBe(201);
+    const second = secondResponse.json().data;
+    expect((await call('GET', `${base}/attachments/${first.id}/url?download=false`)).statusCode).toBe(404);
+    expect((await call('GET', `${base}/attachments`)).json().data).toEqual({ attachments: [original], coverAttachment: second });
+    expect((await call('DELETE', `${base}/cover`)).statusCode).toBe(200);
+    expect((await call('DELETE', `${base}/cover`)).statusCode).toBe(200);
+    expect((await call('GET', `${base}/attachments`)).json().data).toEqual({ attachments: [original], coverAttachment: null });
+    expect(storage.delete).toHaveBeenCalledWith(`cards/${card}/covers/${first.id}`);
+    expect(storage.delete).toHaveBeenCalledWith(`cards/${card}/covers/${second.id}`);
+    expect((await rows('activity_logs')).map(row => row.action)).toEqual(['ATTACHMENT_ADDED']);
+  });
   it('exposes cover metadata without a permanent URL in the existing Board cards reader', async () => {
     const file = await attach('cover.png', 'image/png', png);
     await call('PUT', `${base}/cover`, { attachmentId: file.id });

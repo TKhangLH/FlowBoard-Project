@@ -6,6 +6,7 @@ import { attachmentAuthOptions, subscribeAttachmentSession } from './attachmentS
 import { mockAttachmentAdapter } from './attachmentFixture'
 
 const path = (id: string) => `/api/cards/${encodeURIComponent(z.uuid().parse(id))}/attachments`
+const coverPath = (id: string) => `/api/cards/${encodeURIComponent(z.uuid().parse(id))}/cover`
 const itemPath = (id: string, fileId: string) => `${path(id)}/${encodeURIComponent(z.uuid().parse(fileId))}`
 export class UploadOutcomeUnknownError extends Error {
   constructor() { super('Chưa xác định máy chủ đã lưu file hay chưa. Hãy làm mới danh sách trước khi chọn tải lên lại.'); this.name = 'UploadOutcomeUnknownError' }
@@ -57,20 +58,20 @@ export const realAttachmentAdapter: AttachmentAdapter = {
     if (!snapshot.success) throw new ApiError('Phản hồi đính kèm không thuộc thẻ hiện tại.', 502, 'INVALID_RESPONSE')
     return snapshot.data
   },
-  async upload(cardId, file, signal, progress) {
+  async upload(cardId, file, signal, progress, asCover = false) {
     const error = validateAttachment(file)
     if (error) throw new Error(error)
     const body = new FormData()
     body.append('file', file)
-    return request(path(cardId), { method: 'POST', body, signal },
+    return request(asCover ? coverPath(cardId) : path(cardId), { method: 'POST', body, signal },
       attachmentDtoSchema.refine(item => item.cardId === cardId && item.filename === file.name
-        && item.sizeBytes === file.size && item.mimeType === file.type), multipartTransport(progress))
+        && item.sizeBytes === file.size && item.mimeType === file.type && item.isCover === asCover), multipartTransport(progress))
   },
   async delete(cardId, fileId, signal) {
     await request(itemPath(cardId, fileId), { method: 'DELETE', signal }, z.null())
   },
   async setCover(cardId, fileId, signal) {
-    const url = `/api/cards/${encodeURIComponent(z.uuid().parse(cardId))}/cover`
+    const url = coverPath(cardId)
     if (fileId === null) { await request(url, { method: 'DELETE', signal }, z.null()); return null }
     const result = await request(url, { method: 'PUT', signal,
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ attachmentId: z.uuid().parse(fileId) }),
@@ -78,7 +79,7 @@ export const realAttachmentAdapter: AttachmentAdapter = {
     return result.coverAttachment
   },
   async setCoverColor(cardId, color, signal) {
-    const url = `/api/cards/${encodeURIComponent(z.uuid().parse(cardId))}/cover`
+    const url = coverPath(cardId)
     const result = await request(url, { method: 'PUT', signal,
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ color: coverColorSchema.parse(color) }),
     }, z.object({ coverColor: coverColorSchema.refine(value => value === color) }))
