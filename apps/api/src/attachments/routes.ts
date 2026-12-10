@@ -1,6 +1,6 @@
 import { publishBoardDetailChanges } from '../realtime/board-detail-changes.js';
 import multipart from '@fastify/multipart';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { BoardAuthorizationError } from '../authorization/service.js';
 import { AttachmentError } from './contracts.js';
@@ -36,7 +36,8 @@ export async function attachmentRoutes(app: FastifyInstance, { service }: { serv
     return reply.code(503).send({ code: 'ATTACHMENT_UNAVAILABLE', message: 'Không thể xử lý file. Vui lòng thử lại sau.' });
   });
   const params = (value: unknown) => paramsSchema.parse(value);
-  app.post('/api/cards/:cardId/attachments', { bodyLimit: MAX_BYTES + 16384 }, async (request, reply) => {
+  const bodyLimit = { bodyLimit: MAX_BYTES + 16384 };
+  async function upload(request: FastifyRequest, asCover = false) {
     let file: { filename: string; mimeType: string; bytes: Buffer } | undefined;
     for await (const part of request.parts()) {
       if (part.type !== 'file' || part.fieldname !== 'file' || file) throw new AttachmentError(400, 'VALIDATION_ERROR', 'Yêu cầu phải chứa đúng một file.');
@@ -45,8 +46,13 @@ export async function attachmentRoutes(app: FastifyInstance, { service }: { serv
       file = { filename: part.filename, mimeType: part.mimetype, bytes };
     }
     if (!file) throw new AttachmentError(400, 'VALIDATION_ERROR', 'Thiếu file đính kèm.');
-    return reply.code(201).send({ data: await service.upload(request.userId!, params(request.params).cardId, file) });
-  });
+    const cardId = params(request.params).cardId;
+    return asCover ? service.upload(request.userId!, cardId, file, true) : service.upload(request.userId!, cardId, file);
+  }
+  app.post('/api/cards/:cardId/attachments', bodyLimit, async (request, reply) =>
+    reply.code(201).send({ data: await upload(request) }));
+  app.post('/api/cards/:cardId/cover', bodyLimit, async (request, reply) =>
+    reply.code(201).send({ data: await upload(request, true) }));
   app.get('/api/cards/:cardId/attachments', async request => ({ data: await service.list(request.userId!, params(request.params).cardId) }));
   app.get('/api/cards/:cardId/attachments/:attachmentId/url', async request => {
     const query = z.object({ download: z.enum(['true', 'false']).default('false') }).strict().safeParse(request.query);

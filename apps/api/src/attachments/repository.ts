@@ -5,6 +5,8 @@ import { createBoardAuthorization } from '../authorization/service.js';
 import { AttachmentError, type AttachmentDto, type FileInput } from './contracts.js';
 
 export type AttachmentRecord = AttachmentDto & { storageKey: string; deletedAt: Date | null };
+export type AttachmentCardContext = ReturnType<typeof context>;
+export const isCoverUpload = (row: AttachmentRecord) => row.storageKey.startsWith(`cards/${row.cardId}/covers/`);
 const notFound = () => new AttachmentError(404, 'ATTACHMENT_NOT_FOUND', 'Không tìm thấy file đính kèm.');
 export function createAttachmentRepository(pool: Pick<Pool, 'connect' | 'query'>) {
   async function transaction<T>(work: (client: PoolClient) => Promise<T>): Promise<T> {
@@ -14,7 +16,7 @@ export function createAttachmentRepository(pool: Pick<Pool, 'connect' | 'query'>
     finally { client.release(); }
   }
   const repository = {
-    async withCard<T>(userId: string, cardId: string, edit: boolean, work: (tx: ReturnType<typeof context>) => Promise<T>) {
+    async withCard<T>(userId: string, cardId: string, edit: boolean, work: (tx: AttachmentCardContext) => Promise<T>) {
       if (!userId) throw new AttachmentError(401, 'UNAUTHENTICATED', 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.');
       return transaction(async client => {
         // Follow existing writers' Board -> Card lock order; revalidate ownership after locks.
@@ -120,6 +122,7 @@ function context(client: PoolClient, cardId: string, userId: string, initialCove
   return {
     list, get,
     coverColor: () => color,
+    async currentCover() { return coverId ? get(coverId) : null; },
     async cover(id: string | null) {
       if (color !== null) {
         await client.query('UPDATE cards SET cover_attachment_id=$2, cover_color=NULL, updated_at=now() WHERE id=$1', [cardId, id]);
@@ -145,11 +148,11 @@ function context(client: PoolClient, cardId: string, userId: string, initialCove
       const result = await client.query('SELECT storage_deleted_at FROM attachment_objects WHERE storage_key=$1 FOR UPDATE', [key]);
       if (!result.rows.length || result.rows[0].storage_deleted_at) throw new Error('Upload reservation expired');
     },
-    async insert(id: string, key: string, file: FileInput) {
+    async insert(id: string, key: string, file: FileInput, asCover = false) {
       await client.query(`INSERT INTO card_attachments(id,card_id,original_filename,mime_type,size_bytes,storage_key,uploaded_by)
         VALUES ($1,$2,$3,$4,$5,$6,$7)`, [id, cardId, file.filename, file.mimeType, file.bytes.length, key, userId]);
       await client.query('UPDATE attachment_objects SET delete_after=NULL WHERE storage_key=$1', [key]);
-      await client.query(`INSERT INTO activity_logs(id,card_id,actor_user_id,action,description) VALUES($1,$2,$3,'ATTACHMENT_ADDED',$4)`,
+      if (!asCover) await client.query(`INSERT INTO activity_logs(id,card_id,actor_user_id,action,description) VALUES($1,$2,$3,'ATTACHMENT_ADDED',$4)`,
         [randomUUID(), cardId, userId, `đã đính kèm ${file.mimeType.startsWith('image/') ? 'ảnh' : 'file'} '${file.filename}'`]);
       return get(id);
     },
@@ -158,7 +161,7 @@ function context(client: PoolClient, cardId: string, userId: string, initialCove
       if (coverId === row.id) { await client.query('UPDATE cards SET cover_attachment_id=NULL,updated_at=now() WHERE id=$1', [cardId]); coverId = null; }
       await client.query('UPDATE card_attachments SET deleted_at=now() WHERE id=$1', [row.id]);
       await client.query('UPDATE attachment_objects SET delete_after=now() WHERE storage_key=$1', [row.storageKey]);
-      await client.query(`INSERT INTO activity_logs(id,card_id,actor_user_id,action,description) VALUES($1,$2,$3,'ATTACHMENT_REMOVED',$4)`,
+      if (!isCoverUpload(row)) await client.query(`INSERT INTO activity_logs(id,card_id,actor_user_id,action,description) VALUES($1,$2,$3,'ATTACHMENT_REMOVED',$4)`,
         [randomUUID(), cardId, userId, `đã gỡ bỏ đính kèm '${row.filename}'`]);
     },
   };

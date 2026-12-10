@@ -295,7 +295,6 @@ function CardDetailsContent({ board, card, onClose, children }: CardDetailsProps
         <CardAttachments board={board} card={card} onSaved={refreshActivities} open={attachmentsOpenCardId === card.id}
           showUpload={attachmentsOpenCardId === card.id}
           onOpenChange={open => setAttachmentsOpenCardId(open ? card.id : null)}
-          onCoverUploadOpen={() => { setAttachmentsOpenCardId(null); setSectionJump({ id: 'card-attachments' }) }}
           coverPickerOpen={activePopover === 'cover'} coverAnchorRef={coverAnchorRef}
           onCoverPickerClose={() => setActivePopover(null)} />
       </main>

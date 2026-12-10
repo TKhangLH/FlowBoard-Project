@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { AttachmentError, type AttachmentDto, type FileInput, type StorageProvider } from './contracts.js';
-import type { AttachmentRecord, AttachmentRepository } from './repository.js';
+import { isCoverUpload, type AttachmentCardContext, type AttachmentRecord, type AttachmentRepository } from './repository.js';
 import { DEFAULT_MIMES, validateFile } from './validation.js';
 
 function dto(row: AttachmentRecord): AttachmentDto {
@@ -13,20 +13,36 @@ export function createAttachmentService(repo: AttachmentRepository, storage: Sto
     if (failures) onCleanupFailure();
   }
   const cleanup = () => clean();
+  async function retireCover(tx: AttachmentCardContext, previous: AttachmentRecord | null, nextId?: string) {
+    if (!previous || previous.id === nextId || !isCoverUpload(previous)) return;
+    await tx.remove(previous);
+    return previous.storageKey;
+  }
+  async function cleanRetired(key?: string) {
+    if (key) await clean(key).catch(() => {});
+  }
   return {
     cleanup,
     async authorize(user: string, card: string) { await repo.withCard(user, card, true, async () => {}); },
-    async upload(user: string, card: string, file: FileInput) {
+    async upload(user: string, card: string, file: FileInput, asCover = false) {
       await repo.withCard(user, card, true, async () => {});
       validateFile(file, allowedMimes);
-      const id = randomUUID(), key = `cards/${card}/${id}`;
+      if (asCover && !file.mimeType.startsWith('image/')) throw new AttachmentError(422, 'COVER_MUST_BE_IMAGE', 'Chỉ có thể đặt ảnh làm ảnh bìa');
+      const id = randomUUID(), key = asCover ? `cards/${card}/covers/${id}` : `cards/${card}/${id}`;
       await repo.reserve(key);
       try {
-        return await repo.withCard(user, card, true, async tx => {
+        const result = await repo.withCard(user, card, true, async tx => {
+          const previous = asCover ? await tx.currentCover() : null;
           await tx.lockObject(key);
           await storage.put({ key, bytes: file.bytes, contentType: file.mimeType });
-          return dto(await tx.insert(id, key, file));
+          const inserted = await tx.insert(id, key, file, asCover);
+          if (!asCover) return { file: dto(inserted) };
+          await tx.cover(id);
+          const retired = await retireCover(tx, previous, id);
+          return { file: dto({ ...inserted, isCover: true }), retired };
         });
+        await cleanRetired(result.retired);
+        return result.file;
       } catch (error) {
         // Reservation is committed independently: even a DB outage cannot lose the cleanup key.
         await repo.schedule(key).catch(() => {});
@@ -36,9 +52,11 @@ export function createAttachmentService(repo: AttachmentRepository, storage: Sto
     },
     async list(user: string, card: string) {
       return repo.withCard(user, card, false, async tx => {
-        const attachments = (await tx.list()).map(dto);
+        const files = await tx.list();
+        const cover = files.find(row => row.isCover);
+        const attachments = files.filter(row => !isCoverUpload(row)).map(dto);
         const coverColor = tx.coverColor();
-        return { attachments, coverAttachment: attachments.find(row => row.isCover) ?? null, ...(coverColor ? { coverColor } : {}) };
+        return { attachments, coverAttachment: cover ? dto(cover) : null, ...(coverColor ? { coverColor } : {}) };
       });
     },
     async url(user: string, card: string, id: string, download: boolean) {
@@ -48,16 +66,33 @@ export function createAttachmentService(repo: AttachmentRepository, storage: Sto
       });
     },
     async setCover(user: string, card: string, id: string) {
-      return repo.withCard(user, card, true, async tx => {
+      const result = await repo.withCard(user, card, true, async tx => {
         const row = await tx.get(id);
         if (!row.isImage) throw new AttachmentError(422, 'COVER_MUST_BE_IMAGE', 'Chỉ có thể đặt ảnh làm ảnh bìa');
-        await tx.cover(id); return { coverAttachment: dto(await tx.get(id)) };
+        const previous = await tx.currentCover();
+        await tx.cover(id);
+        const retired = await retireCover(tx, previous, id);
+        return { coverAttachment: dto({ ...row, isCover: true }), retired };
       });
+      await cleanRetired(result.retired);
+      return { coverAttachment: result.coverAttachment };
     },
-    async clearCover(user: string, card: string) { await repo.withCard(user, card, true, tx => tx.cover(null)); },
+    async clearCover(user: string, card: string) {
+      const retired = await repo.withCard(user, card, true, async tx => {
+        const previous = await tx.currentCover();
+        await tx.cover(null);
+        return retireCover(tx, previous);
+      });
+      await cleanRetired(retired);
+    },
     async setCoverColor(user: string, card: string, color: string) {
       if (!/^#[0-9a-f]{6}$/.test(color)) throw new AttachmentError(400, 'VALIDATION_ERROR', 'Màu bìa không hợp lệ.');
-      await repo.withCard(user, card, true, tx => tx.setCoverColor(color));
+      const retired = await repo.withCard(user, card, true, async tx => {
+        const previous = await tx.currentCover();
+        await tx.setCoverColor(color);
+        return retireCover(tx, previous);
+      });
+      await cleanRetired(retired);
       return { coverColor: color };
     },
     async remove(user: string, card: string, id: string) {

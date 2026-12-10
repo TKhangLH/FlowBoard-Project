@@ -5,7 +5,7 @@ import { AttachmentError, type StorageProvider, type UrlOptions } from './contra
 import { DEFAULT_MIMES } from './validation.js';
 
 const uuid = '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}';
-function assertKey(key: string) { if (!new RegExp(`^cards/${uuid}/${uuid}$`).test(key)) throw new Error('Invalid storage key'); }
+function assertKey(key: string) { if (!new RegExp(`^cards/${uuid}/(?:covers/)?${uuid}$`).test(key)) throw new Error('Invalid storage key'); }
 const unavailable = () => new AttachmentError(503, 'STORAGE_UNAVAILABLE', 'Không thể xử lý file. Vui lòng thử lại sau.');
 function origin(value: string): string {
   try {

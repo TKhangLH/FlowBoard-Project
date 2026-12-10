@@ -7,6 +7,10 @@ import { isAttachmentImage, validateAttachment, type AttachmentAdapter, type Att
 // Explicit mock-only fixture, isolated from the production adapter. IndexedDB
 // persists synthetic bytes across reloads without localStorage's small quota.
 type Fixture = { snapshot: AttachmentSnapshot; files: Record<string, string> }
+function retireCover(fixture: Fixture) {
+  const cover = fixture.snapshot.coverAttachment
+  if (cover && !fixture.snapshot.attachments.some(item => item.id === cover.id)) delete fixture.files[cover.id]
+}
 const testFixtures = new Map<string, Fixture>()
 const memoryTest = () => import.meta.env.MODE === 'test' && typeof indexedDB === 'undefined'
 async function database() {
@@ -84,10 +88,11 @@ function fileData(file: File, signal: AbortSignal): Promise<string> {
 }
 export const mockAttachmentAdapter: AttachmentAdapter = {
   async list(id, signal) { const result = (await read(id)).snapshot; if (signal.aborted) throw new DOMException('Cancelled', 'AbortError'); return result },
-  async upload(id, file, signal) {
+  async upload(id, file, signal, _progress, asCover = false) {
     authorize(id)
     const error = validateAttachment(file)
     if (error) throw new Error(error)
+    if (asCover && !isAttachmentImage(file.type)) throw new ApiError('Chỉ có thể đặt ảnh làm ảnh bìa', 422)
     const data = await fileData(file, signal)
     const fixture = await read(id)
     const fileId = crypto.randomUUID()
@@ -95,10 +100,17 @@ export const mockAttachmentAdapter: AttachmentAdapter = {
       id: fileId, cardId: id, filename: file.name, sizeBytes: file.size,
       mimeType: file.type as AttachmentSnapshot['attachments'][number]['mimeType'],
       uploadedBy: { id: useAuthStore.getState().user?.id ?? null, name: 'Thành viên demo' },
-      createdAt: new Date().toISOString(), isImage: isAttachmentImage(file.type), isCover: false,
+      createdAt: new Date().toISOString(), isImage: isAttachmentImage(file.type), isCover: asCover,
     }
     fixture.files[fileId] = data
-    fixture.snapshot.attachments.push(attachment)
+    if (asCover) {
+      retireCover(fixture)
+      fixture.snapshot.coverAttachment = attachment
+      fixture.snapshot.attachments = fixture.snapshot.attachments.map(item => ({ ...item, isCover: false }))
+      delete fixture.snapshot.coverColor
+    } else {
+      fixture.snapshot.attachments.push(attachment)
+    }
     authorize(id)
     await write(id, fixture, signal)
     return attachment
@@ -117,6 +129,7 @@ export const mockAttachmentAdapter: AttachmentAdapter = {
     const fixture = await read(id)
     const image = fixture.snapshot.attachments.find(item => item.id === fileId && item.isImage)
     if (fileId && !image) throw new Error('Chỉ có thể đặt ảnh làm ảnh bìa')
+    retireCover(fixture)
     fixture.snapshot.attachments = fixture.snapshot.attachments.map(item => ({ ...item, isCover: item.id === fileId }))
     fixture.snapshot.coverAttachment = fixture.snapshot.attachments.find(item => item.isCover) ?? null
     delete fixture.snapshot.coverColor
@@ -127,6 +140,7 @@ export const mockAttachmentAdapter: AttachmentAdapter = {
   async setCoverColor(id, color, signal) {
     authorize(id)
     const fixture = await read(id)
+    retireCover(fixture)
     fixture.snapshot.coverAttachment = null
     fixture.snapshot.coverColor = color
     fixture.snapshot.attachments = fixture.snapshot.attachments.map(item => ({ ...item, isCover: false }))

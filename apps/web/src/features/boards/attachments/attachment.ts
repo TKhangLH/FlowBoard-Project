@@ -29,16 +29,18 @@ export const attachmentSnapshotSchema = z.object({
   cardId: z.string().min(1), attachments: z.array(attachmentSchema), coverAttachment: attachmentSchema.nullable(), coverColor: coverColorSchema.nullish(),
 }).superRefine((snapshot, ctx) => {
   const selected = snapshot.attachments.filter(file => file.isCover)
+  const cover = snapshot.coverAttachment
+  const attachedCover = cover && snapshot.attachments.find(file => file.id === cover.id)
   if ((snapshot.coverAttachment && snapshot.coverColor) || snapshot.attachments.some(file => file.cardId !== snapshot.cardId)
     || new Set(snapshot.attachments.map(file => file.id)).size !== snapshot.attachments.length
-    || (snapshot.coverAttachment ? selected.length !== 1 || selected[0]?.id !== snapshot.coverAttachment.id
-      || snapshot.coverAttachment.cardId !== snapshot.cardId || !snapshot.coverAttachment.isCover
+    || (cover ? cover.cardId !== snapshot.cardId || !cover.isCover
+      || (attachedCover ? selected.length !== 1 || selected[0]?.id !== cover.id : selected.length !== 0)
       : selected.length !== 0)) ctx.addIssue({ code: 'custom', message: 'Invalid attachment snapshot' })
 })
 export type AttachmentSnapshot = z.infer<typeof attachmentSnapshotSchema>
 export interface AttachmentAdapter {
   list(cardId: string, signal: AbortSignal): Promise<AttachmentSnapshot>
-  upload(cardId: string, file: File, signal: AbortSignal, progress: (percent: number) => void): Promise<Attachment>
+  upload(cardId: string, file: File, signal: AbortSignal, progress: (percent: number) => void, asCover?: boolean): Promise<Attachment>
   delete(cardId: string, id: string, signal: AbortSignal): Promise<void>
   setCover(cardId: string, id: string | null, signal: AbortSignal): Promise<Attachment | null>
   setCoverColor(cardId: string, color: string, signal: AbortSignal): Promise<string>

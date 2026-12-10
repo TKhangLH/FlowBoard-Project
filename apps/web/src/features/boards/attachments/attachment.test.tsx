@@ -46,14 +46,15 @@ afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
 describe('PBI-046 attachments', () => {
   it('opens the image picker immediately and uploads a cover with only one reconciliation read', async () => {
-    api.upload.mockImplementationOnce(async () => { snapshots.card = attached(); return file })
-    api.setCover.mockImplementationOnce(async () => { snapshots.card = covered(); return snapshots.card.coverAttachment })
+    const cover = { ...file, isCover: true }
+    api.upload.mockImplementationOnce(async () => { snapshots.card = { ...empty(), coverAttachment: cover }; return cover })
+    api.setCover.mockImplementationOnce(async () => { snapshots.card = empty(); return null })
     const anchor = document.createElement('button')
     const onSaved = vi.fn()
     render(<CardAttachments board={board()} card={current()} onSaved={onSaved} open={false} coverPickerOpen
       coverAnchorRef={{ current: anchor }} onCoverPickerClose={() => {}} />)
     const button = await screen.findByRole('button', { name: 'Đính kèm ảnh' })
-    const input = screen.getByLabelText('Chọn hoặc kéo thả một ảnh (tối đa 10MB)')
+    const input = screen.getByLabelText('Chọn ảnh bìa (tối đa 10MB)')
     const click = vi.spyOn(input, 'click')
     fireEvent.click(button)
     expect(click).toHaveBeenCalledOnce()
@@ -61,9 +62,16 @@ describe('PBI-046 attachments', () => {
 
     fireEvent.change(input, { target: { files: [new File(['image'], file.filename, { type: file.mimeType })] } })
     await screen.findByText('Ảnh bìa hiện tại')
-    expect(api.setCover).toHaveBeenCalledWith('card', file.id, expect.any(AbortSignal))
+    expect(api.upload).toHaveBeenCalledWith('card', expect.any(File), expect.any(AbortSignal), expect.any(Function), true)
+    expect(api.setCover).not.toHaveBeenCalled()
+    expect(screen.queryByRole('region', { name: 'Tệp đính kèm' })).toBeNull()
     expect(api.list).toHaveBeenCalledTimes(2)
-    expect(onSaved).toHaveBeenCalledOnce()
+    expect(onSaved).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Gỡ ảnh bìa' }))
+    await waitFor(() => expect(current().coverAttachment).toBeNull())
+    expect(screen.queryByText(file.filename)).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Tệp đính kèm' })).toBeNull()
   })
 
   it('loads an unopened cover in realtime and coalesces events received during the read', async () => {
