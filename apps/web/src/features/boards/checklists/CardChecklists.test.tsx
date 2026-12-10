@@ -138,6 +138,42 @@ afterEach(() => {
 })
 
 describe('PBI-015 BDD Scenarios — Quản lý Danh sách kiểm tra (Checklist) trong thẻ', () => {
+  it('renames and removes a checklist and its items through the existing API', async () => {
+    const item = makeItem({ isCompleted: true })
+    const checklist = makeChecklist({ items: [item], totalItems: 1, completedItems: 1, progressPercentage: 100 })
+    requestSpy
+      .mockResolvedValueOnce(makeCardChecklistsDto([checklist]))
+      .mockResolvedValueOnce({ data: { ...checklist, title: 'Tiêu đề mới' } })
+      .mockResolvedValueOnce({ data: { item: { ...item, content: 'Mục mới' },
+        checklistSummary: { totalItems: 1, completedItems: 1, progressPercentage: 100 } } })
+      .mockResolvedValueOnce({ data: { totalItems: 0, completedItems: 0, progressPercentage: 0 } })
+      .mockResolvedValueOnce({ data: { success: true } })
+    const board = makeBoard()
+    render(<CardDetailsModal board={board} card={board.lists[0].cards[0]} onClose={() => {}} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Sửa checklist Thiết kế UI' }))
+    fireEvent.change(screen.getByLabelText('Tiêu đề Checklist'), { target: { value: 'Tiêu đề mới' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu' }))
+    await screen.findByRole('heading', { name: 'Tiêu đề mới' })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sửa mục Vẽ wireframe' }))
+    fireEvent.change(screen.getByLabelText('Nội dung mục'), { target: { value: 'Mục mới' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Xóa mục Mục mới' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận xóa' }))
+    await waitFor(() => expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('0'))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa checklist Tiêu đề mới' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận xóa' }))
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Tiêu đề mới' })).toBeNull())
+    expect(requestSpy.mock.calls.map(([path, init]) => [init?.method, path])).toEqual([
+      ['GET', `/api/cards/${CARD_ID}/checklists`],
+      ['PATCH', `/api/checklists/${CHECKLIST_1_ID}`],
+      ['PATCH', `/api/checklist-items/${ITEM_1_ID}`],
+      ['DELETE', `/api/checklist-items/${ITEM_1_ID}`],
+      ['DELETE', `/api/checklists/${CHECKLIST_1_ID}`],
+    ])
+  })
+
   it('Scenario 1: Tạo một Checklist mới trong thẻ', async () => {
     requestSpy
       .mockResolvedValueOnce(makeCardChecklistsDto([]))

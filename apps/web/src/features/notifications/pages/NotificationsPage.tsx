@@ -117,7 +117,7 @@ export function NotificationsPage({ onBack }: NotificationsPageProps) {
           {isLoading && notifications.length === 0 ? (
             <div className="flex flex-col items-center justify-center p-12 text-center text-[var(--clr-text-muted)]">
               <div className="h-6 w-6 animate-spin rounded-full border-2 border-indigo-500 border-t-transparent mb-3" />
-              <p className="text-sm">Đang tải danh sách thông báo...</p>
+              <p role="status" className="sr-only">Đang tải danh sách thông báo...</p>
             </div>
           ) : notifications.length === 0 ? (
             <div className="flex flex-col items-center justify-center p-12 text-center text-[var(--clr-text-muted)]">

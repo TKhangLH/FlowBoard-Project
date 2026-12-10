@@ -20,7 +20,7 @@ export function ArchiveButton({ boardId, kind, id }: { boardId: string; kind: 'c
 export function ArchiveStatus({ boardId, showLoading = true }: { boardId: string; showLoading?: boolean }) {
   const state = useArchiveState(boardId)
   return <>
-    {state.pending && !state.deletingCardId && <p role="status">Đang gửi yêu cầu…</p>}
+    {state.pending && !state.deletingCardId && <p role="status" className="sr-only">Đang gửi yêu cầu…</p>}
     {showLoading && state.loading && !state.data && <div role="status" className="space-y-3 py-4">
       <span className="sr-only">Đang tải dữ liệu mục đã lưu trữ…</span>
       {[0, 1, 2, 3].map(item => <div key={item} className="h-16 animate-pulse rounded-lg bg-[var(--clr-surface-column)]" />)}

@@ -235,7 +235,7 @@ const KanbanCardContent = memo(function KanbanCardContent({
                 color: 'var(--clr-text)',
               }}
             />
-            {pending && <p role="status" className="text-xs">Đang lưu tên thẻ…</p>}
+            {pending && <p role="status" className="sr-only">Đang lưu tên thẻ…</p>}
             {errorMessage && (
               <p role="alert" className="text-xs text-rose-400">
                 {errorMessage}

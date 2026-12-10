@@ -45,6 +45,42 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
 describe('PBI-046 attachments', () => {
+  it('opens the image picker immediately and uploads a cover with only one reconciliation read', async () => {
+    api.upload.mockImplementationOnce(async () => { snapshots.card = attached(); return file })
+    api.setCover.mockImplementationOnce(async () => { snapshots.card = covered(); return snapshots.card.coverAttachment })
+    const anchor = document.createElement('button')
+    const onSaved = vi.fn()
+    render(<CardAttachments board={board()} card={current()} onSaved={onSaved} open={false} coverPickerOpen
+      coverAnchorRef={{ current: anchor }} onCoverPickerClose={() => {}} />)
+    const button = await screen.findByRole('button', { name: 'Đính kèm ảnh' })
+    const input = screen.getByLabelText('Chọn hoặc kéo thả một ảnh (tối đa 10MB)')
+    const click = vi.spyOn(input, 'click')
+    fireEvent.click(button)
+    expect(click).toHaveBeenCalledOnce()
+    expect(input.getAttribute('accept')).toBe('image/png,image/jpeg')
+
+    fireEvent.change(input, { target: { files: [new File(['image'], file.filename, { type: file.mimeType })] } })
+    await screen.findByText('Ảnh bìa hiện tại')
+    expect(api.setCover).toHaveBeenCalledWith('card', file.id, expect.any(AbortSignal))
+    expect(api.list).toHaveBeenCalledTimes(2)
+    expect(onSaved).toHaveBeenCalledOnce()
+  })
+
+  it('loads an unopened cover in realtime and coalesces events received during the read', async () => {
+    let finish!: (snapshot: AttachmentSnapshot) => void
+    api.list.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    const { refreshAfterEvent } = useAttachmentStore.getState()
+    refreshAfterEvent('board', 'card')
+    refreshAfterEvent('board', 'card')
+    refreshAfterEvent('board', 'card')
+    expect(api.list).toHaveBeenCalledOnce()
+
+    snapshots.card = covered()
+    finish(empty())
+    await waitFor(() => expect(current().coverAttachment?.id).toBe(file.id))
+    expect(api.list).toHaveBeenCalledTimes(2)
+  })
+
   it('deletes a cached file while a background refresh is pending and ignores the stale response', async () => {
     snapshots.card = attached()
     const first = mount()

@@ -71,7 +71,7 @@ function ListSession({ boardId }: { boardId: string }) {
         </div>
       </div>
 
-      {board.lists.length === 0 && catalog.status !== 'ready' && <p role={catalog.status === 'error' ? 'alert' : 'status'} className="list-view-count">{
+      {board.lists.length === 0 && catalog.status !== 'ready' && <p role={catalog.status === 'error' ? 'alert' : 'status'} className={catalog.status === 'loading' ? 'sr-only' : 'list-view-count'}>{
         catalog.status === 'loading' ? 'Đang tải danh sách…' : 'Chưa tải được danh sách.'
       }</p>}
       {catalog.status === 'ready' && board.lists.length === 0 && <p role="status">Bảng này chưa có danh sách.</p>}

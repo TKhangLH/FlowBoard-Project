@@ -192,9 +192,8 @@ function CardDetailsContent({ board, card, onClose, children }: CardDetailsProps
   const [toast, setToast] = useState('')
   const [checklistCreateCardId, setChecklistCreateCardId] = useState<string | null>(null)
   const [attachmentsOpenCardId, setAttachmentsOpenCardId] = useState<string | null>(null)
-  const [filePickerRequest, setFilePickerRequest] = useState(0)
-  const [attachmentUploadKind, setAttachmentUploadKind] = useState<'file' | 'image'>('file')
-  const nextFilePickerRequest = useRef(0)
+  const [sectionJump, setSectionJump] = useState<{ id: string } | null>(null)
+  const contentRef = useRef<HTMLElement>(null)
   const coverAnchorRef = useRef<HTMLButtonElement>(null)
   const closeButtonRef = useRef<HTMLButtonElement>(null)
   const archiveState = useArchiveState(board.id)
@@ -218,9 +217,21 @@ function CardDetailsContent({ board, card, onClose, children }: CardDetailsProps
     setActivePopover(null)
     setChecklistCreateCardId(null)
     setAttachmentsOpenCardId(null)
-    setFilePickerRequest(0)
+    setSectionJump(null)
     setCopyCardId(null)
   }, [board.role])
+  useLayoutEffect(() => {
+    const content = contentRef.current
+    const target = sectionJump && content?.querySelector<HTMLElement>(`#${sectionJump.id}`)
+    if (!content || !target) return
+    const panel = content.closest<HTMLElement>('.flow-modal__panel')
+    const scroller = window.getComputedStyle(content).overflowY === 'auto' ? content : panel
+    if (!scroller) return
+    const header = scroller === panel ? panel?.querySelector('.card-detail-header') : null
+    const top = scroller.scrollTop + target.getBoundingClientRect().top
+      - scroller.getBoundingClientRect().top - (header?.getBoundingClientRect().height ?? 0)
+    scroller.scrollTo?.({ top, behavior: 'smooth' })
+  }, [sectionJump])
   useEffect(() => {
     if (!toast) return
     const timer = window.setTimeout(() => setToast(''), 3500)
@@ -228,14 +239,6 @@ function CardDetailsContent({ board, card, onClose, children }: CardDetailsProps
   }, [toast])
 
   const setPopoverOpen = (popover: Exclude<CardPopover, null>) => (open: boolean) => setActivePopover(open ? popover : null)
-  const openAttachments = (kind: 'file' | 'image' = 'file') => {
-    if (kind === 'image' && !canUpdate) return
-    setActivePopover(null)
-    setAttachmentUploadKind(kind)
-    setAttachmentsOpenCardId(card.id)
-    if (canUpdate) setFilePickerRequest(++nextFilePickerRequest.current)
-    document.getElementById('card-attachments')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
-  }
 
   return <Modal title={`Chi tiết thẻ: ${card.title}`} onClose={onClose} className="flow-modal--card" hideHeader
     initialFocusRef={closeButtonRef}>
@@ -258,17 +261,21 @@ function CardDetailsContent({ board, card, onClose, children }: CardDetailsProps
     <div className="card-detail-layout flex flex-col gap-6 md:flex-row">
       <CardSidebar coverAnchorRef={coverAnchorRef} coverOpen={activePopover === 'cover'} coverAvailable={canView} onFocusSection={section => {
           if (section === 'members' || section === 'labels' || section === 'dueDate') { setActivePopover(section); return }
-          if (section === 'attachments') { openAttachments(); return }
+          if (section === 'attachments') {
+            setActivePopover(null)
+            setAttachmentsOpenCardId(card.id)
+            setSectionJump({ id: 'card-attachments' })
+            return
+          }
           if (section === 'cover') {
             if (!canView) return
-            setFilePickerRequest(0)
             setActivePopover(value => value === 'cover' ? null : 'cover')
             return
           }
           if (canUpdate) setChecklistCreateCardId(card.id)
-          document.getElementById('card-checklists')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+          setSectionJump({ id: 'card-checklists' })
         }} />
-      <main className="card-detail-column min-w-0 flex-1 space-y-6">
+      <main ref={contentRef} className="card-detail-column min-w-0 flex-1 space-y-6">
         <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-3">
           <CardMembers key={`${board.id}:${card.id}:${board.role}`} board={board} card={card}
             open={activePopover === 'members'} onOpenChange={setPopoverOpen('members')} onError={setToast} />
@@ -282,15 +289,15 @@ function CardDetailsContent({ board, card, onClose, children }: CardDetailsProps
           <CardDescriptionEditor key={`${card.id}:${String(card.description)}:${board.role}`} board={board} card={card} onError={setToast} />
         </section>
         <section id="card-checklists" aria-label="Danh sách kiểm tra" className="space-y-3">
-          <CardChecklists board={board} card={card} createFormOpen={checklistCreateCardId === card.id}
+          <CardChecklists board={board} card={card} readOnly={!canUpdate} createFormOpen={checklistCreateCardId === card.id}
             onCreateFormClose={() => setChecklistCreateCardId(null)} />
         </section>
         <CardAttachments board={board} card={card} onSaved={refreshActivities} open={attachmentsOpenCardId === card.id}
-          onOpenChange={open => { setAttachmentsOpenCardId(open ? card.id : null); if (!open) setFilePickerRequest(0) }}
-          filePickerRequest={filePickerRequest} onFilePickerHandled={() => setFilePickerRequest(0)}
-          uploadKind={attachmentUploadKind}
+          showUpload={attachmentsOpenCardId === card.id}
+          onOpenChange={open => setAttachmentsOpenCardId(open ? card.id : null)}
+          onCoverUploadOpen={() => { setAttachmentsOpenCardId(null); setSectionJump({ id: 'card-attachments' }) }}
           coverPickerOpen={activePopover === 'cover'} coverAnchorRef={coverAnchorRef}
-          onCoverPickerClose={() => setActivePopover(null)} onAddCoverImage={() => openAttachments('image')} />
+          onCoverPickerClose={() => setActivePopover(null)} />
       </main>
       <CardActivity board={board} card={card} activityRevision={activityRevision}>{children}</CardActivity>
     </div>

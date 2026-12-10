@@ -55,7 +55,7 @@ export function ArchivedBoardsList({
           )}
 
           {isLoading ? (
-            <div className="py-6 text-center text-sm text-gray-400">
+            <div role="status" className="sr-only">
               Đang tải danh sách Board đã lưu trữ...
             </div>
           ) : archivedBoards.length === 0 ? (

@@ -107,7 +107,7 @@ export function NotificationPopover({ isOpen, onClose, onViewAll, pushNotificati
         {isLoading && displayList.length === 0 ? (
           <div className="flex flex-col items-center justify-center p-8 text-center text-[var(--clr-text-muted)]">
             <div className="h-5 w-5 animate-spin rounded-full border-2 border-indigo-500 border-t-transparent mb-2" />
-            <p className="text-xs">Đang tải thông báo...</p>
+            <p role="status" className="sr-only">Đang tải thông báo...</p>
           </div>
         ) : displayList.length === 0 ? (
           <div className="flex flex-col items-center justify-center p-8 text-center text-[var(--clr-text-muted)]">

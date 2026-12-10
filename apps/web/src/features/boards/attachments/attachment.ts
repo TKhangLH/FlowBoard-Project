@@ -44,5 +44,5 @@ export interface AttachmentAdapter {
   setCoverColor(cardId: string, color: string, signal: AbortSignal): Promise<string>
   url(cardId: string, id: string, download: boolean, signal: AbortSignal): Promise<{ url: string; expiresIn: number }>
 }
-export type AttachmentMutation = { kind: 'upload'; file: File } | { kind: 'delete'; attachmentId: string }
+export type AttachmentMutation = { kind: 'upload'; file: File; asCover?: boolean } | { kind: 'delete'; attachmentId: string }
   | { kind: 'cover'; attachmentId: string | null } | { kind: 'color'; color: string }

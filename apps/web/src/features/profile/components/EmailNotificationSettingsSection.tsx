@@ -193,7 +193,7 @@ export function EmailNotificationSettingsSection({
       {isLoading ? (
         <div className="flex items-center justify-center py-8 text-gray-400 gap-2 text-sm">
           <Loader2 className="h-5 w-5 animate-spin text-purple-400" aria-hidden="true" />
-          <span>Đang tải cài đặt thông báo...</span>
+          <span role="status" className="sr-only">Đang tải cài đặt thông báo...</span>
         </div>
       ) : (
         <form onSubmit={handleSave} className="space-y-4">
