@@ -86,7 +86,7 @@ export function LabelManagerModal({ board, onClose }: { board: Board; onClose: (
   return <Modal title="Quản lý nhãn" onClose={onClose}>
     {currentBoard.labelsUnsaved && <p role="status" className="mb-3 text-sm">{LABELS_UNSAVED}</p>}
     {!editable && <p className="mb-3 text-sm">Bạn chỉ có quyền xem nhãn.</p>}
-    {loading && <p role="status" className="my-3 text-sm">Đang tải nhãn…</p>}
+    {loading && <p role="status" className="sr-only">Đang tải nhãn…</p>}
     {!loading && loadError && <div className="my-3 space-y-2"><p role="alert">{loadError}</p><button type="button" className="board-tool-button" onClick={() => { setLoadError(''); setLoading(true); setLoadAttempt(value => value + 1) }}>Tải lại nhãn</button></div>}
     <ul className="label-manager-list" aria-label="Nhãn của Board">
       {!loading && !loadError && (currentBoard.labels ?? []).map(label => <li key={label.id} className="label-manager-row">

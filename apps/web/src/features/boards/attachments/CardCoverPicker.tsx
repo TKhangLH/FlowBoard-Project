@@ -10,7 +10,6 @@ export interface CoverPickerProps {
   coverPickerOpen?: boolean
   coverAnchorRef?: RefObject<HTMLButtonElement | null>
   onCoverPickerClose?: () => void
-  onAddCoverImage?: () => void
 }
 
 const colors = [
@@ -18,14 +17,15 @@ const colors = [
   ['Xanh dương', '#4271ba'], ['Xanh ngọc', '#328390'], ['Ô liu', '#7a8538'], ['Hồng', '#a74e82'], ['Xám', '#616c7e'],
 ] as const
 
-export function CardCoverPicker({ boardId, cardId, anchorRef, state, editable, onClose, onChoose, onColor, onRetry, onAddImage }: {
+export function CardCoverPicker({ boardId, cardId, anchorRef, state, editable, onClose, onChoose, onColor, onRetry, onAddImage, validation }: {
   boardId: string; cardId: string; anchorRef: RefObject<HTMLButtonElement | null>
   state: AttachmentState; editable: boolean; onClose: () => void
   onChoose: (id: string | null) => void; onRetry: () => void; onAddImage?: () => void
   onColor: (color: string) => void
+  validation?: string
 }) {
   const focusRef = useRef<HTMLDivElement>(null)
-  useEffect(() => { focusRef.current?.focus() }, [])
+  useEffect(() => { focusRef.current?.focus({ preventScroll: true }) }, [])
   const images = state.data?.attachments.filter(file => file.isImage) ?? []
   const busy = state.loading || state.pending
   const blocked = !editable || busy || state.needsRefresh
@@ -45,8 +45,7 @@ export function CardCoverPicker({ boardId, cardId, anchorRef, state, editable, o
         </div>
       </div>
       {!editable && <p className="attachment-note">Bạn chỉ có quyền xem ảnh bìa.</p>}
-      {state.loading && <p role="status" className="attachment-note">Đang tải ảnh đính kèm…</p>}
-      {state.pending && <p role="status" className="attachment-note">Đang cập nhật…</p>}
+      {validation && <p role="alert" className="attachment-error">{validation}</p>}
       {state.error && <div role="alert" className="attachment-error">
         <p>{state.error}</p>
         {!state.forbidden && <button type="button" className="attachment-button attachment-button--quiet" disabled={busy} onClick={onRetry}>Thử lại</button>}
@@ -61,9 +60,9 @@ export function CardCoverPicker({ boardId, cardId, anchorRef, state, editable, o
           {selected === file.id && <span className="cover-picker__selected"><Check size={13} aria-hidden="true" />Ảnh bìa hiện tại</span>}
         </button>)}
       </div>}
-      {!busy && !state.error && state.data && images.length === 0 && <div className="cover-picker__empty">
-        <ImagePlus size={28} aria-hidden="true" /><p>Chưa có ảnh đính kèm.</p>
-        {editable && onAddImage && <button type="button" className="attachment-button attachment-button--primary" onClick={onAddImage}>Đính kèm ảnh</button>}
+      {state.data && <div className="cover-picker__empty">
+        {images.length === 0 && <><ImagePlus size={28} aria-hidden="true" /><p>Chưa có ảnh đính kèm.</p></>}
+        {editable && onAddImage && <button type="button" className="attachment-button attachment-button--primary" disabled={blocked} onClick={onAddImage}>Đính kèm ảnh</button>}
       </div>}
       {(selected || state.data?.coverColor) && <button type="button" className="board-tool-button cover-picker__remove"
         disabled={blocked} onClick={() => onChoose(null)}><X size={15} aria-hidden="true" />{selected ? 'Gỡ ảnh bìa' : 'Gỡ màu bìa'}</button>}

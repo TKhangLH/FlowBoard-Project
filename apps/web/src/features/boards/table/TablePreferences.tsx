@@ -124,7 +124,7 @@ export function TablePreferences({ boardId, onChange, onReset }: {
       onClick={() => { setDraft([...saved]); setSaveError(false); setValidationError(null); setOpen(!open) }}>
       <Columns3 size={15} aria-hidden="true" /> <span>Cột</span>
     </button>
-    {!ready && !loadError && <p role="status">Đang tải tùy chỉnh cột…</p>}
+    {!ready && !loadError && <p role="status" className="sr-only">Đang tải tùy chỉnh cột…</p>}
     {loadError && <p role="alert">Không thể tải tùy chỉnh cột. <button type="button" onClick={() => void load()}>Thử lại tùy chỉnh</button></p>}
     {open && <fieldset className="board-tool-popover table-preferences-panel" disabled={saving}>
       <legend>Các cột hiển thị</legend>

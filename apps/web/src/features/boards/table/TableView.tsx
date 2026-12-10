@@ -252,7 +252,7 @@ function TableSession({ boardId }: { boardId: string }) {
       const { sortBy: _sortBy, sortDirection: _sortDirection, ...filters } = requestedQuery.current
       changeQuery(filters, 'sort')
     }}>Thứ tự Kanban</button>}
-    {loading && (!loaded || !cache || query !== successfulQuery) && <p role="status">Đang tải thẻ…</p>}
+    {loading && (!loaded || !cache || query !== successfulQuery) && <p role="status" className="sr-only">Đang tải thẻ…</p>}
     {error && <p role="alert">{error === 'sort' ? 'Đã xảy ra lỗi trong quá trình sắp xếp. Vui lòng thử lại sau.' : 'Không thể tải danh sách thẻ. Vui lòng thử lại.'}</p>}
     {grouped && catalog.status === 'ready' && catalogMismatch && <p role="alert">Danh mục List không khớp các thẻ đã tải. Cần tải lại danh mục đầy đủ; đang hiển thị thẻ dạng phẳng.</p>}
     {showGroups && catalogReady && catalog.lists.length === 0 && <p role="status">Board này chưa có danh sách nào để gom nhóm</p>}

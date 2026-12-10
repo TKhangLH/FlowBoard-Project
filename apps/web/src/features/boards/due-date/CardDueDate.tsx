@@ -111,7 +111,7 @@ export function CardDueDate({ board, card, open, onOpenChange, onSaved, onError,
           </label>
         </div>
         {error && <p role="alert" data-error-code={errorCode} className="text-sm text-red-400">{error}</p>}
-        {pending && <p role="status" className="text-xs text-[var(--clr-text-muted)]">Đang lưu…</p>}
+        {pending && <p role="status" className="sr-only">Đang lưu…</p>}
         <div className="flex items-center gap-2">
           <button type="submit" className="label-button" disabled={pending}>Lưu</button>
           <button type="button" className="label-button" disabled={pending} onClick={closePopover}>Hủy</button>

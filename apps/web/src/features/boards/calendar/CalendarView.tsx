@@ -156,7 +156,7 @@ function CalendarSession({ boardId, onCardClick }: CalendarViewProps) {
     <section aria-label="Calendar View" aria-busy={loading} className="calendar-container">
       {/* Alert and Status Banners */}
       {loading && (
-        <p role="status" className="text-sm text-[var(--clr-text-muted)] animate-pulse">
+        <p role="status" className="sr-only">
           Đang tải dữ liệu lịch…
         </p>
       )}

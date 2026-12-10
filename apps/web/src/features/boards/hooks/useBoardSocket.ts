@@ -111,14 +111,13 @@ export function useBoardSocket(boardId: string | null | undefined) {
     )
     const unsubDetails = wsService.on<{ boardId: string; cardId?: string; resource: string }>('board:details_changed', data => {
       if (!matchesBoard(data.boardId)) return
-      void useArchiveStore.getState().refresh(normalizedBoardId)
+      if (data.resource === 'labels' || data.resource === 'assignees') void useArchiveStore.getState().refresh(normalizedBoardId)
       if (data.resource === 'labels') void syncBoardLabels(normalizedBoardId).catch(() => {})
       if (data.cardId) {
         cache?.activities.read(data.cardId)?.data.refreshAfterEvent()
         if (data.resource === 'checklists') cache?.checklists.read(data.cardId)?.data.refreshAfterEvent()
-        const attachments = useAttachmentStore.getState()
-        if (data.resource === 'attachments' && attachments.cards[data.cardId]) {
-          void attachments.load(normalizedBoardId, data.cardId)
+        if (data.resource === 'attachments') {
+          useAttachmentStore.getState().refreshAfterEvent(normalizedBoardId, data.cardId)
         }
       }
     })
@@ -169,12 +168,14 @@ export function useBoardSocket(boardId: string | null | undefined) {
       else void useBoardStore.getState().fetchBoardListsById(boardId).catch(() => {})
       void syncBoardLabels(boardId).catch(() => {})
       const store = useBoardStore.getState()
+      const attachments = useAttachmentStore.getState()
       const board = store.getBoardById(boardId)
       for (const list of board?.lists ?? []) {
         for (const card of list.cards) {
           cache?.comments.read(card.id)?.data.refreshAfterEvent()
           cache?.checklists.read(card.id)?.data.refreshAfterEvent()
           cache?.activities.read(card.id)?.data.refreshAfterEvent()
+          if (attachments.cards[card.id]) attachments.refreshAfterEvent(boardId, card.id)
         }
       }
       if (board?.workspaceId) {

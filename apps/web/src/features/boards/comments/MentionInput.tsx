@@ -189,7 +189,7 @@ export function MentionInput({ cardId, draft, onChange, disabled, rows, label, p
       style={{ background: 'var(--clr-surface-input)', borderColor: 'var(--clr-border-subtle)',
         maxHeight: placement.maxHeight, ...(placement.above ? { bottom: '100%', marginBottom: 4 } : { top: '100%', marginTop: 4 }) }}>
       <div role="status" aria-live="polite" className="text-sm">
-        {state === 'loading' && 'Đang tải thành viên...'}
+        {state === 'loading' && <span className="sr-only">Đang tải thành viên...</span>}
         {state === 'error' && error}
         {state === 'ready' && !items.length && 'Không tìm thấy thành viên'}
       </div>

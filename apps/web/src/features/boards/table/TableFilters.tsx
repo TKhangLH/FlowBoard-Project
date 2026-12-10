@@ -134,10 +134,10 @@ export function TableFilters({ boardId, value, onChange, prefixSlot }: {
         </div>}
       </div>
     </div>
-    {memberStatus === 'loading' && <p role="status">Đang tải thành viên Board…</p>}
+    {memberStatus === 'loading' && <p role="status" className="sr-only">Đang tải thành viên Board…</p>}
     {invalidMembers && <p>Một số thành viên chưa có UUID hợp lệ để lọc trên máy chủ.</p>}
     {memberStatus === 'error' && <p role="alert">Không thể tải thành viên Board. <button type="button" onClick={() => void loadMembers()}>Tải lại thành viên</button></p>}
-    {labelStatus === 'loading' && <p role="status">Đang tải danh sách nhãn…</p>}
+    {labelStatus === 'loading' && <p role="status" className="sr-only">Đang tải danh sách nhãn…</p>}
     {labelStatus === 'error' && <p role="alert">Không thể tải danh sách nhãn Board. <button type="button" onClick={() => void loadLabels()}>Tải lại nhãn</button></p>}
     {!board && <p>Chưa có nguồn danh sách List của Board.</p>}
     {board && lists.length < board.lists.length && <p>Một số List chưa có UUID hợp lệ để lọc trên máy chủ.</p>}

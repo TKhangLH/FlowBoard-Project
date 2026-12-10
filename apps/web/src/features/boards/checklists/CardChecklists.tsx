@@ -12,25 +12,27 @@ import { checklistApi } from './checklistApi'
 import { useBoardViewCache } from '../boardViewCacheState'
 import { useCardResource, useCardSession } from '../useCardResource'
 
-export function CardChecklists({ board, card, createFormOpen, onCreateFormClose }: {
+type ChecklistAction = { checklistId: string; itemId?: string } & ({ kind: 'edit'; draft: string } | { kind: 'delete' })
+
+export function CardChecklists({ board, card, readOnly = false, createFormOpen, onCreateFormClose }: {
   board: Board
   card: BoardCardItem
+  readOnly?: boolean
   createFormOpen: boolean
   onCreateFormClose: () => void
 }) {
   const session = useCardSession()
-  return <CardChecklistsContent key={`${board.id}:${card.id}:${session}`} board={board} cardId={card.id}
-    createFormOpen={createFormOpen} onCreateFormClose={onCreateFormClose} />
+  const editable = !readOnly && !card.isArchived && canEditChecklists(board)
+  return <CardChecklistsContent key={`${board.id}:${card.id}:${session}:${editable}`} cardId={card.id}
+    editable={editable} createFormOpen={createFormOpen} onCreateFormClose={onCreateFormClose} />
 }
 
-function CardChecklistsContent({ board, cardId, createFormOpen, onCreateFormClose }: {
-  board: Board
+function CardChecklistsContent({ cardId, editable, createFormOpen, onCreateFormClose }: {
   cardId: string
+  editable: boolean
   createFormOpen: boolean
   onCreateFormClose: () => void
 }) {
-  const editable = canEditChecklists(board)
-
   const cache = useBoardViewCache()?.checklists
   const read = useCallback(async (signal: AbortSignal) => {
     const result = await checklistApi.getCardChecklists(cardId, signal)
@@ -52,9 +54,16 @@ function CardChecklistsContent({ board, cardId, createFormOpen, onCreateFormClos
   const [togglingItemIds, setTogglingItemIds] = useState<Record<string, boolean>>({})
   const [togglingChecklistIds, setTogglingChecklistIds] = useState<Record<string, boolean>>({})
   const [toggleErrors, setToggleErrors] = useState<Record<string, string>>({})
+  const [actionDraft, setAction] = useState<ChecklistAction | null>(null)
+  const [savingAction, setSavingAction] = useState(false)
+  const [actionError, setActionError] = useState('')
+  const action = editable && actionDraft && checklists.some(checklist =>
+    checklist.id === actionDraft.checklistId && (!actionDraft.itemId || checklist.items.some(item => item.id === actionDraft.itemId)))
+    ? actionDraft : null
   const mutatingChecklistRef = useRef<Record<string, boolean>>({})
 
   const mountedRef = useRef(true)
+  const createInputRef = useRef<HTMLInputElement>(null)
   const activeCardIdRef = useRef(cardId)
 
   useEffect(() => {
@@ -64,6 +73,9 @@ function CardChecklistsContent({ board, cardId, createFormOpen, onCreateFormClos
       mountedRef.current = false
     }
   }, [cardId])
+  useEffect(() => {
+    if (createFormOpen && editable) createInputRef.current?.focus({ preventScroll: true })
+  }, [createFormOpen, editable])
 
   const isCurrentCard = useCallback(
     (targetCardId: string) => mountedRef.current && activeCardIdRef.current === targetCardId,
@@ -186,6 +198,81 @@ function CardChecklistsContent({ board, cardId, createFormOpen, onCreateFormClos
     }
   }
 
+  const setChecklistAction = (next: ChecklistAction | null) => {
+    setAction(next)
+    setActionError('')
+  }
+
+  const saveAction = async () => {
+    if (!editable || !action || mutatingChecklistRef.current[action.checklistId]) return
+    const { checklistId, itemId, kind } = action
+    let value = ''
+    if (kind === 'edit') {
+      const parsed = (itemId ? checklistItemContentSchema : checklistTitleSchema).safeParse(action.draft)
+      if (!parsed.success) {
+        setActionError(parsed.error.issues[0]?.message ?? 'Nội dung không hợp lệ.')
+        return
+      }
+      value = parsed.data
+    }
+
+    mutatingChecklistRef.current[checklistId] = true
+    setSavingAction(true)
+    setActionError('')
+    try {
+      if (itemId && kind === 'edit') {
+        const { item, checklistSummary } = await checklistApi.updateChecklistItem(itemId, { content: value })
+        setChecklists(previous => previous.map(checklist => checklist.id === checklistId
+          ? { ...checklist, ...checklistSummary, items: checklist.items.map(entry => entry.id === itemId ? item : entry) }
+          : checklist))
+      } else if (itemId) {
+        const summary = await checklistApi.deleteChecklistItem(itemId)
+        setChecklists(previous => previous.map(checklist => checklist.id === checklistId
+          ? { ...checklist, ...summary, items: checklist.items.filter(item => item.id !== itemId) }
+          : checklist))
+      } else if (kind === 'edit') {
+        const { title, updatedAt } = await checklistApi.renameChecklist(checklistId, value)
+        setChecklists(previous => previous.map(checklist => checklist.id === checklistId
+          ? { ...checklist, title, updatedAt }
+          : checklist))
+      } else {
+        await checklistApi.deleteChecklist(checklistId)
+        setChecklists(previous => previous.filter(checklist => checklist.id !== checklistId))
+      }
+      if (isCurrentCard(cardId)) setChecklistAction(null)
+    } catch (error) {
+      if (isCurrentCard(cardId)) setActionError(checklistErrorMessage(error))
+    } finally {
+      if (isCurrentCard(cardId)) {
+        delete mutatingChecklistRef.current[checklistId]
+        setSavingAction(false)
+      }
+    }
+  }
+
+  const actionForm = (checklistId: string, busy: boolean, itemId?: string) => {
+    if (!editable || !action || action.checklistId !== checklistId || action.itemId !== itemId) return null
+    const label = itemId ? 'Nội dung mục' : 'Tiêu đề Checklist'
+    return (
+      <form className="w-full space-y-2 rounded-lg border p-2" aria-busy={savingAction}
+        onSubmit={event => { event.preventDefault(); void saveAction() }}>
+        {action.kind === 'edit'
+          ? <label className="block text-sm">{label}
+              <input className="label-input" value={action.draft} disabled={busy}
+                onChange={event => setAction({ ...action, draft: event.target.value })} />
+            </label>
+          : <p className="text-sm">{itemId ? 'Xóa mục này?' : 'Xóa Checklist và tất cả các mục bên trong?'}</p>}
+        {actionError && <p role="alert" className="text-sm text-rose-400">{actionError}</p>}
+        <div className="flex flex-wrap gap-2">
+          <button type="submit" className="board-tool-button board-tool-button--primary" disabled={busy}>
+            {action.kind === 'edit' ? 'Lưu' : 'Xác nhận xóa'}
+          </button>
+          <button type="button" className="board-tool-button" disabled={savingAction} onClick={() => setChecklistAction(null)}>Hủy</button>
+        </div>
+      </form>
+    )
+  }
+
   if (!loading && !loadError && checklists.length === 0 && !createFormOpen) return null
 
   return (
@@ -214,7 +301,7 @@ function CardChecklistsContent({ board, cardId, createFormOpen, onCreateFormClos
             <input
               type="text"
               className="label-input"
-              autoFocus
+              ref={createInputRef}
               placeholder="Nhập tiêu đề Checklist..."
               disabled={creatingChecklist}
               value={titleDraft}
@@ -227,8 +314,9 @@ function CardChecklistsContent({ board, cardId, createFormOpen, onCreateFormClos
             </p>
           )}
           <div className="flex flex-wrap gap-2">
-            <button type="submit" className="board-tool-button board-tool-button--primary" disabled={creatingChecklist || !data}>
-              {creatingChecklist ? 'Đang thêm...' : 'Thêm'}
+            <button type="submit" className="board-tool-button board-tool-button--primary" disabled={creatingChecklist || !data}
+              aria-label={creatingChecklist ? 'Đang thêm...' : undefined}>
+              Thêm
             </button>
             <button
               type="button"
@@ -269,6 +357,8 @@ function CardChecklistsContent({ board, cardId, createFormOpen, onCreateFormClos
           const isAddingItem = Boolean(addingItemIds[checklist.id])
           const isTogglingChecklist = Boolean(togglingChecklistIds[checklist.id])
           const isChecklistMutating = isAddingItem || isTogglingChecklist
+            || (savingAction && action?.checklistId === checklist.id)
+          const actionDisabled = !editable || isChecklistMutating || savingAction
           const itemDraft = itemDrafts[checklist.id] ?? ''
           const itemError = itemErrors[checklist.id] ?? ''
           const toggleError = toggleErrors[checklist.id] ?? ''
@@ -293,26 +383,25 @@ function CardChecklistsContent({ board, cardId, createFormOpen, onCreateFormClos
                   </span>
                   <button
                     type="button"
-                    disabled
-                    title="Sắp có"
+                    disabled={actionDisabled}
                     aria-label={`Sửa checklist ${checklist.title}`}
+                    onClick={() => setChecklistAction({ kind: 'edit', checklistId: checklist.id, draft: checklist.title })}
                     className="rounded p-1 text-[var(--clr-text-muted)] disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    {/* TODO(BE): Cần API cập nhật tiêu đề checklist. */}
                     <Pencil className="h-4 w-4" aria-hidden="true" />
                   </button>
-                  {/* TODO(BE): Cần API xóa checklist của thẻ. */}
                   <button
                     type="button"
-                    disabled
-                    title="Sắp có"
+                    disabled={actionDisabled}
                     aria-label={`Xóa checklist ${checklist.title}`}
+                    onClick={() => setChecklistAction({ kind: 'delete', checklistId: checklist.id })}
                     className="rounded p-1 text-[var(--clr-text-muted)] disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <Trash2 className="h-4 w-4" aria-hidden="true" />
                   </button>
                 </div>
               </div>
+              {actionForm(checklist.id, isChecklistMutating)}
 
               <div
                 role="progressbar"
@@ -333,7 +422,7 @@ function CardChecklistsContent({ board, cardId, createFormOpen, onCreateFormClos
                   {checklist.items.map(item => {
                     const isToggling = Boolean(togglingItemIds[item.id])
                     return (
-                    <li key={item.id} className="flex items-center justify-between gap-2 text-sm">
+                    <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
                       <label className="flex min-w-0 cursor-pointer items-center gap-2">
                         <input
                           type="checkbox"
@@ -348,19 +437,20 @@ function CardChecklistsContent({ board, cardId, createFormOpen, onCreateFormClos
                         </span>
                       </label>
                       <div className="flex shrink-0 items-center gap-1">
-                        <button type="button" disabled title="Sắp có"
+                        <button type="button" disabled={actionDisabled}
                           aria-label={`Sửa mục ${item.content}`}
+                          onClick={() => setChecklistAction({ kind: 'edit', checklistId: checklist.id, itemId: item.id, draft: item.content })}
                           className="rounded p-1 text-[var(--clr-text-muted)] disabled:cursor-not-allowed disabled:opacity-50">
-                          {/* TODO(BE): Cần API cập nhật nội dung mục checklist. */}
                           <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
-                        <button type="button" disabled title="Sắp có"
+                        <button type="button" disabled={actionDisabled}
                           aria-label={`Xóa mục ${item.content}`}
+                          onClick={() => setChecklistAction({ kind: 'delete', checklistId: checklist.id, itemId: item.id })}
                           className="rounded p-1 text-[var(--clr-text-muted)] disabled:cursor-not-allowed disabled:opacity-50">
-                          {/* TODO(BE): Cần API xóa mục checklist. */}
                           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
                       </div>
+                      {actionForm(checklist.id, isChecklistMutating, item.id)}
                     </li>
                     )
                   })}
@@ -406,8 +496,9 @@ function CardChecklistsContent({ board, cardId, createFormOpen, onCreateFormClos
                       type="submit"
                       className="label-button shrink-0"
                       disabled={isChecklistMutating}
+                      aria-label={isAddingItem ? 'Đang thêm...' : undefined}
                     >
-                      {isAddingItem ? 'Đang thêm...' : 'Thêm mục'}
+                      Thêm mục
                     </button>
                   </div>
                   {itemError && (

@@ -153,8 +153,8 @@ export function InviteMembersModal({ scope, name, onClose }: { scope: Invitation
       </div>
     </header>
     <div className="invitation-content">
-      {loading && <p role="status" className="invitation-feedback invitation-feedback--loading"><LoaderCircle aria-hidden="true" />Đang tải thành viên…</p>}
-      {busy && <p role="status" className="invitation-feedback invitation-feedback--loading"><LoaderCircle aria-hidden="true" />Đang xử lý…</p>}
+      {loading && <p role="status" className="sr-only"><LoaderCircle aria-hidden="true" />Đang tải thành viên…</p>}
+      {busy && <p role="status" className="sr-only"><LoaderCircle aria-hidden="true" />Đang xử lý…</p>}
       {error && <p role="alert" className="invitation-feedback invitation-feedback--error"><CircleAlert aria-hidden="true" />{error}</p>}
       {notice && <p role="status" className="invitation-feedback invitation-feedback--success"><CheckCircle2 aria-hidden="true" />{notice}</p>}
       {canInvite && <section aria-label="Mời thành viên">

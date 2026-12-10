@@ -25,11 +25,13 @@ export const initialAttachmentState: AttachmentState = {
 interface AttachmentStore {
   cards: Record<string, AttachmentState>
   load(boardId: string, cardId: string): Promise<boolean>
+  refreshAfterEvent(boardId: string, cardId: string): void
   mutate(boardId: string, cardId: string, operation: AttachmentMutation, onWritten?: () => void): Promise<boolean>
   cancel(cardId: string): void
   deny(cardId: string): void
 }
 const controllers = new Map<string, AbortController>()
+const queuedRefreshes = new Set<string>()
 function applyCover(boardId: string, result: AttachmentSnapshot) {
   confirmCover(result.cardId, result.coverAttachment, result.coverColor ?? null)
   useBoardStore.setState(state => {
@@ -95,6 +97,10 @@ export const useAttachmentStore = create<AttachmentStore>((set, get) => {
     })
     update(cardId, { loading: !operation, pending: !!operation, progress: null, error: '', errorKind: operation?.kind })
     let written = false
+    let coverWritePending = false
+    const refreshCovers = previous.needsRefresh || operation?.kind === 'cover' || operation?.kind === 'color'
+      || (operation?.kind === 'upload' && operation.asCover)
+      || (operation?.kind === 'delete' && previous.data?.coverAttachment?.id === operation.attachmentId)
     try {
       const api = attachmentApi()
       if (operation) {
@@ -104,6 +110,17 @@ export const useAttachmentStore = create<AttachmentStore>((set, get) => {
             value => { if (current()) update(cardId, { progress: value }) })
           if (!current()) return false
           result = { ...result, attachments: [...result.attachments.filter(item => item.id !== file.id), file] }
+          written = true
+          update(cardId, { data: result, needsRefresh: true, progress: null })
+          onWritten?.()
+          if (operation.asCover && current() && canEditAttachments(boardId, cardId)) {
+            coverWritePending = true
+            const coverAttachment = await api.setCover(cardId, file.id, controller.signal)
+            if (!current()) return false
+            coverWritePending = false
+            result = { ...result, coverAttachment, coverColor: null,
+              attachments: result.attachments.map(item => ({ ...item, isCover: item.id === coverAttachment?.id })) }
+          }
         } else if (operation.kind === 'delete') {
           await api.delete(cardId, operation.attachmentId, controller.signal)
           if (!current()) return false
@@ -125,10 +142,10 @@ export const useAttachmentStore = create<AttachmentStore>((set, get) => {
         update(cardId, { data: result, needsRefresh: true, progress: null })
         // BE records only attachment add/remove events. Notify after confirmed write,
         // even if the following GET fails; never manufacture an activity locally.
-        if (operation.kind === 'upload' || operation.kind === 'delete') onWritten?.()
+        if (operation.kind === 'delete') onWritten?.()
       }
       const [response] = await Promise.all([api.list(cardId, controller.signal),
-        operation || previous.needsRefresh ? refreshBoardCovers(boardId, controller.signal) : Promise.resolve()])
+        refreshCovers ? refreshBoardCovers(boardId, controller.signal) : Promise.resolve()])
       if (!current()) return written
       const result = attachmentSnapshotSchema.parse(response)
       if (result.cardId !== cardId) throw new ApiError('Invalid card response', 502)
@@ -162,24 +179,37 @@ export const useAttachmentStore = create<AttachmentStore>((set, get) => {
       if (missingCard) applyCover(boardId, { cardId, attachments: [], coverAttachment: null })
       update(cardId, { loading: false, pending: false, forbidden, needsRefresh: written || uncertain || previous.needsRefresh || (missing && !missingCard),
         ...(forbidden || missing ? { data: undefined } : {}),
-        error: written ? 'Thay đổi đã được lưu, nhưng chưa tải lại được dữ liệu. Thử lại chỉ làm mới danh sách.'
+        error: coverWritePending ? 'Đã đính kèm ảnh nhưng chưa xác nhận được ảnh bìa. Hãy làm mới danh sách rồi chọn lại ảnh nếu cần.'
+          : written ? 'Thay đổi đã được lưu, nhưng chưa tải lại được dữ liệu. Thử lại chỉ làm mới danh sách.'
           : uncertain ? 'Chưa xác định máy chủ đã lưu thay đổi hay chưa. Hãy làm mới danh sách trước khi thao tác lại.'
             : message(error) })
       return written
-    } finally { stopBoard(); if (controllers.get(cardId) === controller) controllers.delete(cardId) }
+    } finally {
+      stopBoard()
+      if (controllers.get(cardId) === controller) {
+        controllers.delete(cardId)
+        if (queuedRefreshes.delete(cardId)) void get().load(boardId, cardId)
+      }
+    }
   }
   return {
     cards: {},
     deny: cardId => {
       controllers.get(cardId)?.abort(); controllers.delete(cardId)
+      queuedRefreshes.delete(cardId)
       invalidateAttachmentUrls(cardId)
       update(cardId, { data: undefined, pending: false, loading: false, forbidden: true, errorKind: undefined,
         error: 'Quyền truy cập đã thay đổi. Hãy tải lại bảng để kiểm tra quyền.' })
     },
     load: (boardId, cardId) => run(boardId, cardId),
+    refreshAfterEvent: (boardId, cardId) => {
+      if (controllers.has(cardId)) queuedRefreshes.add(cardId)
+      else void run(boardId, cardId)
+    },
     mutate: (boardId, cardId, operation, onWritten) => run(boardId, cardId, operation, onWritten),
     cancel: cardId => {
       controllers.get(cardId)?.abort(); controllers.delete(cardId)
+      queuedRefreshes.delete(cardId)
       const pending = get().cards[cardId]?.pending
       update(cardId, { pending: false, loading: false, progress: null, ...(pending ? { needsRefresh: true } : {}) })
     },
@@ -187,5 +217,6 @@ export const useAttachmentStore = create<AttachmentStore>((set, get) => {
 })
 subscribeAttachmentSession(() => {
   controllers.forEach(controller => controller.abort()); controllers.clear()
+  queuedRefreshes.clear()
   useAttachmentStore.setState({ cards: {} })
 })

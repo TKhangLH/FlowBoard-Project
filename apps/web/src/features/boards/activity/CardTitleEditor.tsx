@@ -63,6 +63,6 @@ export function CardTitleEditor({ board, card, onSaved }: {
       maxLength={100}
     />
     {error && <p role="alert" className="mt-1 text-sm text-red-400">{error}</p>}
-    {pending && <p role="status" className="mt-1 text-xs text-[var(--clr-text-muted)]">Đang lưu tên thẻ…</p>}
+    {pending && <p role="status" className="sr-only">Đang lưu tên thẻ…</p>}
   </section>
 }

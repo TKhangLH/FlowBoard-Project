@@ -4,6 +4,7 @@ import type {
   CardChecklistsResponseDto,
   ChecklistDto,
   ChecklistItemUpdateResponseDto,
+  ChecklistSummaryDto,
 } from './checklist'
 
 interface ApiEnvelope<T> {
@@ -49,18 +50,42 @@ export const checklistApi = {
     return response.data
   },
 
-  async toggleChecklistItem(
+  async renameChecklist(checklistId: string, title: string): Promise<ChecklistDto> {
+    const response = await apiRequest<ApiEnvelope<ChecklistDto>>(
+      `/api/checklists/${encodeURIComponent(checklistId)}`,
+      { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title }) },
+      getApiAuthOptions(),
+    )
+    return response.data
+  },
+
+  async deleteChecklist(checklistId: string): Promise<void> {
+    await apiRequest(`/api/checklists/${encodeURIComponent(checklistId)}`, { method: 'DELETE' }, getApiAuthOptions())
+  },
+
+  toggleChecklistItem(itemId: string, isCompleted: boolean): Promise<ChecklistItemUpdateResponseDto> {
+    return checklistApi.updateChecklistItem(itemId, { isCompleted })
+  },
+
+  async updateChecklistItem(
     itemId: string,
-    isCompleted: boolean,
+    changes: { isCompleted?: boolean; content?: string },
   ): Promise<ChecklistItemUpdateResponseDto> {
     const response = await apiRequest<ApiEnvelope<ChecklistItemUpdateResponseDto>>(
       `/api/checklist-items/${encodeURIComponent(itemId)}`,
       {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ isCompleted }),
+        body: JSON.stringify(changes),
       },
       getApiAuthOptions(),
+    )
+    return response.data
+  },
+
+  async deleteChecklistItem(itemId: string): Promise<ChecklistSummaryDto> {
+    const response = await apiRequest<ApiEnvelope<ChecklistSummaryDto>>(
+      `/api/checklist-items/${encodeURIComponent(itemId)}`, { method: 'DELETE' }, getApiAuthOptions(),
     )
     return response.data
   },
