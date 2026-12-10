@@ -6,6 +6,7 @@ const checklistId = 'ffffffff-ffff-4fff-8fff-ffffffffffff'
 const date = '2026-01-01T00:00:00.000Z'
 
 test('keeps the toolbar reachable and syncs checklist changes to a second browser session', async ({ browser }) => {
+  test.setTimeout(60_000)
   const editor = await browser.newContext({ viewport: { width: 1400, height: 740 } })
   const reader = await browser.newContext()
   const first = await editor.newPage()

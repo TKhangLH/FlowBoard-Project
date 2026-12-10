@@ -23,7 +23,7 @@ export function CardChecklists({ board, card, readOnly = false, createFormOpen, 
 }) {
   const session = useCardSession()
   const editable = !readOnly && !card.isArchived && canEditChecklists(board)
-  return <CardChecklistsContent key={`${board.id}:${card.id}:${session}:${editable}`} cardId={card.id}
+  return <CardChecklistsContent key={`${board.id}:${card.id}:${session}`} cardId={card.id}
     editable={editable} createFormOpen={createFormOpen} onCreateFormClose={onCreateFormClose} />
 }
 
@@ -76,6 +76,12 @@ function CardChecklistsContent({ cardId, editable, createFormOpen, onCreateFormC
   useEffect(() => {
     if (createFormOpen && editable) createInputRef.current?.focus({ preventScroll: true })
   }, [createFormOpen, editable])
+  useEffect(() => {
+    if (!editable && actionDraft) {
+      setAction(null)
+      setActionError('')
+    }
+  }, [editable, actionDraft])
 
   const isCurrentCard = useCallback(
     (targetCardId: string) => mountedRef.current && activeCardIdRef.current === targetCardId,
