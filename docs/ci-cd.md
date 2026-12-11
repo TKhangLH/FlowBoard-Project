@@ -14,6 +14,15 @@ Workflow `.github/workflows/ci-cd-staging.yml` tự động chạy kiểm tra ch
 
 Để giữ thứ tự trên, cấu hình Render và Vercel Staging deploy qua workflow này. Nếu các dịch vụ tự deploy từ Git, tắt luồng tự deploy để tránh bỏ qua bước migration.
 
+### Phạm vi migration
+
+- Staging dựa trên schema nền đã được thiết lập. Danh sách SQL chạy khi deploy nằm trong workflow và hiện gồm đúng hai tệp ở trên. Khi thêm migration, hãy xác định schema đầu vào, thứ tự phụ thuộc và kiểm tra chạy lại trên PostgreSQL cô lập trước khi đưa tệp vào quy trình deploy.
+- Nhận diện tệp lịch sử bằng đường dẫn và tên đầy đủ vì một số tiền tố số xuất hiện nhiều lần. Giữ nguyên các tệp lịch sử. Quy trình `db:migrate` dành cho đối chiếu schema nền local/test và danh sách staging có phạm vi riêng. Xem [quy trình đối chiếu](migration-reconciliation.md) trước khi dùng SQL lịch sử, đặc biệt là `0000_initial.sql`, có lệnh xóa bảng.
+
+### Kiểm tra theo package
+
+CI chạy lệnh trong từng package để dùng phiên bản TypeScript, Vitest và kiểu Node được khai báo ở package đó. Dùng `pnpm --filter @flowboard/api <lệnh>` cho API và `pnpm --filter web <lệnh>` cho web để tái hiện các bước CI. Khi nâng phiên bản công cụ, kiểm tra cả hai package với lockfile cố định.
+
 ## 2. Cấu hình GitHub Secrets & Variables
 Vào **Repository → Settings → Secrets and variables → Actions** và thêm:
 

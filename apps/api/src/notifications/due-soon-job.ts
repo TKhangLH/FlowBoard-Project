@@ -7,19 +7,17 @@ export function startDueSoonNotificationJob(
   onError: (event: string) => void = () => {},
   intervalMs = DEFAULT_DUE_SOON_INTERVAL_MS,
 ) {
-  let running = false;
+  let running: Promise<void> | undefined;
   let stopped = false;
 
-  const tick = async () => {
-    if (running || stopped) return;
-    running = true;
-    try {
-      await service.checkDueSoonCards();
-    } catch {
-      onError('due_soon_notification_job_failed');
-    } finally {
-      running = false;
-    }
+  const tick = () => {
+    if (stopped || running) return running ?? Promise.resolve();
+    running = Promise.resolve()
+      .then(() => service.checkDueSoonCards())
+      .then(() => {})
+      .catch(() => { onError('due_soon_notification_job_failed'); })
+      .finally(() => { running = undefined; });
+    return running;
   };
 
   const timer = setInterval(() => {
@@ -29,9 +27,10 @@ export function startDueSoonNotificationJob(
 
   return {
     runOnce: tick,
-    stop() {
+    async stop() {
       stopped = true;
       clearInterval(timer);
+      await running;
     },
   };
 }

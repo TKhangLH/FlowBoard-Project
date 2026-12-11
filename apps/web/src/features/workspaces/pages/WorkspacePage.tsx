@@ -5,6 +5,7 @@ import { EmailVerificationBanner } from '../../auth'
 import { AccountHeader } from '../../auth/components/AccountHeader'
 import { PageContainer, PageHeading, formatRoleLabel } from '../../../shared'
 import { Modal } from '../../../shared/components/Modal'
+import { pushLocation } from '../../../shared/navigation'
 import { useWorkspaceStore } from '../stores/useWorkspaceStore'
 import { WorkspaceCard } from '../components/WorkspaceCard'
 import { CreateWorkspaceModal } from '../components/CreateWorkspaceModal'
@@ -205,8 +206,7 @@ export function WorkspacePage({ initialWorkspaceId }: { initialWorkspaceId?: str
 
   const openGuestBoard = (boardId: string) => {
     setGuestPickerId(null)
-    window.history.pushState(null, '', `/boards/${encodeURIComponent(boardId)}`)
-    window.dispatchEvent(new PopStateEvent('popstate'))
+    pushLocation(`/boards/${encodeURIComponent(boardId)}`)
   }
 
   return (

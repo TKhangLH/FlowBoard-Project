@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
+import { pushLocation } from '../../../shared/navigation'
 import {
   ArrowLeft,
   Camera,
@@ -228,8 +229,7 @@ export function ProfilePage({ onBack }: ProfilePageProps) {
     if (onBack) {
       onBack()
     } else {
-      window.history.pushState(null, '', '/')
-      window.dispatchEvent(new PopStateEvent('popstate'))
+      pushLocation('/')
     }
   }
 

@@ -1,5 +1,6 @@
 import { LogOut } from 'lucide-react'
 import { AppHeader } from '../../../shared/components/AppHeader'
+import { pushLocation } from '../../../shared/navigation'
 import { NotificationBell } from '../../notifications/components/NotificationBell'
 import { UserAvatar } from '../../boards/components/UserAvatar'
 import { isMockMode } from '../../../dataMode'
@@ -7,8 +8,7 @@ import { useAuthStore } from '../stores/useAuthStore'
 
 function openProfile() {
   const from = `${window.location.pathname}${window.location.search}`
-  window.history.pushState({ profileFrom: from }, '', isMockMode() ? '/profile?data=mock' : '/profile')
-  window.dispatchEvent(new PopStateEvent('popstate'))
+  pushLocation(isMockMode() ? '/profile?data=mock' : '/profile', { profileFrom: from })
 }
 
 export function AccountHeader({ badge }: { badge: string }) {
