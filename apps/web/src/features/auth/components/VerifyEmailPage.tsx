@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react'
 import { CheckCircle2, AlertTriangle, Loader2, ArrowRight, Mail, Home } from 'lucide-react'
+import { pushLocation } from '../../../shared/navigation'
 import { useAuthStore } from '../stores/useAuthStore'
 import { emailVerificationApi } from '../services/emailVerificationApi'
 
@@ -68,8 +69,7 @@ export function VerifyEmailPage({ onNavigateHome }: VerifyEmailPageProps) {
     if (onNavigateHome) {
       onNavigateHome()
     } else {
-      window.history.pushState(null, '', '/')
-      window.dispatchEvent(new PopStateEvent('popstate'))
+      pushLocation('/')
     }
   }
 

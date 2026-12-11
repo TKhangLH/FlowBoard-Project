@@ -1,4 +1,5 @@
 import { useNotificationStore } from '../stores/useNotificationStore'
+import { pushLocation } from '../../../shared/navigation'
 import type { InAppNotificationDto } from '../types/notification.types'
 
 export function navigateToNotification(notification: InAppNotificationDto, onDone?: () => void) {
@@ -22,12 +23,10 @@ export function navigateToNotification(notification: InAppNotificationDto, onDon
     const queryString = query.toString()
     const targetUrl = `/boards/${notification.boardId}${queryString ? `?${queryString}` : ''}`
 
-    window.history.pushState(null, '', targetUrl)
-    window.dispatchEvent(new PopStateEvent('popstate'))
+    pushLocation(targetUrl)
     return
   }
 
   // 3. Fallback cho invitation không kèm boardId cụ thể
-  window.history.pushState(null, '', '/')
-  window.dispatchEvent(new PopStateEvent('popstate'))
+  pushLocation('/')
 }

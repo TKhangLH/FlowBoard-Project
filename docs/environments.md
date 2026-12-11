@@ -47,6 +47,10 @@ Tạo 2 Web Services miễn phí trên Render:
 
 Khi BE khởi động, nó kiểm tra hàm chuẩn hóa bằng chính kết nối runtime. Role runtime cần `USAGE` trên `public` và schema cài `unaccent`, cùng `EXECUTE` trên hàm chuẩn hóa và `unaccent(regdictionary, text)`. Lệnh `db:migrate` chỉ đối chiếu schema nền local/test và bỏ qua file bổ sung này.
 
+### Tác vụ nền
+
+Email dùng lease. Các lượt dọn login attempts, password reset, avatar và tệp đính kèm dùng khóa theo dòng. Từng tiến trình API quét thẻ sắp đến hạn theo lịch riêng. Khóa chống trùng thông báo và email bảo vệ kết quả, còn chi phí quét có thể tăng theo số tiến trình.
+
 ### Migration màu bìa trước khi phát hành
 
 - **Staging** áp dụng [0025_card_cover_color.sql](../apps/api/drizzle/0025_card_cover_color.sql) qua [CI/CD](ci-cd.md) trước khi deploy.
@@ -68,6 +72,10 @@ Khi BE khởi động, nó kiểm tra hàm chuẩn hóa bằng chính kết nố
 
 ### Realtime giữa nhiều tiến trình API
 
+Web dùng `/ws` để đồng bộ bảng và thông báo. Endpoint SSE `/api/boards/:boardId/events` cung cấp sự kiện hạn chót từ bộ nhớ của từng tiến trình API.
+
 Mỗi tiến trình mở một kết nối PostgreSQL dài hạn để lắng nghe kênh realtime. Mặc định, kết nối này dùng cùng cấu hình cơ sở dữ liệu với API. Nếu kết nối API đi qua bộ gom kết nối theo giao dịch (transaction pooling), hãy cấu hình `REALTIME_DATABASE_URL` trên máy chủ để trỏ đến kết nối trực tiếp hoặc bộ gom theo phiên (session pooling) của cùng cơ sở dữ liệu. Kết nối này cần thêm một chỗ trong giới hạn kết nối cho mỗi tiến trình API.
 
 PostgreSQL chuyển tiếp sự kiện đến các tiến trình đang lắng nghe. Khi kết nối lắng nghe được khôi phục, API yêu cầu trình duyệt kết nối lại để tải dữ liệu mới. Cơ chế này cập nhật trạng thái sau khi kết nối lại và không lưu lịch sử sự kiện để phát lại.
+
+Khi nội dung gửi qua `NOTIFY` đạt 8.000 byte, tiến trình phát gửi tín hiệu đồng bộ lại để các tiến trình nhận yêu cầu WebSocket kết nối lại. Khi tăng số tiến trình hoặc lượng sự kiện, theo dõi cảnh báo `Realtime PostgreSQL transport unavailable`, số lần WebSocket kết nối lại và số kết nối PostgreSQL đang dùng.

@@ -1,6 +1,6 @@
 import { createPostgresBoardViewConfigRepository } from './src/boards/view-configs.repository.js';
-import { startPostgresRealtime } from './src/realtime/postgres-realtime.js';
 import pg from 'pg';
+import { attachBackgroundRuntime } from './src/background-runtime.js';
 import { assertSearchDatabaseReady, createSearchRepository } from './src/search/repository.js';
 import { createAttachmentRepository } from './src/attachments/repository.js';
 import { createAttachmentService } from './src/attachments/service.js';
@@ -29,14 +29,12 @@ import { createLabelRepository } from './src/labels/label.repository.js';
 import { createChecklistPostgresRepository } from './src/checklists/checklist.repository.js';
 import { createActivityRepository } from './src/activities/activity.repository.js';
 import { createCommentPostgresRepository } from './src/comments/comment.repository.js';
-import { startAttemptCleanup } from './src/attempt-cleanup.js';
 import { readEmailConfig } from './src/email/config.js';
 import { createEmailQueue } from './src/email/queue.js';
 import { createEmailService } from './src/email/service.js';
 import { attachEmailRuntime } from './src/email/runtime.js';
 import { createInvitationService } from './src/invitations/service.js';
 import { createPasswordResetRepository } from './src/password-reset/repository.js';
-import { startPasswordResetCleanup } from './src/password-reset/cleanup.js';
 import { createEmailVerificationRepository } from './src/email-verification/repository.js';
 import { createEmailNotificationRepository } from './src/email-notifications/repository.js';
 import { createEmailNotificationService } from './src/email-notifications/service.js';
@@ -46,7 +44,6 @@ import { createPushInstallationsRepository } from './src/push/repository.js';
 import { createPushNotificationService } from './src/push/service.js';
 import { createFirebaseAdminPushSender } from './src/push/firebase-admin.js';
 import { createNotificationLifecycle } from './src/notifications/lifecycle.js';
-import { startDueSoonNotificationJob } from './src/notifications/due-soon-job.js';
 import { createBoardRealtimeHub, createDbBoardResourceLookup } from './src/realtime/board-realtime.js';
 
 loadEnv({ path: resolve(process.cwd(), '.env') });
@@ -143,25 +140,7 @@ async function start() {
       checkDatabase: createDatabaseHealthCheck(pool),
       logger: true,
     });
-    let cleanup: ReturnType<typeof startAttemptCleanup> | undefined;
-    let resetCleanup: ReturnType<typeof startPasswordResetCleanup> | undefined;
-    let dueSoonJob: ReturnType<typeof startDueSoonNotificationJob> | undefined;
-    let stopRealtime: (() => Promise<void>) | undefined;
-    app.addHook('onListen', async () => {
-      stopRealtime = startPostgresRealtime(boardRealtime, pool, () => new pg.Client({
-        connectionString: process.env.REALTIME_DATABASE_URL?.trim() || config.databaseUrl,
-        connectionTimeoutMillis: 5000,
-      }), () => app.log.warn('Realtime PostgreSQL transport unavailable'));
-      resetCleanup = startPasswordResetCleanup(pool,
-        event => app.log.error({ event }, 'Password reset cleanup failed'));
-      dueSoonJob = startDueSoonNotificationJob(inAppNotificationService,
-        event => app.log.error({ event }, 'Due soon notification check failed'));
-      cleanup = startAttemptCleanup({ repo, config,
-        onDeleted: count => app.log.info({ event: 'login_attempts_cleanup', deleted: count }, 'Attempt cleanup completed'),
-        onError: failure => app.log.error({ event: 'login_attempts_cleanup_failed', ...failure }, 'Attempt cleanup failed (details withheld)'),
-      });
-    });
-    app.addHook('onClose', async () => { dueSoonJob?.stop(); await stopRealtime?.(); await cleanup?.stop(); await resetCleanup?.stop(); await pool.end(); });
+    attachBackgroundRuntime(app, { pool, config, repo, boardRealtime, inAppNotificationService });
     // Fastify onClose hooks run in reverse registration order: drain email & storage cleanup before Pool.end().
     attachAttachmentCleanup(app, attachmentService);
     attachAvatarCleanup(app, { repo, avatarStorage });

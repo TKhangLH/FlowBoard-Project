@@ -45,6 +45,43 @@ it('relays board, user, and eviction events once across independent hubs', async
   }
 });
 
+it('relays a resync when a multibyte payload exceeds the NOTIFY byte limit', async () => {
+  const listener = new Listener();
+  const sender = createBoardRealtimeHub();
+  const receiver = createBoardRealtimeHub();
+  const onLocal = vi.fn();
+  const onRemote = vi.fn();
+  const onResync = vi.fn();
+  const reportError = vi.fn();
+  sender.subscribeAll(onLocal);
+  receiver.subscribeAll(onRemote);
+  receiver.onResync(onResync);
+  const query = vi.fn(async (_sql: string, [channel, payload]: string[]) => {
+    listener.emit('notification', { channel, payload });
+  });
+  const stopReceiver = startPostgresRealtime(receiver, { query } as unknown as Pick<Pool, 'query'>,
+    () => listener as unknown as Client, reportError);
+  const stopSender = startPostgresRealtime(sender, { query } as unknown as Pick<Pool, 'query'>,
+    () => new Listener() as unknown as Client, reportError);
+  try {
+    await vi.waitFor(() => expect(onResync).toHaveBeenCalledTimes(1));
+    const event = sender.publish({
+      boardId: 'board', actorUserId: 'actor', type: 'card:updated', payload: { title: 'ệ'.repeat(3000) },
+    });
+    await vi.waitFor(() => expect(onResync).toHaveBeenCalledTimes(2));
+
+    expect(onLocal).toHaveBeenCalledExactlyOnceWith(event);
+    expect(onRemote).not.toHaveBeenCalled();
+    expect(query).toHaveBeenCalledTimes(1);
+    const payload = query.mock.calls[0][1][1];
+    expect(Buffer.byteLength(payload)).toBeLessThan(8000);
+    expect(JSON.parse(payload).message).toEqual({ kind: 'resync' });
+    expect(reportError).not.toHaveBeenCalled();
+  } finally {
+    await Promise.all([stopSender(), stopReceiver()]);
+  }
+});
+
 it.skipIf(process.env.PBI099_ALLOW_DISPOSABLE !== 'true')('delivers an event through a real disposable PostgreSQL listener', async () => {
   const { requireDisposableDatabase } = await import('./disposable-db-guard.js');
   const guarded = requireDisposableDatabase(process.env, {
